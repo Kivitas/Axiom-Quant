@@ -1,0 +1,71 @@
+{
+  "code_version": "7d0f69e2aa9dab2742ccd23be3b15f17ad27920c",
+  "config": {
+    "K": 100.0,
+    "S0": 100.0,
+    "T": 1.0,
+    "grids": [
+      [
+        100,
+        50
+      ],
+      [
+        200,
+        100
+      ],
+      [
+        400,
+        200
+      ],
+      [
+        800,
+        400
+      ],
+      [
+        1600,
+        800
+      ]
+    ],
+    "local_vol": "0.25*(100/S)^0.3",
+    "mc_paths": 1000000,
+    "mc_steps": 400,
+    "r": 0.05,
+    "sigma": 0.2
+  },
+  "created_utc": "2026-11-20T10:29:15+00:00",
+  "environment": {
+    "numpy": "2.5.5",
+    "platform": "Linux-6.18.44-fc-v726-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "scipy": "1.18.1"
+  },
+  "metrics": {
+    "abs_error": [
+      0.025002053926426626,
+      0.006224847311862902,
+      0.0015546339139334009,
+      0.0003885602589761561,
+      9.713392277710398e-05
+    ],
+    "black_scholes_exact": 10.450583572185565,
+    "grid_nx": [
+      100,
+      200,
+      400,
+      800,
+      1600
+    ],
+    "local_vol_mc_price": 12.328322056705792,
+    "local_vol_mc_se": 0.017569255242945638,
+    "local_vol_pde_price": 12.338008541916016,
+    "loglog_slope_vs_h": 2.0017539543604927
+  },
+  "name": "pde",
+  "provenance": {
+    "note": "Crank-Nicolson with Rannacher start-up; Feynman-Kac check vs Euler paths",
+    "seed": 3000,
+    "source": "AXIOM simulators (numpy/scipy)",
+    "synthetic": true
+  },
+  "run_id": "8a85278ec230"
+}
