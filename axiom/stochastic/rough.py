@@ -30,7 +30,13 @@ def volterra_joint_cov(n: int, T: float, H: float) -> np.ndarray:
             else:
                 # int_0^ti (ti-s)^a (tj-s)^a ds, substitute u = ti - s, algebraic endpoint weight u^a
                 val = quad(
-                    lambda u, ti=ti, tj=tj: (tj - ti + u) ** a, 0.0, ti, weight="alg", wvar=(a, 0.0), epsabs=1e-13, epsrel=1e-12
+                    lambda u, ti=ti, tj=tj: (tj - ti + u) ** a,
+                    0.0,
+                    ti,
+                    weight="alg",
+                    wvar=(a, 0.0),
+                    epsabs=1e-13,
+                    epsrel=1e-12,
                 )[0]
                 c = 2 * H * val
             C[i, j] = C[j, i] = c

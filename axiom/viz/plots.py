@@ -194,15 +194,20 @@ def rmt_spectrum(rec, path):
     bulk = [x for x in m["eig_planted"] if x <= hi * 1.1]
     ax.hist(bulk, bins=45, density=True, color=PALETTE["blue"], alpha=0.35, label="bulk")
     ax.plot(xs, R.mp_pdf(xs, q), color=PALETTE["ink"], lw=1.2)
-    for x in [x for x in m["eig_planted"] if x > hi * 1.1]:
-        ax.axvline(min(x, hi * 3), color=PALETTE["red"], lw=1.6)
-        ax.text(
-            min(x, hi * 3),
-            ax.get_ylim()[1] * 0.85,
-            f" market mode λ₁={x:.1f}",
+    outliers = [x for x in m["eig_planted"] if x > hi * 1.1]
+    xmax = hi * 1.5
+    ax.set_xlim(0, xmax)
+    ytop = ax.get_ylim()[1]
+    for x in outliers:
+        # the outlier is far beyond the plotted range: mark it with an arrow at the edge and state its true value
+        ax.annotate(
+            f"market mode λ₁ = {x:.1f}\n(off scale; axis truncated at {xmax:.1f})",
+            xy=(xmax, ytop * 0.6),
+            xytext=(xmax * 0.5, ytop * 0.6),
             color=PALETTE["red"],
             fontsize=8,
-            ha="right",
+            va="center",
+            arrowprops=dict(arrowstyle="->", color=PALETTE["red"]),
         )
     ax.set_xlabel("eigenvalue")
     ax.set_title("One planted factor separates from the bulk")
