@@ -127,6 +127,16 @@ def main():
     w(
         "\nThe Volterra process is sampled exactly (Gaussian, Cholesky) on the grid; the rBergomi spot uses a left-point Euler step.\n"
     )
+    # Phase 2 sections: each scripts/report_<name>.py exposes build(fig_dir) -> list[str] (markdown)
+    import importlib
+    import sys
+
+    sys.path.insert(0, str(ROOT))
+    sys.path.insert(0, str(ROOT / "scripts"))
+    w("\n# Phase 2\n")
+    for name in ("fokker_planck", "ising", "hawkes", "schrodinger"):
+        L.extend(importlib.import_module(f"report_{name}").build(FIG))
+        L.append("")
     (ROOT / "docs" / "RESULTS.md").write_text("\n".join(L) + "\n")
     print("wrote docs/RESULTS.md and", len(list(FIG.glob("*.png"))), "figures")
 

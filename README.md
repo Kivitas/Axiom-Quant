@@ -2,7 +2,7 @@
 
 **A reproducible, physics-informed quantitative research platform.** Stochastic calculus, PDEs, quasi-Monte Carlo, Malliavin/likelihood-ratio Greeks, random matrix theory and rough volatility, each validated against a known answer and benchmarked with its failures reported.
 
-> **Status: v0.1 (Phase 1 of a staged plan).** Everything in this release runs on **simulated data**. Nothing here is a statement about real markets, and nothing here is financial advice. See [LIMITATIONS.md](LIMITATIONS.md) and the full [roadmap](docs/PLAN.md).
+> **Status: v0.2 (Phases 1 and 2 of a staged plan).** Everything in this release runs on **simulated data**. Nothing here is a statement about real markets, and nothing here is financial advice. See [LIMITATIONS.md](LIMITATIONS.md) and the full [roadmap](docs/PLAN.md).
 
 ## What is implemented in v0.1
 
@@ -16,6 +16,11 @@
 | Variance reduction | antithetic, control variate (geometric Asian), QMC, combinations | log-log convergence benchmark at equal sample count |
 | Greeks | Malliavin/likelihood-ratio weights vs finite differences for digital and barrier payoffs | closed forms; independent-estimator agreement; **measured cases where it does not win** |
 | Random matrix theory | Marchenko-Pastur law, eigenvalue clipping, Ledoit-Wolf, IPR, absorption ratio | KS test vs MP; Ledoit-Wolf cross-checked against scikit-learn; out-of-sample portfolio risk with known truth |
+| Fokker-Planck | conservative finite-volume solver, Crank-Nicolson, central and Chang-Cooper fluxes, reflecting/absorbing walls, a "rate shock" density-evolution scenario | exact OU transient and stationary law, mass conservation, measured convergence order, double-well equilibrium, Monte Carlo agreement; positivity failure of the central scheme measured |
+| Statistical-mechanics "market" | 2-D Ising and 3-state Potts, checkerboard Metropolis and Swendsen-Wang cluster sampler, hysteresis and quench experiments (a model analogy, not calibrated to data) | exact enumeration (76 comparisons), Onsager Tc and magnetization, Binder-cumulant crossing, finite-size-scaling exponents with the L-range dependence reported, autocorrelation times |
+| Hawkes processes | exp-kernel simulation (thinning and cluster), exact O(N) likelihood, MLE with standard errors and bootstrap, time-change goodness of fit | stationary intensity, two simulators agree, estimator consistency and interval coverage, near-critical degradation, misspecified cases where the test fails to reject |
+| Stylized-facts checklist | five pre-specified tests applied to simulated GBM, Heston, rough Bergomi and Hawkes counts, pass rates over 200 seeds | GBM fails the non-null facts (tests have power); the list itself is UNVERIFIED against its source |
+| Schrodinger mapping | Fokker-Planck generator of mean-reverting diffusions mapped to a Schrodinger operator; spectrum, gap, relaxation, target-zone box, Kramers slowdown | exact oscillator spectrum n*kappa (and an independent check), CIR, box spectrum, survival vs Monte Carlo with bridge correction |
 | Provenance | run registry, `synthetic` flag, code version in every record and figure | tests; figures are built only from recorded JSON |
 
 **Results** (figures and tables, generated from recorded runs): [docs/RESULTS.md](docs/RESULTS.md)
@@ -24,7 +29,7 @@
 
 ## Not implemented yet (see the roadmap)
 
-Ising/Potts order-book phase transitions, Fokker-Planck solver, HMC/NUTS, DSGE/SVAR, TimesFM forecasting, the RHEN + Arlo decision engine, Wasserstein/Fisher-information regime detection, TDA, path signatures, the Rust matching engine, quantum algorithms (QAE/QAOA), game theory, and the automated paper builder. These are planned, not claimed. Halton sequences and Dupire local-vol calibration are also not in this release.
+HMC/NUTS, DSGE/SVAR, TimesFM forecasting, the RHEN + Arlo decision engine, Wasserstein/Fisher-information regime detection, TDA, path signatures, the Rust matching engine, quantum algorithms (QAE/QAOA), game theory, and the automated paper builder. These are planned, not claimed. Halton sequences and Dupire local-vol calibration are also not in this release.
 
 ## Quickstart
 
@@ -47,15 +52,16 @@ make reproduce    # re-run all benchmarks, rebuild figures and docs/RESULTS.md
 axiom/
   core/        provenance, run registry, seeded RNG
   pricing/     Black-Scholes, Asian references
-  stochastic/  Heston, rough Bergomi
-  pde/         Crank-Nicolson solver
+  stochastic/  Heston, rough Bergomi, Hawkes, stylized-facts checklist
+  pde/         Crank-Nicolson, Fokker-Planck, Schrodinger mapping
+  statphys/    Ising and Potts samplers and analysis
   mc/          QMC (Sobol + scrambling + Brownian bridge), Greeks
   rmt/         random matrix theory
   viz/         figures from recorded results only
-benchmarks/    run_all.py and recorded results (JSON)
+benchmarks/    run_all.py, phase2_*.py and recorded results (JSON)
 scripts/       build_report.py
 tests/         pytest suite
-docs/          PLAN.md (full roadmap), RESULTS.md, figures
+docs/          PLAN.md (full roadmap), CONTRIBUTING.md (module contract), RESULTS.md, figures
 ```
 
 ## License

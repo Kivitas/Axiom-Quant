@@ -25,6 +25,8 @@ from axiom.pricing.asian import asian_payoffs, control_variate, geometric_asian_
 from axiom.rmt import core as R
 from axiom.stochastic import rough as rb
 
+PHASE2_MODULES = ("fokker_planck", "ising", "hawkes", "schrodinger")
+
 PROV = lambda seed, note="": Provenance(synthetic=True, source="AXIOM simulators (numpy/scipy)", seed=seed, note=note)  # noqa: E731
 
 
@@ -302,3 +304,11 @@ if __name__ == "__main__":
         t0 = time.time()
         rec = fn(args.quick)
         print(f"{rec['name']:16s} run_id={rec['run_id']}  {time.time() - t0:6.1f}s")
+
+    # Phase 2 modules: each benchmarks/phase2_<name>.py exposes run(quick) -> list[record]
+    import importlib
+
+    for name in PHASE2_MODULES:
+        t0 = time.time()
+        recs = importlib.import_module(f"benchmarks.phase2_{name}").run(args.quick)
+        print(f"{'phase2_' + name:16s} {len(recs)} records  {time.time() - t0:6.1f}s")
