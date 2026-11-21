@@ -1,0 +1,159 @@
+{
+  "code_version": "6c8f7db08079c422e3e07ab13dc353894e133fda",
+  "config": {
+    "T": 2.269185314213022,
+    "note": "tau in sweeps; sec/sweep measured for batched replicas (not single-lattice latency)",
+    "observable": "|m|",
+    "spec": {
+      "metropolis": {
+        "Ls": [
+          8,
+          16,
+          32
+        ],
+        "R": 6,
+        "n": [
+          4000,
+          12000,
+          30000
+        ]
+      },
+      "sw": {
+        "Ls": [
+          8,
+          16,
+          32,
+          64
+        ],
+        "R": 4,
+        "n": [
+          4000,
+          4000,
+          4000,
+          3000
+        ]
+      }
+    },
+    "window_c": 6.0
+  },
+  "created_utc": "2026-11-21T14:33:13+00:00",
+  "environment": {
+    "numpy": "2.5.5",
+    "platform": "Linux-6.18.44-fc-v726-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "scipy": "1.18.1"
+  },
+  "metrics": {
+    "algos": {
+      "metropolis": {
+        "rows": [
+          {
+            "L": 8,
+            "R": 6,
+            "n": 4000,
+            "sec_per_indep_sample": 0.00010498434222096304,
+            "sec_per_sweep": 1.6901551899998897e-05,
+            "tau_absm": 3.1057604308208497,
+            "tau_absm_err": 0.24932199284577122,
+            "tau_absm_ok": true,
+            "tau_e": 2.39117846383494,
+            "tau_e_ok": true
+          },
+          {
+            "L": 16,
+            "R": 6,
+            "n": 12000,
+            "sec_per_indep_sample": 0.00043546093214722023,
+            "sec_per_sweep": 2.1847698644443072e-05,
+            "tau_absm": 9.965830709084296,
+            "tau_absm_err": 0.6474332298559976,
+            "tau_absm_ok": true,
+            "tau_e": 5.574461129300185,
+            "tau_e_ok": true
+          },
+          {
+            "L": 32,
+            "R": 6,
+            "n": 30000,
+            "sec_per_indep_sample": 0.0034772882725347433,
+            "sec_per_sweep": 4.051923745333322e-05,
+            "tau_absm": 42.909103071591645,
+            "tau_absm_err": 3.7400049355707683,
+            "tau_absm_ok": true,
+            "tau_e": 17.106588047880035,
+            "tau_e_ok": true
+          }
+        ],
+        "z_fit": 1.8862273990786944,
+        "z_fit_err": 0.14269727662288403
+      },
+      "sw": {
+        "rows": [
+          {
+            "L": 8,
+            "R": 4,
+            "n": 4000,
+            "sec_per_indep_sample": 0.0003084830637926325,
+            "sec_per_sweep": 6.281511290697296e-05,
+            "tau_absm": 2.4554844329380208,
+            "tau_absm_err": 0.15223914682971418,
+            "tau_absm_ok": true,
+            "tau_e": 2.540614934221927,
+            "tau_e_ok": true
+          },
+          {
+            "L": 16,
+            "R": 4,
+            "n": 4000,
+            "sec_per_indep_sample": 0.0005208485152912508,
+            "sec_per_sweep": 9.153862081395643e-05,
+            "tau_absm": 2.844965931646633,
+            "tau_absm_err": 0.12701053813355095,
+            "tau_absm_ok": true,
+            "tau_e": 3.1594042298518943,
+            "tau_e_ok": true
+          },
+          {
+            "L": 32,
+            "R": 4,
+            "n": 4000,
+            "sec_per_indep_sample": 0.0009515701419796776,
+            "sec_per_sweep": 0.00015239624848836526,
+            "tau_absm": 3.1220261371864595,
+            "tau_absm_err": 0.13055733838813516,
+            "tau_absm_ok": true,
+            "tau_e": 3.465312110206097,
+            "tau_e_ok": true
+          },
+          {
+            "L": 64,
+            "R": 4,
+            "n": 3000,
+            "sec_per_indep_sample": 0.0037379072268820613,
+            "sec_per_sweep": 0.0004396119305303011,
+            "tau_absm": 4.251371456608386,
+            "tau_absm_err": 0.25538803881755223,
+            "tau_absm_ok": true,
+            "tau_e": 5.522035288202207,
+            "tau_e_ok": true
+          }
+        ],
+        "z_fit": 0.24086793576562193,
+        "z_fit_err": 0.055063596997067615
+      }
+    },
+    "cost_ratio_metropolis_over_sw": {
+      "16": 0.8360606190913626,
+      "32": 3.654263746969277,
+      "8": 0.34032449279463617
+    }
+  },
+  "name": "ising_autocorr",
+  "provenance": {
+    "note": "MODEL ANALOGY. integrated autocorrelation time of |m| at Tc; wall-clock per independent sample = 2 tau x t_sweep",
+    "seed": 10,
+    "source": "AXIOM simulators (numpy/scipy)",
+    "synthetic": true
+  },
+  "run_id": "4325e1ce61b9"
+}

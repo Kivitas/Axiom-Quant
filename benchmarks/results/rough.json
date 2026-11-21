@@ -1,12 +1,12 @@
 {
-  "code_version": "7d0f69e2aa9dab2742ccd23be3b15f17ad27920c",
+  "code_version": "6c8f7db08079c422e3e07ab13dc353894e133fda",
   "config": {
     "T": 1.0,
     "eta": 1.0,
     "n_steps": 128,
     "paths_per_H": 3000
   },
-  "created_utc": "2026-11-20T10:29:16+00:00",
+  "created_utc": "2026-11-21T14:31:32+00:00",
   "environment": {
     "numpy": "2.5.5",
     "platform": "Linux-6.18.44-fc-v726-x86_64-with-glibc2.39",

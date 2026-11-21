@@ -1,0 +1,174 @@
+{
+  "code_version": "6c8f7db08079c422e3e07ab13dc353894e133fda",
+  "config": {
+    "T": 2.0,
+    "dt": 0.0005,
+    "initial": "N(-1, 0.2^2)",
+    "note": "dx = (x - x^3) dt + s dW; theta=0.5 is Crank-Nicolson, theta=1 backward Euler",
+    "ns": [
+      40,
+      80,
+      160,
+      320,
+      640
+    ],
+    "nt": 4000,
+    "s": 0.45,
+    "xmax": 3.0,
+    "xmin": -3.0
+  },
+  "created_utc": "2026-11-21T14:31:49+00:00",
+  "environment": {
+    "numpy": "2.5.5",
+    "platform": "Linux-6.18.44-fc-v726-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "scipy": "1.18.1"
+  },
+  "metrics": {
+    "rows": [
+      {
+        "central_stationary_min": -0.004805844158672062,
+        "central_theta0.5": {
+          "max_mass_drift": 3.68594044175552e-14,
+          "max_negative_mass": 0.0020188657084531567,
+          "min_density": -0.021157736705053977
+        },
+        "central_theta1.0": {
+          "max_mass_drift": 1.1601830607332886e-13,
+          "max_negative_mass": 0.002018923298991513,
+          "min_density": -0.021098127495048646
+        },
+        "chang_cooper_stationary_min": 5.992667751544938e-62,
+        "chang_cooper_theta0.5": {
+          "max_mass_drift": 2.511324481702104e-13,
+          "max_negative_mass": 0.0,
+          "min_density": 0.0
+        },
+        "chang_cooper_theta1.0": {
+          "max_mass_drift": 2.9753977059954195e-14,
+          "max_negative_mass": 0.0,
+          "min_density": 0.0
+        },
+        "h": 0.15,
+        "max_cell_peclet": 35.55555555555555,
+        "n": 40
+      },
+      {
+        "central_stationary_min": -9.0380227469283e-06,
+        "central_theta0.5": {
+          "max_mass_drift": 5.417888360170764e-14,
+          "max_negative_mass": 1.4713098572483681e-06,
+          "min_density": -5.288115284734043e-05
+        },
+        "central_theta1.0": {
+          "max_mass_drift": 1.2168044349891716e-13,
+          "max_negative_mass": 1.4713508359344085e-06,
+          "min_density": -5.192636842148196e-05
+        },
+        "chang_cooper_stationary_min": 1.1992580256913405e-65,
+        "chang_cooper_theta0.5": {
+          "max_mass_drift": 9.547918011776346e-15,
+          "max_negative_mass": 0.0,
+          "min_density": 0.0
+        },
+        "chang_cooper_theta1.0": {
+          "max_mass_drift": 7.926992395823618e-14,
+          "max_negative_mass": 0.0,
+          "min_density": 0.0
+        },
+        "h": 0.075,
+        "max_cell_peclet": 17.777777777777775,
+        "n": 80
+      },
+      {
+        "central_stationary_min": -4.3592290741992504e-13,
+        "central_theta0.5": {
+          "max_mass_drift": 5.984102102729594e-14,
+          "max_negative_mass": 3.482174859903081e-14,
+          "min_density": -2.569228272534745e-10
+        },
+        "central_theta1.0": {
+          "max_mass_drift": 6.94999613415348e-14,
+          "max_negative_mass": 3.482278333304658e-14,
+          "min_density": -1.6720474228729618e-10
+        },
+        "chang_cooper_stationary_min": 1.545740343744022e-67,
+        "chang_cooper_theta0.5": {
+          "max_mass_drift": 9.14823772291129e-14,
+          "max_negative_mass": 0.0,
+          "min_density": 0.0
+        },
+        "chang_cooper_theta1.0": {
+          "max_mass_drift": 5.417888360170764e-14,
+          "max_negative_mass": 0.0,
+          "min_density": 0.0
+        },
+        "h": 0.0375,
+        "max_cell_peclet": 8.888888888888888,
+        "n": 160
+      },
+      {
+        "central_stationary_min": -6.392664199256017e-32,
+        "central_theta0.5": {
+          "max_mass_drift": 4.907185768843192e-14,
+          "max_negative_mass": 2.5536613039563742e-33,
+          "min_density": -9.466025256244871e-22
+        },
+        "central_theta1.0": {
+          "max_mass_drift": 7.37188088351104e-14,
+          "max_negative_mass": 2.553741565307394e-33,
+          "min_density": -6.247457474610779e-24
+        },
+        "chang_cooper_stationary_min": 1.7145220439658419e-68,
+        "chang_cooper_theta0.5": {
+          "max_mass_drift": 5.573319583618286e-14,
+          "max_negative_mass": 0.0,
+          "min_density": 0.0
+        },
+        "chang_cooper_theta1.0": {
+          "max_mass_drift": 8.43769498715119e-15,
+          "max_negative_mass": 0.0,
+          "min_density": 0.0
+        },
+        "h": 0.01875,
+        "max_cell_peclet": 4.444444444444444,
+        "n": 320
+      },
+      {
+        "central_stationary_min": -6.838993168922511e-80,
+        "central_theta0.5": {
+          "max_mass_drift": 2.19824158875781e-14,
+          "max_negative_mass": 1.3683808043482625e-81,
+          "min_density": -5.756421185417897e-25
+        },
+        "central_theta1.0": {
+          "max_mass_drift": 7.771561172376096e-14,
+          "max_negative_mass": 1.3684255677580466e-81,
+          "min_density": -5.214866281985635e-28
+        },
+        "chang_cooper_stationary_min": 5.677014357400312e-69,
+        "chang_cooper_theta0.5": {
+          "max_mass_drift": 1.709743457922741e-14,
+          "max_negative_mass": 0.0,
+          "min_density": 0.0
+        },
+        "chang_cooper_theta1.0": {
+          "max_mass_drift": 7.616129948928574e-14,
+          "max_negative_mass": 0.0,
+          "min_density": 0.0
+        },
+        "h": 0.009375,
+        "max_cell_peclet": 2.222222222222222,
+        "n": 640
+      }
+    ]
+  },
+  "name": "fp_positivity",
+  "provenance": {
+    "note": "no randomness",
+    "seed": null,
+    "source": "AXIOM simulators (numpy/scipy)",
+    "synthetic": true
+  },
+  "run_id": "5ba4dffede0f"
+}
