@@ -25,7 +25,12 @@ from axiom.pricing.asian import asian_payoffs, control_variate, geometric_asian_
 from axiom.rmt import core as R
 from axiom.stochastic import rough as rb
 
-PHASE2_MODULES = ("fokker_planck", "ising", "hawkes", "schrodinger")
+# (phase prefix, module name): each benchmarks/<prefix>_<name>.py exposes run(quick) -> list[record]
+PHASE_MODULES = [
+    ("phase2", "fokker_planck"), ("phase2", "ising"), ("phase2", "hawkes"), ("phase2", "schrodinger"),
+    ("phase3", "forecasting"), ("phase3", "statespace"), ("phase3", "var_family"),
+    ("phase3", "bayes_dsge"), ("phase3", "backtest_risk"),
+]
 
 PROV = lambda seed, note="": Provenance(synthetic=True, source="AXIOM simulators (numpy/scipy)", seed=seed, note=note)  # noqa: E731
 
@@ -299,16 +304,21 @@ def rough_bench(quick: bool):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--quick", action="store_true", help="smaller sample sizes (for CI smoke runs)")
+    ap.add_argument("--only", default="", help="comma-separated module names from PHASE_MODULES (skips the Phase 1 runs too)")
+    ap.add_argument("--skip-phase1", action="store_true")
     args = ap.parse_args()
-    for fn in (mc_convergence, greeks_bench, pde_bench, rmt_bench, rough_bench):
+    for fn in (() if (args.only or args.skip_phase1) else (mc_convergence, greeks_bench, pde_bench, rmt_bench, rough_bench)):
         t0 = time.time()
         rec = fn(args.quick)
         print(f"{rec['name']:16s} run_id={rec['run_id']}  {time.time() - t0:6.1f}s")
 
-    # Phase 2 modules: each benchmarks/phase2_<name>.py exposes run(quick) -> list[record]
+    # Registered phase modules: each benchmarks/<phase>_<name>.py exposes run(quick) -> list[record]
     import importlib
 
-    for name in PHASE2_MODULES:
+    only = [a for a in args.only.split(",") if a] if args.only else None
+    for phase, name in PHASE_MODULES:
+        if only and name not in only:
+            continue
         t0 = time.time()
-        recs = importlib.import_module(f"benchmarks.phase2_{name}").run(args.quick)
-        print(f"{'phase2_' + name:16s} {len(recs)} records  {time.time() - t0:6.1f}s")
+        recs = importlib.import_module(f"benchmarks.{phase}_{name}").run(args.quick)
+        print(f"{phase + '_' + name:28s} {len(recs)} records  {time.time() - t0:6.1f}s")

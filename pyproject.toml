@@ -9,10 +9,16 @@ description = "AXIOM: a reproducible, physics-informed quantitative research pla
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
-dependencies = ["numpy>=1.26", "scipy>=1.11", "matplotlib>=3.8"]
+dependencies = ["numpy>=1.26", "scipy>=1.11", "matplotlib>=3.8", "pandas>=2.0"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "scikit-learn>=1.4", "ruff>=0.5"]
+dev = ["pytest>=8", "scikit-learn>=1.4", "ruff>=0.5", "statsmodels>=0.14", "arch>=7.0", "threadpoolctl>=3"]
+# cross-check libraries for the econometrics modules (our own implementations are validated against these)
+econ = ["statsmodels>=0.14", "arch>=7.0", "scikit-learn>=1.4"]
+# TimesFM 3.0 forecasting. NOTE: the 3.0 weights are under Google's non-commercial licence (research use only).
+forecast = ["torch>=2.2", "timesfm[torch]>=3.0.2,<4", "huggingface_hub", "threadpoolctl>=3"]
+# autodiff for the NUTS/DSGE experiments
+bayes = ["jax>=0.4"]
 
 [tool.setuptools.packages.find]
 include = ["axiom*"]
