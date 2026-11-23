@@ -27,3 +27,21 @@ Look at the existing `benchmarks/run_all.py`, `scripts/build_report.py`, `axiom/
 - `.venv/bin/python -m pytest tests/test_<name>.py` passes; `.venv/bin/python -m ruff check <your files>` is clean (line length 120).
 - `PYTHONPATH=. .venv/bin/python -c "import benchmarks.phase2_<name> as b; b.run(True)"` works, then the full run (`run(False)`), then `scripts/report_<name>.build(Path('docs/figures'))` works and you have LOOKED at each generated figure (open the PNG) and fixed anything misleading (clipped data, mislabeled axes, unreadable legends).
 - Final reply to the orchestrator (under 400 words): what you implemented; test status; the key measured results; every failure/limitation/surprise found; anything UNVERIFIED; the exact list of files you created. Do not claim anything you did not measure.
+
+## Real data (added in Phase 3)
+Use ONLY `axiom.data` (`fred.series`, `fred.vintage` for real-time ALFRED vintages, `french.daily_factors`, `store.fetch` for any other
+public file). Never read data from anywhere else and never type data in by hand.
+- Every real dataset is pinned by SHA-256 in `data/MANIFEST.json` (committed); raw files are in `data/raw/` (gitignored). Loading verifies the hash.
+  If a pinned dataset changed upstream, `DataIntegrityError` is raised: do not work around it; report it.
+- A record that uses real data must use `axiom.data.store.provenance_for([...dataset ids...])` (synthetic=False). A record that uses
+  simulator output uses `Provenance(synthetic=True, ...)`. Never mix them in one record: split into two records.
+- Unit tests must NOT need the network: validate algorithms on simulated data with known truth. Real-data experiments live in the
+  benchmark file (they need the network or the warm cache) and must say plainly what the data is, the sample window, and the leakage risk.
+- Missing observations stay NaN (never filled silently). Dates, vintages and sample windows are recorded in the record's config.
+- The data may extend to late 2026 (the pinned vintage). A model pretrained on older data (e.g., TimesFM) must be evaluated on windows after
+  its documented data cutoffs, and the leakage risk stated.
+- Rust is available (`cargo`, crates download works); heavy extras (torch, timesfm, z3-solver, ripser, POT, pennylane, qiskit, gudhi, jax)
+  can be pip-installed from PyPI into `.venv` when your module needs them — say so in your report and add them to a new optional extra by
+  telling the orchestrator (do NOT edit pyproject.toml yourself).
+- Shared-CPU etiquette: 4 cores are shared by several workers; keep full benchmarks to ~3-4 minutes and avoid thread oversubscription
+  (set `OMP_NUM_THREADS=1` for numpy-heavy loops where it helps).
