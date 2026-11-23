@@ -2,7 +2,7 @@
 
 **A reproducible, physics-informed quantitative research platform.** Stochastic calculus, PDEs, quasi-Monte Carlo, Malliavin/likelihood-ratio Greeks, random matrix theory and rough volatility, each validated against a known answer and benchmarked with its failures reported.
 
-> **Status: v0.3 (Phases 1-3 of a staged plan).** Phases 1-2 run on simulated data; Phase 3 adds real public data (FRED/ALFRED, Fama-French) pinned by SHA-256 in `data/MANIFEST.json`, kept strictly separate from simulations in every record. Nothing here is financial advice. See [LIMITATIONS.md](LIMITATIONS.md) and the full [roadmap](docs/PLAN.md).
+> **Status: v0.4 (Phases 1-4 of a staged plan).** Phases 1-2 run on simulated data; Phase 3 adds real public data (FRED/ALFRED, Fama-French) pinned by SHA-256 in `data/MANIFEST.json`, kept strictly separate from simulations in every record. Nothing here is financial advice. See [LIMITATIONS.md](LIMITATIONS.md) and the full [roadmap](docs/PLAN.md).
 
 ## What is implemented in v0.1
 
@@ -27,6 +27,11 @@
 | VAR family | VAR, Minnesota BVAR, Cholesky/long-run/sign-restricted SVAR, local projections, scenario generator; US monetary transmission and a Swedish small-open-economy VAR | VAR matched to statsmodels at 1e-16; BVAR exactness; known-truth recovery; price puzzle and set-identification width reported |
 | Bayesian sampling and DSGE | leapfrog HMC and multinomial NUTS from scratch, diagnostics (R-hat, ESS, divergences, E-BFMI), 3-equation New-Keynesian DSGE (QZ and closed form), Bayesian estimation | leapfrog order 2.00; known posteriors; SBC; solution residual 1e-14; Taylor-principle determinacy; NUTS failure cases (banana, funnel) and real-data misfit reported |
 | Backtest and tail risk | no-look-ahead engine, purged/CPCV validation, Deflated Sharpe, PBO, EVT, VaR/ES backtests, copulas | formulas validated by simulation; a 392-strategy real-data multiple-testing demonstration |
+| Optimal transport | exact 1-D Wasserstein, log-domain Sinkhorn and Sinkhorn divergence, sliced Wasserstein, barycenters, a no-look-ahead regime-change detector with permutation null and CUSUM | closed forms, exact LP and POT; detector power vs matched parametric tests (it never beat them); real-data crisis detection vs volatility and VIX (no gain) |
+| Information geometry | Fisher information by autodiff (Gaussian, AR(1), GARCH, Hawkes, Markov switching), Cramer-Rao efficiency, Fisher-Rao geodesics, natural gradient, a Fisher-information abstain trigger | closed forms; geodesic ODE vs closed form to 7e-13; **the abstain trigger adds nothing beyond trailing volatility on real data** |
+| Real-data random matrices | rolling spectra, MP and Tracy-Widom edges, absorption ratio, mean correlation on 100 years of 25 portfolios and 48 industries; crisis and out-of-sample portfolio studies | pipeline validated on synthetic factor steps; **eigenvalue statistics coincide with, but do not predict, drawdowns; eigenvalue clipping hurts out of sample on real data** |
+| Topological data analysis | own H0/H1 persistence (cross-checked against ripser and gudhi), landscapes, bottleneck/Wasserstein distances, a Gidea-Katz-style crash study | shapes with known topology, stability theorem tested 240 times; **topological norms are high in calm markets, fall in stress, and add nothing to volatility** |
+| Path signatures | tensor algebra, Chen identity, log-signature (Lyndon basis), lead-lag, signature kernels | exact identities to 1e-12; matched to iisignature to 5e-16; **alone they do not beat trailing volatility on daily real data; the tick-data use case is not tested** |
 | Provenance | run registry, `synthetic` flag, code version in every record and figure | tests; figures are built only from recorded JSON |
 
 **Results** (figures and tables, generated from recorded runs): [docs/RESULTS.md](docs/RESULTS.md)
@@ -35,7 +40,7 @@
 
 ## Not implemented yet (see the roadmap)
 
-the RHEN + Arlo decision engine, Wasserstein/Fisher-information regime detection, TDA, path signatures, the Rust matching engine, quantum algorithms (QAE/QAOA), game theory, and the automated paper builder. These are planned, not claimed. Halton sequences and Dupire local-vol calibration are also not in this release.
+the RHEN + Arlo decision engine, the Rust matching engine, quantum algorithms (QAE/QAOA), game theory, and the automated paper builder. These are planned, not claimed. Halton sequences and Dupire local-vol calibration are also not in this release.
 
 ## Quickstart
 
@@ -64,6 +69,7 @@ axiom/
   econometrics/ Kalman, GARCH, regime switching, unit roots, VAR/BVAR/SVAR, local projections
   bayes/ macro/ HMC/NUTS, DSGE, scenario generator
   backtest/ risk/ backtest engine, validation, EVT, VaR/ES, copulas
+  geometry/ tda/ signatures/ optimal transport, Fisher information, persistent homology, path signatures
   stochastic/  Heston, rough Bergomi, Hawkes, stylized-facts checklist
   pde/         Crank-Nicolson, Fokker-Planck, Schrodinger mapping
   statphys/    Ising and Potts samplers and analysis

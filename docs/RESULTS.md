@@ -2063,3 +2063,917 @@ Upper tail (both variables large):
 * All citations to the literature in the docstrings are UNVERIFIED (from memory, no access to the papers); the validation here is by simulation against known truth. Nothing in this section is investment advice.
 
 
+
+# Phase 4
+
+## Wasserstein geometry: optimal transport, regime-change detection and real-data regime studies (Phase 4)
+
+> Research code, NOT investment advice. Sections 1-3 use SIMULATED data with known truth (records `wass_val_1d`, `wass_val_sinkhorn`, `wass_val_sliced`, `wass_val_barycenter`, `wass_synth_detect`, all `synthetic=True`). Sections 4-6 use REAL public data through `axiom.data` only (`wass_real_market`, `wass_real_panel`, `wass_real_timesfm`; hashes pinned in `data/MANIFEST.json`). Everything is implemented from scratch in numpy/scipy; POT is used only as an independent cross-check.
+
+### 1. Exact 1-D Wasserstein distances (quantile functions)
+
+For empirical measures with equal or unequal weights `W_p^p = int |F^-1 - G^-1|^p du` is an exact finite sum over the merged quantile breakpoints. Checks: max abs difference to `scipy.stats.wasserstein_distance` (W1, random unequal weights) = 4.22e-15; to POT `wasserstein_1d` (W2^2) = 6.88e-15; location-scale closed form for t(5) with n=400000: W2^2 = 0.9714 vs exact 0.9767. Convergence against the Gaussian closed forms: RMSE slope in n = -0.48 (W1, location shift) and -0.52 (W2^2 of N(0,1) vs N(1,4), truth 2); the finite-sample bias of W1 between two samples from the SAME law decays with slope -0.50 (mean 0.243 at n=50, 0.0153 at n=12800): this positive null level is what any detector must be calibrated against.
+
+![1-D convergence](figures/wass_1d_convergence.png)
+
+### 2. Entropic OT: log-domain Sinkhorn and the Sinkhorn divergence
+
+Two 2-D samples of 30 points each, squared-Euclidean cost, exact optimum from `scipy.optimize.linprog` (HiGHS) = 4.447956 (POT `emd2`: 4.447956). Sinkhorn iterations run on the dual potentials with log-sum-exp (stable at small eps) and optional eps-scaling. Marginal error is the L1 distance of the row sums to `a`; the 'dual-primal gap' compares `<a,f>+<b,g>` with `<P,C> + eps KL(P|a(x)b)`.
+
+| eps | iterations | converged | <P,C> | gap to exact | OT_eps (entropic) | Sinkhorn divergence | marg. err | dual-primal gap | max abs plan diff vs POT |
+|---:|---:|:--:|---:|---:|---:|---:|---:|---:|---:|
+| 3 | 35 | True | 6.0038 | 1.56 | 6.7568 | 4.0883 | 1.2e-10 | 6.1e-10 | 4e-12 |
+| 1 | 75 | True | 5.0709 | 0.623 | 5.8609 | 4.2748 | 2.4e-10 | 1.1e-09 | 2.4e-11 |
+| 0.3 | 430 | True | 4.6140 | 0.166 | 5.0888 | 4.3767 | 8.4e-10 | 3.8e-09 | 1.7e-10 |
+| 0.1 | 20325 | False | 4.4934 | 0.0454 | 4.7174 | 4.4276 | 3.3e-06 | 1.4e-05 | 1.8e-06 |
+| 0.05 | 20435 | False | 4.4651 | 0.0172 | 4.5965 | 4.4408 | 1.6e-08 | 5.2e-08 | 4.5e-06 |
+
+The transport cost `<P,C>` converges to the exact OT cost as eps -> 0 (log-log slope of the gap 1.26); the entropic value OT_eps is biased (identical measures: OT_eps(x,x) = 0.7173 > 0) while the Sinkhorn divergence of identical samples is -1.5e-07. Naive kernel Sinkhorn: eps=1: finite, marginal error 9.7e-17; eps=0.1: finite, marginal error 9.4e-05; eps=0.02: finite, marginal error 0.00036; eps=0.005: NaN/inf. Log-domain at tiny eps: eps=0.02: finite=True, cost error vs exact 0.0039, marginal error 2.3e-05 (NOT converged in 3000 it.); eps=0.005: finite=True, cost error vs exact 0.00018, marginal error 3.4e-05 (NOT converged in 3000 it.). Convergence slows roughly like 1/eps (see the iteration column): the smallest eps values are expensive and the 3000-iteration runs at eps<=0.02 do not reach 1e-9.
+
+Runs that hit the iteration cap (20000) without reaching marginal error 1e-9: eps = [0.1, 0.05]; their `<P,C>` and divergence values are therefore only approximately the entropic optimum (marginal errors in the table).
+
+![transport plans](figures/wass_transport_plans.png)
+
+![sinkhorn convergence and bias](figures/wass_sinkhorn_convergence_bias.png)
+
+### 3. Sliced Wasserstein and barycenters
+
+For isotropic Gaussians the sliced distance has the closed form `SW2^2 = |dm|^2/d + (s1-s2)^2`, whereas the full `W2^2 = |dm|^2 + d (s1-s2)^2`: SW is a different, dimension-discounted metric, not an estimator of W.
+
+| d | closed-form SW2 | full W2 | SW2 at 4000 projections (same samples) | sd slope vs L | sd at L=4 | sd at L=512 |
+|---:|---:|---:|---:|---:|---:|---:|
+| 5 | 0.7810 | 1.7464 | 0.7747 | -0.51 | 0.15 | 0.013 |
+| 50 | 0.4528 | 3.2016 | 0.4532 | -0.45 | 0.026 | 0.0034 |
+
+Finite-sample bias at d=20 when both samples come from N(0,I) (true SW = 0): n=50: 0.324, n=200: 0.169, n=800: 0.087, n=3200: 0.045 (the bias decays slowly with n in 20-D: windows of a few hundred points are noisy).
+
+![sliced convergence](figures/wass_sliced_convergence.png)
+
+Barycenters. Exact 1-D (average of quantile functions) of three Gaussians (weights 0.2/0.5/0.3): target mean 1.300, sd 1.350 = weighted average of the sds; at n=20000 the sample barycenter has mean 1.298, sd 1.340. Entropic fixed-support barycenter (iterative Bregman projections, log domain) of N(-2,1) and N(4,1): the barycenter is too wide because of the entropic blur: eps=4: sd 1.732 (12 it., total-variation distance to the exact N(1,1) 0.259), eps=1: sd 1.225 (50 it., total-variation distance to the exact N(1,1) 0.098), eps=0.3: sd 1.072 (154 it., total-variation distance to the exact N(1,1) 0.034), eps=0.1: sd 1.025 (430 it., total-variation distance to the exact N(1,1) 0.012), eps=0.03: sd 1.007 (1326 it., total-variation distance to the exact N(1,1) 0.004).
+
+![barycenters](figures/wass_barycenters.png)
+
+### 4. Synthetic regime-change detection (known change point)
+
+Series of length 800, change at t=500; each statistic compares the last 60 observations with the preceding 240 (no look-ahead). Each detector's threshold is the 0.95 quantile, over independent null runs, of its maximum over the pre-change monitoring window (so every detector has the same nominal 5% per-run false-alarm probability; the realised rate on a second, independent null set is shown). Power = share of runs whose FIRST alarm is at or after the change; delay = first alarm minus change (median over detected runs; the censored mean counts undetected runs as the 300-step horizon). Runs: 250 (1-D), 100 (2-D), 80 (8-D). Scenarios: corr_shift: N(0,I) -> equicorrelated N(0,R(rho)), marginals unchanged; rho=0.7 (d=2), 0.35 (d=8); mean_shift: N(0,1)->N(0.6,1); tail_shift: N(0,1)->Student t3 scaled to unit variance (same mean/variance); var_shift: N(0,1)->N(0,1.5^2). Multivariate 'W1' = sliced W1 with 16 fixed directions; the multivariate marginal tests take the maximum over coordinates.
+
+| scenario | detector | power | false alarm (cal. runs) | false alarm (independent null) | median delay | censored mean delay | ROC AUC |
+|---|---|---:|---:|---:|---:|---:|---:|
+| mean_shift | KS | 0.92 | 0.07 | 0.05 | 51 | 75.9 | 0.99 |
+| mean_shift | W1 | 0.92 | 0.08 | 0.04 | 40 | 64.6 | 1.00 |
+| mean_shift | W1_CUSUM | 0.91 | 0.09 | 0.08 | 53 | 74.9 | 1.00 |
+| mean_shift | mean | 0.90 | 0.10 | 0.06 | 41 | 69.7 | 1.00 |
+| mean_shift | var | 0.12 | 0.07 | 0.06 | 136 | 282 | 0.63 |
+| tail_shift | KS | 0.12 | 0.04 | 0.05 | 101 | 279 | 0.72 |
+| tail_shift | W1 | 0.12 | 0.04 | 0.04 | 95 | 277 | 0.70 |
+| tail_shift | W1_CUSUM | 0.51 | 0.07 | 0.08 | 112 | 209 | 0.88 |
+| tail_shift | mean | 0.06 | 0.06 | 0.06 | 164 | 292 | 0.57 |
+| tail_shift | var | 0.88 | 0.05 | 0.06 | 90.5 | 130 | 0.98 |
+| var_shift | KS | 0.22 | 0.06 | 0.05 | 72.5 | 255 | 0.81 |
+| var_shift | W1 | 0.87 | 0.07 | 0.04 | 55 | 101 | 0.99 |
+| var_shift | W1_CUSUM | 0.87 | 0.12 | 0.08 | 65 | 101 | 1.00 |
+| var_shift | mean | 0.10 | 0.08 | 0.06 | 151 | 285 | 0.63 |
+| var_shift | var | 0.93 | 0.04 | 0.06 | 41 | 63.2 | 0.99 |
+| corr_shift (d=2) | KS | 0.04 | 0.05 | 0.06 | 152 | 294 | 0.58 |
+| corr_shift (d=2) | W1 | 0.21 | 0.04 | 0.02 | 78 | 258 | 0.79 |
+| corr_shift (d=2) | W1_CUSUM | 0.61 | 0.06 | 0.02 | 101 | 182 | 0.93 |
+| corr_shift (d=2) | corr | 0.99 | 0.01 | 0.00 | 40 | 41.3 | 1.00 |
+| corr_shift (d=2) | mean | 0.03 | 0.04 | 0.06 | 179 | 296 | 0.55 |
+| corr_shift (d=2) | var | 0.13 | 0.07 | 0.07 | 46 | 273 | 0.61 |
+| corr_shift (d=8) | KS | 0.07 | 0.10 | 0.06 | 134 | 289 | 0.61 |
+| corr_shift (d=8) | W1 | 0.39 | 0.03 | 0.12 | 103 | 228 | 0.74 |
+| corr_shift (d=8) | W1_CUSUM | 0.31 | 0.03 | 0.05 | 123 | 245 | 0.82 |
+| corr_shift (d=8) | corr | 0.96 | 0.04 | 0.07 | 25 | 35.7 | 1.00 |
+| corr_shift (d=8) | mean | 0.05 | 0.04 | 0.00 | 83 | 290 | 0.54 |
+| corr_shift (d=8) | var | 0.07 | 0.11 | 0.11 | 113 | 287 | 0.60 |
+
+Per-test permutation null (alpha=0.01 per test, tests every 20 steps, 99 permutations, uncalibrated for repeated testing, 40 runs): realised per-test false-alarm rate on iid data 0.002; share of null runs with at least one alarm in the pre-change window 0.03 (the multiple-testing inflation versus the per-test 0.01); share of runs alarming after the change: mean shift 1.00, variance shift 0.82, tail-only shift 0.20; 2-D correlation shift (joint-row permutation of the sliced W): 0.38 (null per-run 0.07).
+
+![detector ROC and delay](figures/wass_detector_roc_delay.png)
+
+Where W1 helps and where it does not (read from the table): mean_shift: best detector KS (power 0.92), W1 0.92, W1+CUSUM 0.91; tail_shift: best detector var (power 0.88), W1 0.12, W1+CUSUM 0.51; var_shift: best detector var (power 0.93), W1 0.87, W1+CUSUM 0.87. W1 responds to any change of the marginal law (location, scale, correlation through projections) without needing to know which, but for a pure location or pure scale change the matched parametric test is at least as powerful; for a tail-only change with matched variance W1 is nearly blind because the L1 transport cost weights tails by their (small) probability mass. The 2-D/8-D correlation shift is invisible to all marginal tests by construction; sliced W1 sees it but the correlation-matrix test (the right parametric competitor) is clearly stronger.
+
+### 5. Real data: does the rolling Wasserstein distance move before large US-market drawdowns?
+
+Data: Kenneth French daily Mkt-RF (percent, 1926-07-01 to 2026-09-30, 26338 days) for W1 and volatility; total market return (Mkt-RF+RF) for drawdowns; VIX from FRED `VIXCLS` (1990-01-02 onward; 3 of 9254 market days since then have no VIX value and stay NaN, nothing is filled). Episodes are DERIVED from the data (no dates typed by hand) with a fixed bear-market rule: a decline of 20% from a peak opens an episode, a rally of 20% from the trough closes it: 31 episodes (peak/trough/depth in the record; several cluster in 1929-1934 and 2000-2002 because the rule re-opens after 20% rallies, so the 'few independent crises' caveat applies in full). The scored statistic is W1 between the last 21 days and the previous 252 days (a 63-day window variant is reported as robustness); the baselines are 21- and 63-day realised volatility, the log ratio of 21- to 252-day volatility, and VIX. All scores are converted to expanding percentile ranks (rank among strictly past values, 5-year warm-up) so nothing uses future information. Target: an episode PEAK within the next 60 trading days (and a -10%-crossing within 60 days as a second target). Because a volatility score is mechanically high while the market is already falling, the main sample excludes days already in a causal drawdown of more than 10%.
+
+**AUC (95% moving-block-bootstrap CI, block 120 days)**
+
+| target | sample | days | positives | W1 | W1 (63d) | rv21 | rv63 | vol ratio | VIX | VIX ratio |
+|---|---|---:|---:|---|---|---|---|---|---|---|
+| dd10 | 1931+ | 19722 | 1513 | 0.613 [0.533, 0.684] | 0.603 [0.505, 0.681] | 0.592 [0.483, 0.679] | 0.554 [0.430, 0.652] | 0.509 [0.411, 0.596] | - | - |
+| dd10 | 1991+ | 6496 | 550 | 0.575 [0.444, 0.667] | 0.543 [0.391, 0.671] | 0.619 [0.450, 0.755] | 0.582 [0.373, 0.732] | 0.577 [0.433, 0.703] | 0.641 [0.489, 0.765] | 0.556 [0.424, 0.697] |
+| peak | 1931+ | 19722 | 1417 | 0.576 [0.470, 0.655] | 0.573 [0.447, 0.667] | 0.521 [0.395, 0.625] | 0.529 [0.398, 0.633] | 0.418 [0.341, 0.490] | - | - |
+| peak | 1991+ | 6496 | 498 | 0.527 [0.417, 0.634] | 0.589 [0.458, 0.699] | 0.542 [0.377, 0.695] | 0.466 [0.289, 0.643] | 0.508 [0.359, 0.678] | 0.605 [0.451, 0.739] | 0.505 [0.373, 0.661] |
+
+Paired AUC differences for the peak target (not-in-drawdown sample): 1931+ W1 - rv21: +0.055 [-0.012, +0.123]; 1931+ W1 - vol_ratio: +0.158 [+0.050, +0.264]; 1991+ W1 - rv21: -0.015 [-0.139, +0.108]; 1991+ W1 - vix: -0.078 [-0.198, +0.032]; 1991+ W1 - vix_ratio: +0.021 [-0.157, +0.183]; 1991+ W1 - vol_ratio: +0.019 [-0.137, +0.179]. An interval containing zero means no detectable advantage.
+
+Out-of-sample expanding logistic regression (from 1950, refit yearly on rows whose labels were fully known): AUC volatility-only 0.512 [0.396, 0.615], volatility + W1 0.510 [0.389, 0.607], W1 only 0.475 [0.380, 0.555]; AUC gain from adding W1 -0.0024 [-0.0151, +0.0137].
+
+**Alarms** (expanding 95th-percentile threshold, 60-day refractory period): an episode counts as detected early if an alarm event falls between 60 days before its peak and the day the drawdown first reaches -10%; delay = alarm minus peak in trading days (negative = before the peak). A false alarm is an event outside every [peak-60, trough] interval.
+
+| sample | score | episodes scored | detected before -10% | detected by trough | median delay (early, days) | alarm events | false-alarm events | false alarms / year | days flagged |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1931+ | W1 | 27 | 3 | 16 | -36 | 36 | 16 | 0.17 | 0.031 |
+| 1931+ | rv21 | 27 | 0 | 12 | n/a | 20 | 7 | 0.07 | 0.027 |
+| 1931+ | vol_ratio | 27 | 3 | 20 | -27 | 59 | 34 | 0.36 | 0.050 |
+| 1991+ | W1 | 10 | 2 | 8 | -33 | 20 | 9 | 0.25 | 0.059 |
+| 1991+ | rv21 | 10 | 0 | 7 | n/a | 14 | 6 | 0.17 | 0.049 |
+| 1991+ | vix | 10 | 2 | 9 | 9 | 19 | 7 | 0.20 | 0.066 |
+| 1991+ | vix_ratio | 10 | 6 | 9 | 13 | 26 | 15 | 0.42 | 0.084 |
+| 1991+ | vol_ratio | 10 | 2 | 8 | -20 | 22 | 12 | 0.34 | 0.058 |
+
+Null validity check on the REAL series: per-test permutation p-values of W1 (21 vs 252 days) at alpha = 0.05 reject 0.137 of 1183 tests with iid permutations and 0.079 with 21-day block permutations (valid null: 0.05). Returns are not exchangeable between windows (volatility clustering), so a permutation threshold calibrated on iid data over-alarms on real data; this is why the real-data detector uses an expanding-percentile threshold whose alarm rate is fixed by construction instead.
+
+![W series vs drawdowns and VIX](figures/wass_real_series.png)
+
+![event study and AUC](figures/wass_event_study_auc.png)
+
+### 6. Real data: sliced Wasserstein on the 48-industry panel
+
+French 48 industry portfolios (daily, value-weighted, percent). In every window only industries with NO missing day in the 273-day window are used (39 to 48 industries; at least 10 required; first scored date 1931-08-26), sliced W1 with 48 fixed random directions restricted to those columns. The dimension changes over time, so levels are not strictly comparable across eras (expanding percentiles are used). Spearman correlation of the percentile scores of panel SW1 and market-only W1: 0.86.
+
+| sample | days | positives | SW1 panel | W1 market | rv21 market | rv21 panel mean | vol ratio |
+|---|---:|---:|---|---|---|---|---|
+| peak / all_days | 24746 | 1620 | 0.583 [0.485, 0.657] | 0.570 [0.474, 0.649] | 0.527 [0.413, 0.622] | 0.559 [0.447, 0.654] | 0.425 [0.341, 0.500] |
+| peak / not_in_drawdown | 19728 | 1423 | 0.583 [0.469, 0.670] | 0.576 [0.478, 0.657] | 0.523 [0.414, 0.618] | 0.558 [0.454, 0.649] | 0.418 [0.328, 0.489] |
+
+Paired differences (not-in-drawdown): SW1_panel - W1: +0.006 [-0.040, +0.048]; SW1_panel - rv21: +0.060 [-0.008, +0.125]; SW1_panel - rv21_panel: +0.025 [-0.032, +0.077]; SW1_panel - vol_ratio: +0.165 [+0.033, +0.289]. Expanding logistic: vol-only 0.555 [0.437, 0.656], vol + panel SW1 0.559 [0.446, 0.653].
+
+![panel series](figures/wass_panel_series.png)
+
+### 7. Real data (optional): W1 as a forecast-reliability monitor for TimesFM
+
+TimesFM 3.0 (zero-shot, context 512) and an empirical-quantile baseline forecast the next-day French Mkt-RF from 150 origins (every 3rd trading day, 2024-01-02 to 2025-10-14, after TimesFM's documented pretraining cutoffs; residual leakage is UNVERIFIED). The predictive law of each origin is rebuilt from its nine deciles (linear interpolation, linear tail extension); the monitor is W1 between the equal-weight MIXTURE of the last 30 predictive laws and the 30 realised outcomes. Representation error alone gives W1 around 0.1 return-sd units for a perfect Gaussian forecast.
+
+| model | mean rolling W1 | mean pinball | 80% interval coverage | Spearman(W1, rolling pinball) | Spearman(W1, |coverage-0.8|) | Spearman(W1, realised mean |return|) |
+|---|---:|---:|---:|---:|---:|---:|
+| empirical_iid_252 | 0.368 | 0.306 | 0.787 | 0.95 | 0.43 | 0.95 |
+| timesfm | 0.312 | 0.310 | 0.760 | 0.92 | 0.55 | 0.90 |
+
+Reading: rolling W1 of both models is almost perfectly rank-correlated with the realised mean absolute return of the window (columns above), i.e. on this target it mostly monitors the volatility regime that the forecasts under- or over-state; it is not shown to be a reliability signal beyond what rolling pinball loss or realised volatility already give, and 150 origins in about 21 months is a very small sample.
+
+![TimesFM monitor](figures/wass_timesfm_monitor.png)
+
+### Limits: where this does not work
+
+- **Finite windows.** Empirical W1 between two windows is positively biased (decay about n^-1/2 in 1-D, much slower in 20-D); the null level depends on the window sizes, so thresholds must be calibrated for them. The iid-permutation null is invalid for returns (see the measured rejection rates above).
+- **Few crises.** The episode count is small and clustered (several episodes inside 1929-34 and 2000-02); block-bootstrap intervals widen accordingly and the VIX comparison rests on a handful of post-1990 episodes. AUCs near 0.5 are not distinguishable from no signal, and several comparisons were run (two targets, two samples, two window variants, several baselines): nothing here is corrected for multiple testing beyond reporting everything.
+- **W1 vs volatility.** A rolling W1 of daily returns is dominated by the change of scale, so on market data it is largely a volatility measure; where it does not beat realised volatility or VIX in the tables above, it adds no usable information for drawdown prediction.
+- **Look-ahead in labels.** Episode peaks/troughs are ex-post labels used only for scoring; the 20%/20% rule and the window lengths (21/252) were fixed before looking at results, but the choice of the 20% rule is itself a researcher degree of freedom.
+- **Sliced W** is a projection-averaged distance, not an estimator of W2; Monte-Carlo error decays like L^-1/2 and in 48-D short windows are very noisy. **Sinkhorn** is biased O(eps) and slow for small eps. **Barycenters** on a grid carry an entropic blur.
+- Economic interpretations are model analogies; synthetic results say nothing about markets.
+
+
+## Fisher information, information geometry and a Fisher-based ABSTAIN trigger
+
+> SYNTHETIC records (`fisher_validation`, `fisher_cramer_rao`, `fisher_identification`, `fisher_geometry`, `fisher_natural_gradient`, `fisher_trigger_synthetic`) use simulators with known truth. The single REAL record (`fisher_real_trigger`) uses the pinned Fama-French daily US market excess return and FRED VIXCLS (descriptive only). Nothing here is investment advice; the economic readings are model analogies.
+
+### 1. Validation against known answers
+
+The jax likelihoods agree with the numpy modules to rounding (max relative difference: GARCH 3.16e-16, Hawkes 3.89e-16, Markov switching 0). Autodiff observed information of the Gaussian at the MLE equals the analytic n*diag(1/s2, 1/(2 s2^2)) (max relative difference 7.74e-16); exponential, Poisson and Bernoulli observed information match their closed forms (bernoulli: 1.87e+03 vs 1.87e+03, exponential: 57.4 vs 57.4, poisson: 101 vs 101). Monte Carlo expected information E[ss'] matches the analytic Gaussian and AR(1) matrices (largest |z| over entries: 1.66 and 1.17) and the information equality E[ss'] = E[-H] holds for GARCH (largest |z| 2.58).
+
+### 2. Cramer-Rao: inverse Fisher information against the simulated covariance of the MLE
+
+Ratio = simulated var(MLE) / (F^-1)_jj; 1 = efficient. MLE started at the truth (no global search), so this says nothing about local optima. Hawkes and MS use Monte Carlo F.
+
+| model | n | reps | parameter | ratio | 95% sampling band | bias | converged |
+|---|---|---|---|---|---|---|---|
+| ar1_n500 | 500 | 200 | c | 1 | 0.806 .. 1.2 | -0.000595 | 1 |
+| ar1_n500 | 500 | 200 | phi | 1.04 | 0.836 .. 1.25 | -0.00452 | 1 |
+| ar1_n500 | 500 | 200 | sigma2 | 0.944 | 0.758 .. 1.13 | -0.0005 | 1 |
+| garch_n1000 | 1e+03 | 200 | mu | 1.05 | 0.843 .. 1.26 | 0.00229 | 1 |
+| garch_n1000 | 1e+03 | 200 | omega | 1.87 | 1.5 .. 2.24 | 0.0119 | 1 |
+| garch_n1000 | 1e+03 | 200 | alpha | 1.05 | 0.842 .. 1.25 | -0.00118 | 1 |
+| garch_n1000 | 1e+03 | 200 | beta | 1.15 | 0.921 .. 1.37 | -0.00485 | 1 |
+| gaussian_n100 | 100 | 600 | mu | 0.943 | 0.836 .. 1.05 | -0.00184 | 0.995 |
+| gaussian_n100 | 100 | 600 | sigma2 | 1.1 | 0.978 .. 1.23 | -0.0139 | 0.995 |
+| hawkes_T300 | 300 | 200 | mu | 0.843 | 0.678 .. 1.01 | 0.022 | 0.99 |
+| hawkes_T300 | 300 | 200 | alpha | 0.944 | 0.759 .. 1.13 | 0.0261 | 0.99 |
+| hawkes_T300 | 300 | 200 | beta | 1.23 | 0.985 .. 1.47 | 0.121 | 0.99 |
+| ms2_n1500 | 1.5e+03 | 200 | mu1 | 1.25 | 1 .. 1.49 | 0.000688 | 1 |
+| ms2_n1500 | 1.5e+03 | 200 | mu2 | 1.03 | 0.828 .. 1.23 | 0.00633 | 1 |
+| ms2_n1500 | 1.5e+03 | 200 | s2_1 | 1.04 | 0.832 .. 1.24 | 0.00249 | 1 |
+| ms2_n1500 | 1.5e+03 | 200 | s2_2 | 0.911 | 0.732 .. 1.09 | -0.0124 | 1 |
+| ms2_n1500 | 1.5e+03 | 200 | p11 | 0.805 | 0.647 .. 0.964 | -0.00115 | 1 |
+| ms2_n1500 | 1.5e+03 | 200 | p22 | 1 | 0.807 .. 1.2 | -0.000514 | 1 |
+
+![Cramer-Rao efficiency](figures/fisher_cramer_rao.png)
+
+### 3. Identification failure: spectrum, condition number, sloppiness
+
+Condition numbers of the log-parameter information (unit-free) and the spread log10(lmax/lmin). Per-time information for Hawkes (T = 200), n = 1500 for MS, n = 1000 for GARCH.
+
+| model | setting | log10 cond (log-params) | log10 cond (raw) | Cramer-Rao sd of key quantity |
+|---|---|---|---|---|
+| Hawkes | branching ratio 0.3 | 1.42 | 2.59 | sd(n_hat) = 0.141 |
+| Hawkes | branching ratio 0.6 | 1.27 | 1.89 | sd(n_hat) = 0.1 |
+| Hawkes | branching ratio 0.9 | 1.66 | 1.52 | sd(n_hat) = 0.0533 |
+| Hawkes | branching ratio 0.97 | 2.36 | 1.95 | sd(n_hat) = 0.0287 |
+| Hawkes | branching ratio 0.995 | 3.61 | 2.24 | sd(n_hat) = 0.0122 |
+| 2-regime MS | mean separation 0.25 sd | n/a | 3.11 | sd(mu1) = 0.286 |
+| 2-regime MS | mean separation 0.5 sd | n/a | 2.71 | sd(mu1) = 0.125 |
+| 2-regime MS | mean separation 1.0 sd | n/a | 1.99 | sd(mu1) = 0.0514 |
+| 2-regime MS | mean separation 2.0 sd | n/a | 2.13 | sd(mu1) = 0.0434 |
+| 2-regime MS | mean separation 3.0 sd | n/a | 2 | sd(mu1) = 0.038 |
+| GARCH(1,1) | persistence 0.5 | 2.8 | 2.88 | sd(alpha+beta) = 0.301 |
+| GARCH(1,1) | persistence 0.9 | 3.63 | 2.61 | sd(alpha+beta) = 0.0558 |
+| GARCH(1,1) | persistence 0.98 | 4.05 | 2.13 | sd(alpha+beta) = 0.0102 |
+| GARCH(1,1) | persistence 0.995 | 4.42 | 2.41 | sd(alpha+beta) = 0.00687 |
+| GARCH(1,1) | persistence 0.999 | 4.62 | 3.49 | sd(alpha+beta) = 0.00543 |
+
+Condition numbers depend on the parameterisation (raw vs log), so both are shown; a monotone rise is not guaranteed in either (see the table), and with Monte Carlo F the smallest eigenvalues of an ill-conditioned matrix are themselves noisy.
+
+![Information spectra](figures/fisher_spectra.png)
+
+### 4. Information geometry
+
+Fisher-Rao geodesics of the Gaussian family: the closed-form distance sqrt(2) arccosh(1 + (dmu^2/2 + dsigma^2)/(2 s1 s2)) matches numerical integration of the geodesic ODE (Christoffel symbols by autodiff of the metric) to 7.22e-13 over 36 geodesics. The same displacement of the mean has Fisher-Rao length 3.78 at sigma = 0.1 and 0.25 at sigma = 2. KL(theta, theta+d) / (0.5 d'Fd) tends to 1 with relative error of order 1.01 in |d| (fitted log-log slope). Jeffreys prior: Gaussian density in sigma^2 0.143926 (closed form 0.143926), transformed to sigma 0.489347 vs direct 0.489347; Bernoulli normaliser 3.1415927 vs pi 3.1415927.
+
+![Geodesics](figures/fisher_geodesics.png)
+
+Natural gradient (Fisher scoring) against gradient descent with step 1/L on a logistic MLE with correlated regressors of very different scales:
+
+| target cond | Fisher cond | GD iterations | GD converged | natural-gradient iterations |
+|---|---|---|---|---|
+| 10 | 8.56 | 170 | True | 5 |
+| 100 | 115 | 1762 | True | 4 |
+| 1e+03 | 1.03e+03 | 15738 | True | 4 |
+| 1e+04 | 8.89e+03 | 20000 | False | 4 |
+
+(GD cap 20000 iterations; `False` means it had not reached the tolerance. For logistic regression the natural gradient is Newton's method, so its speed here is the textbook case, not a general claim.)
+
+![Natural gradient](figures/fisher_natural_gradient.png)
+
+### 5. The ABSTAIN trigger
+
+Definition (fixed before any real-data result was seen; full text in the module docstring of `axiom/geometry/fisher.py`): at the close of each day fit a zero-mean normal GARCH(1,1) to the trailing 500 observations (standardised by the window mean and sd), recompute every 20 days, and take from the autodiff observed information **T1** = log10 condition number in log-parameters (primary), **T2** = log10 trace of the inverse information of (alpha, beta), **T3** = log10 delta-method variance of alpha+beta. Trigger = median/MAD z-score against the previous 60 refits (~1200 days) above 3.0. No parameter was tuned.
+
+#### 5a. Synthetic: known changes
+
+GARCH(1,1) series, n = 3200, change at 2000, 12 replications per scenario; unconditional variance held at 1 except `level_shift` (x3). `param_shift`: (alpha, beta) 0.08/0.90 -> 0.15/0.80. `drift_critical`: persistence 0.98 -> 0.998 over 1000 obs. `vol` = same rule on log realised variance (baseline).
+
+| scenario | statistic | detection rate | median delay | false-alarm rate before change | any false alarm before change | alarm rate after change |
+|---|---|---|---|---|---|---|
+| null | T1 | 0.5 | 519 | 0.0435 | 0.667 | 0.0833 |
+| null | T2 | 0.5 | 369 | 0.0507 | 0.417 | 0.0389 |
+| null | T3 | 0.417 | 619 | 0.0688 | 0.417 | 0.0375 |
+| null | vol | 0.333 | 539 | 0.0399 | 0.5 | 0.0153 |
+| level_shift | T1 | 0.917 | 239 | 0.0417 | 0.417 | 0.121 |
+| level_shift | T2 | 0.75 | 239 | 0.118 | 0.667 | 0.0944 |
+| level_shift | T3 | 0.75 | 239 | 0.103 | 0.917 | 0.0875 |
+| level_shift | vol | 0.5 | 169 | 0.0254 | 0.25 | 0.0458 |
+| param_shift | T1 | 0.25 | 859 | 0.0815 | 0.5 | 0.0139 |
+| param_shift | T2 | 0.583 | 359 | 0.0399 | 0.583 | 0.0986 |
+| param_shift | T3 | 0.75 | 219 | 0.058 | 0.417 | 0.136 |
+| param_shift | vol | 0.25 | 579 | 0.0272 | 0.25 | 0.0167 |
+| drift_critical | T1 | 0.917 | 839 | 0.0761 | 0.75 | 0.0681 |
+| drift_critical | T2 | 0.417 | 519 | 0.0906 | 0.583 | 0.0819 |
+| drift_critical | T3 | 0.583 | 619 | 0.0888 | 0.667 | 0.104 |
+| drift_critical | vol | 0.333 | 829 | 0.0254 | 0.25 | 0.0319 |
+
+In the `null` scenario the post-change columns are simply the same stationary process again, so they are additional false-alarm estimates. A well-calibrated one-sided z > 3 alarm would fire on well under 1% of refits; the rates above are what the pre-registered threshold actually delivers.
+
+![Synthetic detection](figures/fisher_trigger_synthetic.png)
+
+![Example paths](figures/fisher_trigger_examples.png)
+
+#### 5b. Real data: daily US market excess return
+
+Data: Fama-French daily market excess return Mkt-RF (percent), US, sample 1926-07-01 .. 2026-09-30 (26338 days); evaluation origins 1930-03-18 .. 2026-08-31 (24838 days, after the warm-up of the window, the reference period and the first GARCH fit). Targets: qlike = next-day loss; fwd_vol = RMS return over the next 21 days; fwd_dd = max drawdown of the cumulative sum of returns over the next 21 days (percent). QLIKE: p/h - log(p/h) - 1, proxy p = max(r^2, 1e-4 %^2) (daily returns are published to 0.01 percent; 162 zero-return days). Forecast model: expanding-window GARCH(1,1)-normal, parameters re-estimated on all data up to the refit date, forecast for the next day only. Leakage: no pretrained model; the trigger uses a trailing 500-day window, reference statistics and thresholds from the past only; GARCH forecast parameters are fitted on y[:g+1] (expanding window) and used from day g+1; target day is t+1. Residual risks: the Fama-French series is a revised research dataset; the 20-day refit grid holds statistics up to 19 days stale.
+
+Multiple comparisons: 3 trigger definitions (T1,T2,T3) + 1 like-for-like vol z-score detector, 3 outcomes, 2 non-random baselines; only the primary cell (T1, qlike, abstain 20%, gain minus vol21 gain) was declared in advance; all others exploratory, uncorrected.
+
+**Primary cell** (T1, next-day QLIKE, abstain on the top 20% of days): mean QLIKE on all 24838 days 1.535; abstaining on T1 changes it by 0.000781 (90% interval -0.0145 .. 0.0144); gain of T1 minus gain of trailing 21-day volatility = -0.00721 (90% interval -0.0249 .. 0.0139; interval contains 0). Positive gain = the loss on the answered days falls when abstaining.
+
+Loss drop when abstaining on the top 20% (gain = mean loss on all days minus mean loss on answered days; 90% block-bootstrap interval, 60-day blocks), and gain minus the volatility baseline:
+
+| outcome | score | gain | 90% interval | gain - gain(vol21) | 90% interval | vs 0 |
+|---|---|---|---|---|---|---|
+| qlike | T1 | -0.000781 | -0.0144 .. 0.0145 | -0.00721 | -0.0249 .. 0.0139 | interval contains 0 |
+| qlike | T2 | -0.00101 | -0.0126 .. 0.026 | -0.00744 | -0.023 .. 0.0228 | interval contains 0 |
+| qlike | T3 | -0.00453 | -0.0159 .. 0.0211 | -0.011 | -0.028 .. 0.0198 | interval contains 0 |
+| qlike | volz | -0.0215 | -0.0301 .. -0.00952 | -0.0279 | -0.0398 .. -0.0125 | interval below 0 |
+| qlike | vol21 (reference) | 0.00643 | -0.00752 .. 0.0191 | - | - | - |
+| qlike | garchvol | 0.00491 | -0.00667 .. 0.0187 | -0.00151 | -0.00582 .. 0.00596 | interval contains 0 |
+| fwd_vol | T1 | 0.0193 | -0.00136 .. 0.038 | -0.15 | -0.178 .. -0.128 | interval below 0 |
+| fwd_vol | T2 | -0.0111 | -0.0297 .. 0.00872 | -0.181 | -0.216 .. -0.152 | interval below 0 |
+| fwd_vol | T3 | -0.00651 | -0.0267 .. 0.0103 | -0.176 | -0.213 .. -0.149 | interval below 0 |
+| fwd_vol | volz | 0.0723 | 0.0485 .. 0.0949 | -0.0973 | -0.126 .. -0.0735 | interval below 0 |
+| fwd_vol | vol21 (reference) | 0.17 | 0.146 .. 0.194 | - | - | - |
+| fwd_vol | garchvol | 0.175 | 0.151 .. 0.198 | 0.00546 | 0.00157 .. 0.00748 | interval above 0 |
+| fwd_dd | T1 | 0.141 | 0.0259 .. 0.265 | -0.576 | -0.736 .. -0.446 | interval below 0 |
+| fwd_dd | T2 | -0.117 | -0.199 .. -0.0158 | -0.834 | -1.02 .. -0.652 | interval below 0 |
+| fwd_dd | T3 | -0.0775 | -0.186 .. 0.0091 | -0.794 | -0.999 .. -0.634 | interval below 0 |
+| fwd_dd | volz | 0.32 | 0.182 .. 0.432 | -0.397 | -0.555 .. -0.293 | interval below 0 |
+| fwd_dd | vol21 (reference) | 0.717 | 0.577 .. 0.886 | - | - | - |
+| fwd_dd | garchvol | 0.75 | 0.609 .. 0.892 | 0.0334 | -0.00289 .. 0.0479 | interval contains 0 |
+
+Spearman correlation of the score with the outcome, and partial Spearman controlling for trailing 21-day volatility (90% block-bootstrap intervals):
+
+| outcome | score | Spearman | partial given vol21 | 90% interval of partial |
+|---|---|---|---|---|
+| fwd_dd | T1 | 0.0769 | 0.0551 | 0.0181 .. 0.106 |
+| fwd_dd | T2 | -0.11 | -0.059 | -0.104 .. -0.00832 |
+| fwd_dd | T3 | -0.109 | -0.0535 | -0.0895 .. -0.0137 |
+| fwd_dd | garchvol | 0.388 | 0.0772 | 0.0555 .. 0.0995 |
+| fwd_dd | volz | 0.245 | 0.0674 | 0.0253 .. 0.111 |
+| fwd_vol | T1 | 0.0761 | 0.0407 | 5.72e-06 .. 0.0831 |
+| fwd_vol | T2 | -0.148 | -0.0661 | -0.107 .. -0.0296 |
+| fwd_vol | T3 | -0.145 | -0.0515 | -0.0954 .. -0.0141 |
+| fwd_vol | garchvol | 0.691 | 0.176 | 0.157 .. 0.202 |
+| fwd_vol | volz | 0.399 | 0.0935 | 0.0529 .. 0.126 |
+| qlike | T1 | -0.0177 | -0.0175 | -0.0296 .. -0.00439 |
+| qlike | T2 | 0.0111 | 0.0109 | -0.00347 .. 0.0234 |
+| qlike | T3 | 0.00852 | 0.00824 | -0.00221 .. 0.018 |
+| qlike | garchvol | 0.00264 | 0.0172 | 0.00697 .. 0.0265 |
+| qlike | volz | -0.0171 | -0.0183 | -0.0301 .. -0.00492 |
+
+Subperiods (abstain 20%, next-day QLIKE; gain of T1 minus gain of vol21):
+
+| period | days | gain(T1) | gain(T1) - gain(vol21) | 90% interval |
+|---|---|---|---|---|
+| post1990 | 8853 | -0.0137 | -0.00378 | -0.031 .. 0.0203 |
+| pre1990 | 15985 | 0.00775 | -0.00712 | -0.032 .. 0.0187 |
+
+Relation to implied volatility (descriptive, 8850 days with VIX): Spearman(T1, log VIX) = -0.043, Spearman(vol21, log VIX) = 0.807.
+
+Drawdown episodes (peak-to-recovery depth >= 20%, derived from the data) and whether an alarm (z > 3) occurred in the 63 trading days up to the first day the drawdown reached 10% (only episodes whose onset is inside the evaluation window):
+
+| peak | onset (-10%) | trough | depth | T1 fired | T2 fired | T3 fired | vol-z fired |
+|---|---|---|---|---|---|---|---|
+| 1946-05-29 | 1946-08-27 | 1947-05-17 | 0.28 | False | False | False | False |
+| 1957-07-15 | 1957-08-26 | 1957-10-22 | 0.21 | True | True | True | False |
+| 1961-12-12 | 1962-04-30 | 1962-06-26 | 0.29 | False | False | False | False |
+| 1966-02-09 | 1966-05-16 | 1966-10-07 | 0.23 | False | False | False | False |
+| 1968-11-29 | 1969-02-25 | 1974-10-03 | 0.56 | False | False | False | False |
+| 1983-06-22 | 1984-01-30 | 1984-07-24 | 0.21 | False | False | False | False |
+| 1987-08-25 | 1987-10-15 | 1987-12-04 | 0.34 | True | True | True | False |
+| 1998-07-17 | 1998-08-04 | 1998-10-08 | 0.23 | False | False | False | False |
+| 2000-03-24 | 2000-04-13 | 2009-03-09 | 0.59 | False | False | False | False |
+| 2018-09-20 | 2018-10-24 | 2018-12-24 | 0.21 | False | False | False | False |
+| 2020-02-19 | 2020-02-27 | 2020-03-23 | 0.34 | False | False | False | False |
+| 2021-11-08 | 2022-01-25 | 2022-10-14 | 0.26 | False | False | False | False |
+| 2024-12-06 | 2025-03-11 | 2025-04-08 | 0.2 | False | False | False | False |
+
+Base rates over evaluation days (fraction of days with an alarm; fraction of all 63-day windows that contain an alarm): T1: 0.11, 0.174; T2: 0.114, 0.175; T3: 0.113, 0.17; volz: 0.0539, 0.0821.
+
+![Trigger series](figures/fisher_trigger_real.png)
+
+![Risk-coverage](figures/fisher_risk_coverage.png)
+
+![Gain over volatility baseline](figures/fisher_risk_coverage_gain.png)
+
+#### Where it does not work / limits
+
+(i) The statistic is computed from a misspecified model (normal GARCH on heavy-tailed returns): observed information measures quasi-likelihood curvature, not the QMLE sampling variance, and it hits parameter boundaries (alpha near 0 makes the log-parameter conditioning explode), which makes T1 heavy-tailed; a median/MAD z-score then fires far more often than its nominal rate, as the synthetic null shows. (ii) The statistic is entangled with the volatility level of the window, so the relevant comparison is the volatility baseline, not a random one; read the 'vs 0' column, and treat every interval as exploratory except the one primary cell. (iii) Only one asset (US market), one refit grid (20 days, so values are up to 19 days stale), one window (500) and one threshold were run; changing them is a new comparison that this report does not correct for. (iv) Large drawdown episodes are few (about a dozen in a century, overlapping in time, with the earliest before the evaluation window), so the event table has almost no statistical power; day-level losses are heavy-tailed and autocorrelated and the block bootstrap with 60-day blocks is an approximation. (v) The Cramer-Rao study starts the optimiser at the truth and uses Monte Carlo F for GARCH, Hawkes and MS; for ill-conditioned F the smallest eigenvalues are noisy. (vi) The ABSTAIN signal is evaluated only as a loss-ranking device for one variance-forecast model; no decision engine, costs or portfolio is involved. (vii) Fama-French returns are a revised research dataset (not real-time vintages) and pre-1952 daily data have known quality limits (UNVERIFIED here).
+
+
+## Random-matrix diagnostics on real daily return panels, crisis relationship and out-of-sample covariance test (Phase 4)
+
+> Research code, NOT investment advice. Section 1 uses SIMULATED panels with known structure (record `rmtr_synthetic_validation`, synthetic). Sections 2-4 use REAL public data through `axiom.data` only (records `rmtr_real_rolling`, `rmtr_real_crisis_25`, `rmtr_real_crisis_48`, `rmtr_real_portfolio`; hashes pinned in `data/MANIFEST.json`): Kenneth French daily 25 size/book-to-market portfolios (primary) and 48 industry portfolios (robustness), sample 1926-07-01 to 2026-09-30, the French market factor (Mkt-RF + RF = market total return), FRED VIXCLS (from 1990-01-02) and FRED USREC (NBER). All crisis labels are derived from the data by code. Finite-size edge: Tracy-Widom 95% quantile 0.9793 (literature constant from memory, UNVERIFIED as a number; its false-alarm rate is measured in section 1).
+
+### 1. Validation on simulated panels with known structure (synthetic)
+
+![validation](figures/rmtr_synthetic_validation.png)
+
+Pure noise (N=25 variables, independent windows): how often the largest eigenvalue exceeds each edge.
+
+| noise | T | MP edge | TW95 edge | P(lambda_1 > MP) | P(lambda_1 > TW95) | KS stat pooled spectrum vs MP |
+|---|---|---|---|---|---|---|
+| gaussian | 250 | 1.732 | 1.779 | 0.040 | 0.002 | 0.010 |
+| gaussian | 500 | 1.497 | 1.528 | 0.038 | 0.007 | 0.010 |
+| student_t4 | 250 | 1.732 | 1.779 | 0.032 | 0.002 | 0.010 |
+| student_t4 | 500 | 1.497 | 1.528 | 0.057 | 0.013 | 0.010 |
+
+The pooled noise spectrum hugs Marchenko-Pastur (small KS statistic). The MP edge is exceeded by lambda_1 in a few percent of windows and the TW95 edge far less often than the nominal 5%: for correlation matrices at N=25 the TW edge is **conservative** (it is not a calibrated 5% test here). Student-t(4) noise (heavy tails) changes this little at T=250, more at T=500.
+
+One-factor panel (N=25, T=3000), common correlation 0.15 stepping to 0.45 at day 1500: population lambda_1/N goes 0.184 -> 0.472. Detection = first of 3 consecutive windows more than 3 sd above the pre-change windows (40 replications):
+
+| window | statistic | detected | median delay (days) | IQR |
+|---|---|---|---|---|
+| 250 | ar | 40/40 | 29.0 | 24 to 35 |
+| 250 | mean_corr | 40/40 | 29.0 | 19 to 39 |
+| 250 | share1 | 40/40 | 29.0 | 23 to 39 |
+| 500 | ar | 40/40 | 39.0 | 19 to 44 |
+| 500 | mean_corr | 40/40 | 31.5 | 14 to 44 |
+| 500 | share1 | 40/40 | 31.5 | 14 to 44 |
+| 63 | ar | 40/40 | 19.0 | 14 to 24 |
+| 63 | mean_corr | 40/40 | 19.0 | 14 to 24 |
+| 63 | share1 | 40/40 | 19.0 | 14 to 24 |
+
+All statistics rise after the true change with a delay that is a fraction of the window (a window has to fill with post-change data); the 63-day window reacts fastest but is noisier. This delay is the best case: a clean, large, permanent, common-factor step.
+
+### 2. Rolling spectra of the 25 portfolios (real data)
+
+5218 windows per length (grid step 5 trading days; the 250 and 500 day windows overlap heavily, so adjacent values are not independent). The panel has 1 missing value(s) (left as NaN; a window with a NaN drops that asset); the 48-industry panel has 4.5% NaN early in the sample (windows use only assets complete in that window).
+
+| window | q = N/T | MP edge | TW95 edge | mean lambda_1/N | range | mean absorption ratio (k=5) | mean pairwise corr | #eig > MP (mean) | #eig > TW (mean) | windows with lambda_1 > TW | mean IPR top-1 (1/N = 0.04) | top-vector |cos| consecutive / one window apart |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 250 | 0.100 | 1.732 | 1.779 | 0.793 | 0.458-0.953 | 0.897 | 0.778 | 1.14 | 1.13 | 1.00 | 0.041 | 1.0000 / 0.999 (min 0.98) |
+| 500 | 0.050 | 1.497 | 1.528 | 0.799 | 0.503-0.944 | 0.900 | 0.785 | 1.22 | 1.20 | 1.00 | 0.041 | 1.0000 / 0.999 (min 0.98) |
+| 63 | 0.397 | 2.657 | 2.769 | 0.778 | 0.372-0.969 | 0.897 | 0.760 | 1.04 | 1.03 | 1.00 | 0.041 | 0.9999 / 0.999 (min 0.96) |
+
+![timeseries](figures/rmtr_timeseries.png)
+
+![spectra](figures/rmtr_spectra.png)
+
+Reading: lambda_1 is far outside the noise bulk in every window (share of trace 0.79 on average vs about 0.04 for noise): the market mode is not a feature of crises, it is always there. In the 25 size/value portfolios the average pairwise correlation is high (0.78), and on average only 1.14 eigenvalues exceed the MP edge, i.e. size/value structure beyond the market mode is mostly NOT separable from noise by the MP criterion at T=250. The top eigenvector is almost perfectly stable between consecutive windows (that is mostly the window overlap); the more informative column is the overlap one full window apart. The spectra figure shows calm vs crisis windows chosen by data rules (lowest mean correlation; trough of the deepest 20% drawdown; trough of the most recent one); lambda_1 is drawn off scale with its value stated.
+
+### 3. Relationship with market crises
+
+Labels from data: drawdown episodes of the cumulative market total return (running-peak method): **16** episodes with max drawdown >= 20% and **31** with >= 10%. NBER recession spells in the sample (from USREC): 16, 17% of days in recession. NBER peak/trough dates are announced 6-21 months after the fact (UNVERIFIED lag range, from memory) and USREC here is the final vintage, so it is a descriptive, not a real-time, label. **Specifications tried in this section: 106 (25 portfolios) and 106 (48 industries)**, counting each event-study panel, lead-lag curve, AUC and logistic model; no multiplicity correction is applied.
+
+**(a) Event study** (mean change of the statistic from the onset (peak) to onset+h, with 90% bootstrap bands over episodes):
+
+![event](figures/rmtr_event_study.png)
+
+| statistic (window) | mean change at h=-125 | at h=0 (zero by construction) | h=+25 | h=+125 | n episodes |
+|---|---|---|---|---|---|
+| share1 (63d) | 0.115 | 0.000 | 0.074 | 0.115 | 16 |
+| ar (63d) | 0.066 | 0.000 | 0.043 | 0.074 | 16 |
+| mean_corr (63d) | 0.125 | 0.000 | 0.078 | 0.122 | 16 |
+| share1 (250d) | 0.029 | 0.000 | 0.015 | 0.052 | 16 |
+| ar (250d) | 0.017 | 0.000 | 0.007 | 0.035 | 16 |
+| mean_corr (250d) | 0.031 | 0.000 | 0.015 | 0.056 | 16 |
+
+In the plot the statistics are *lower* at the onset than 125 days earlier (they dip into the market peak) and rise only after it, by 0.05-0.15 in correlation terms: coincident/lagging behaviour, not an early warning.
+
+
+**(b) Lead-lag with VIX and realised volatility** (Pearson correlation of feature_t with the target at t+lag; positive lag = feature leads; levels and changes over one window length):
+
+![leadlag](figures/rmtr_lead_lag.png)
+
+| feature | target | kind | corr at lag 0 | peak |corr| lag (days) | peak corr | approx 2 s.e. band (n_eff) |
+|---|---|---|---|---|---|---|
+| share1 (63d) | log_rv21 | level | 0.32 | -20 | 0.33 | 0.10 |
+| share1 (63d) | log_rv21 | diff | 0.53 | -15 | 0.60 | 0.10 |
+| share1 (63d) | logVIX | diff | 0.38 | -20 | 0.50 | 0.17 |
+| ar (250d) | log_rv21 | diff | 0.29 | -45 | 0.37 | 0.20 |
+| ar (250d) | logVIX | diff | 0.35 | -35 | 0.43 | 0.33 |
+| mean_corr (250d) | logVIX | diff | 0.31 | -40 | 0.38 | 0.33 |
+
+The cross-correlation peaks at a **negative** lag in every row above: volatility moves first and the correlation measures follow (the statistics co-move with, and lag, realised volatility / VIX). They are not leading indicators of volatility in this sample.
+
+**(c) Predicting 'a 10% drawdown from the running peak is breached within the next 60 trading days'** (evaluated on days not already in a >=10% drawdown; scores are expanding-window percentile ranks using only past data; AUC with 95% moving-block bootstrap CI, block = 250 days; baselines rv* = trailing realised market volatility over 21/63/250 days):
+
+![roc](figures/rmtr_roc.png)
+
+| score | all available (n=3037, pos=348) | from 1950 (n=2893, pos=336) | from 1990 (n=1289, pos=136) |
+|---|---|---|---|
+| rv21 | 0.575 [0.50, 0.65] | 0.568 [0.49, 0.64] | 0.619 [0.48, 0.75] |
+| rv63 | 0.536 [0.45, 0.63] | 0.531 [0.44, 0.62] | 0.557 [0.39, 0.72] |
+| rv250 | 0.552 [0.44, 0.65] | 0.539 [0.46, 0.64] | 0.656 [0.48, 0.81] |
+| share1_63 | 0.459 [0.37, 0.55] | 0.459 [0.37, 0.55] | 0.421 [0.25, 0.56] |
+| ar_63 | 0.480 [0.39, 0.58] | 0.481 [0.40, 0.57] | 0.437 [0.27, 0.58] |
+| mean_corr_63 | 0.459 [0.37, 0.55] | 0.459 [0.36, 0.55] | 0.421 [0.25, 0.56] |
+| share1_250 | 0.484 [0.40, 0.57] | 0.478 [0.37, 0.57] | 0.488 [0.32, 0.63] |
+| ar_250 | 0.504 [0.41, 0.59] | 0.497 [0.40, 0.59] | 0.529 [0.35, 0.67] |
+| mean_corr_250 | 0.483 [0.40, 0.57] | 0.478 [0.38, 0.57] | 0.489 [0.32, 0.62] |
+
+48-industry panel (robustness), same design:
+
+| score | all available | from 1950 | from 1990 |
+|---|---|---|---|
+| rv21 | 0.575 [0.50, 0.65] | 0.568 [0.49, 0.64] | 0.619 [0.48, 0.75] |
+| rv63 | 0.536 [0.45, 0.63] | 0.531 [0.44, 0.62] | 0.557 [0.39, 0.72] |
+| rv250 | 0.552 [0.44, 0.65] | 0.539 [0.46, 0.64] | 0.656 [0.48, 0.81] |
+| share1_63 | 0.499 [0.39, 0.59] | 0.496 [0.40, 0.60] | 0.427 [0.28, 0.54] |
+| ar_63 | 0.508 [0.41, 0.59] | 0.504 [0.42, 0.61] | 0.449 [0.31, 0.57] |
+| mean_corr_63 | 0.497 [0.39, 0.58] | 0.494 [0.40, 0.60] | 0.428 [0.27, 0.55] |
+| share1_250 | 0.510 [0.43, 0.60] | 0.502 [0.39, 0.61] | 0.507 [0.33, 0.63] |
+| ar_250 | 0.507 [0.43, 0.60] | 0.498 [0.40, 0.61] | 0.505 [0.34, 0.62] |
+| mean_corr_250 | 0.508 [0.42, 0.60] | 0.498 [0.40, 0.60] | 0.505 [0.33, 0.63] |
+
+The RMT statistics do not beat the volatility baseline: in the first column 5 of the 6 RMT scores have AUC below 0.5 (high correlation/absorption is, if anything, associated with *fewer* new breaches, possibly because correlations are already elevated just after a drawdown; not tested), and the baseline rv21 has AUC 0.575 [0.50, 0.65], itself weak. Expanding-window logistic models (refit yearly with fully realised labels; rv21 plus RMT feature(s)):
+
+| model | all_available | from_1990 |
+|---|---|---|
+| rv21 | 0.517 [0.41, 0.59] | 0.577 [0.47, 0.70] |
+| rv21+all_250 | 0.465 [0.37, 0.54] (diff vs rv21 -0.052 [-0.109, +0.027]) | 0.517 [0.41, 0.66] (diff vs rv21 -0.059 [-0.118, -0.007]) |
+| rv21+ar_250 | 0.484 [0.39, 0.55] (diff vs rv21 -0.033 [-0.084, +0.035]) | 0.555 [0.45, 0.66] (diff vs rv21 -0.021 [-0.058, +0.011]) |
+| rv21+mean_corr_250 | 0.488 [0.40, 0.55] (diff vs rv21 -0.029 [-0.066, +0.021]) | 0.563 [0.46, 0.68] (diff vs rv21 -0.014 [-0.059, +0.022]) |
+| rv21+share1_250 | 0.487 [0.40, 0.55] (diff vs rv21 -0.030 [-0.069, +0.023]) | 0.562 [0.46, 0.68] (diff vs rv21 -0.014 [-0.058, +0.022]) |
+
+Adding RMT features does not improve the out-of-sample AUC over realised volatility (the paired-bootstrap difference is zero or negative).
+
+**(d) Does diversification collapse in crises?** Per drawdown episode, correlation statistics over the peak-to-trough days vs an equal-length block immediately before the peak (same q = N/T, so the lambda_1/AR comparison is not biased by window length):
+
+| panel | episodes | statistic | mean change (crisis - pre) | 90% bootstrap CI over episodes | episodes moving the expected way |
+|---|---|---|---|---|---|
+| 25 portfolios (>=20%) | 14 | mean pairwise correlation | 0.101 | [0.064, 0.141] | 12/14 |
+| 25 portfolios (>=20%) | 14 | lambda_1 share | 0.095 | [0.061, 0.130] | 13/14 |
+| 25 portfolios (>=20%) | 14 | absorption ratio | 0.063 | [0.040, 0.088] | 13/14 |
+| 25 portfolios (>=20%) | 14 | diversification ratio | -0.071 | [-0.109, -0.040] | 12/14 |
+| 48 industries (>=20%) | 14 | mean pairwise correlation | 0.180 | [0.132, 0.230] | 13/14 |
+| 48 industries (>=20%) | 14 | lambda_1 share | 0.171 | [0.127, 0.212] | 13/14 |
+| 48 industries (>=20%) | 14 | absorption ratio | 0.122 | [0.094, 0.151] | 14/14 |
+| 48 industries (>=20%) | 14 | diversification ratio | -0.298 | [-0.414, -0.204] | 13/14 |
+
+State-based comparison, 63-day windows ending while the market is inside a >=20% drawdown vs windows ending when drawdown is shallower than 5%:
+
+| panel | statistic | crisis mean | calm mean | difference | 95% block-bootstrap CI |
+|---|---|---|---|---|---|
+| 25 portfolios | mean_corr | 0.744 | 0.742 | 0.002 | [-0.050, 0.046] |
+| 25 portfolios | share1 | 0.770 | 0.759 | 0.011 | [-0.033, 0.051] |
+| 25 portfolios | div_ratio | 1.213 | 1.167 | 0.046 | [-0.007, 0.105] |
+| 48 industries | mean_corr | 0.535 | 0.435 | 0.101 | [0.053, 0.150] |
+| 48 industries | share1 | 0.585 | 0.478 | 0.107 | [0.063, 0.150] |
+| 48 industries | div_ratio | 1.439 | 1.598 | -0.159 | [-0.240, -0.073] |
+
+NBER recession vs expansion months, mean pairwise correlation (63d window): 25 portfolios 0.750 vs 0.768 (diff -0.018, 95% CI [-0.064, 0.023]); 48 industries 0.536 vs 0.474 (diff 0.063, CI [0.028, 0.102]).
+
+Answer, with numbers: within drawdown episodes correlations rise relative to the immediately preceding calm block (table above) and the diversification ratio falls, in both panels. But against the *whole* calm sample (state-based table) the 25-portfolio correlation is already so high (size/value sorted portfolios are almost one factor) that the contrast is within the bootstrap CI, whereas the 48 industries show a clear, significant rise. Correlation never goes 'to one'; it rises by a few to ~0.2 correlation points. The selection effect of conditioning on a large market fall (Forbes-Rigobon: conditional correlations rise mechanically with volatility) is not removed here, so part of the increase is a volatility artefact rather than a change in dependence.
+
+### 4. Out-of-sample minimum-variance portfolios (real data)
+
+Rolling fully-invested minimum-variance portfolios (shorts allowed: `core.min_variance_weights`), estimated on a trailing window of 500 (and 250) days using returns strictly before the rebalance, held 21 days with weight drift; estimators: sample covariance, Ledoit-Wolf (`core.ledoit_wolf`, mean shrinkage intensity 0.020 at T=500), eigenvalue clipping at the MP edge (`core.clip_denoise` on the correlation, rescaled by sample sd) and 1/N. OOS: 1928-03-02 to 2026-09-30 (25838 days, 1231 rebalances). Costs = bps x one-way turnover charged at each rebalance. Sharpe uses the French RF. Single-day missing returns of a held asset are treated as a flat price that day and counted in the record (`n_nan_hold_flat`).
+
+![oos](figures/rmtr_oos_vol.png)
+
+
+**P25, window 500** (mean assets used 25.0; NaN-flat days 1)
+
+| estimator | OOS vol (ann.) | Sharpe gross | Sharpe net 5 bps | net 10 bps | net 25 bps | annual turnover (x) | mean gross leverage |
+|---|---|---|---|---|---|---|---|
+| sample cov | 11.21% | 0.82 | 0.79 | 0.76 | 0.65 | 7.5 | 4.53 |
+| Ledoit-Wolf | 11.17% | 0.85 | 0.82 | 0.80 | 0.72 | 6.0 | 4.01 |
+| MP clipping | 13.92% | 0.73 | 0.72 | 0.70 | 0.66 | 4.1 | 3.62 |
+| 1/N | 18.68% | 0.50 | 0.50 | 0.50 | 0.50 | 0.2 | 1.00 |
+
+**P25, window 250** (mean assets used 25.0; NaN-flat days 1)
+
+| estimator | OOS vol (ann.) | Sharpe gross | Sharpe net 5 bps | net 10 bps | net 25 bps | annual turnover (x) | mean gross leverage |
+|---|---|---|---|---|---|---|---|
+| sample cov | 10.78% | 0.84 | 0.78 | 0.72 | 0.53 | 13.2 | 4.63 |
+| Ledoit-Wolf | 10.74% | 0.89 | 0.85 | 0.81 | 0.68 | 9.2 | 3.85 |
+| MP clipping | 13.68% | 0.77 | 0.75 | 0.73 | 0.67 | 5.4 | 3.46 |
+| 1/N | 18.61% | 0.51 | 0.51 | 0.51 | 0.51 | 0.2 | 1.00 |
+
+**P48, window 500** (mean assets used 45.5; NaN-flat days 29)
+
+| estimator | OOS vol (ann.) | Sharpe gross | Sharpe net 5 bps | net 10 bps | net 25 bps | annual turnover (x) | mean gross leverage |
+|---|---|---|---|---|---|---|---|
+| sample cov | 9.72% | 0.49 | 0.46 | 0.43 | 0.34 | 5.9 | 2.97 |
+| Ledoit-Wolf | 9.69% | 0.53 | 0.51 | 0.48 | 0.40 | 4.9 | 2.73 |
+| MP clipping | 10.49% | 0.57 | 0.55 | 0.54 | 0.49 | 3.3 | 2.52 |
+| 1/N | 17.09% | 0.49 | 0.49 | 0.48 | 0.48 | 0.4 | 1.00 |
+
+**P48, window 250** (mean assets used 45.7; NaN-flat days 31)
+
+| estimator | OOS vol (ann.) | Sharpe gross | Sharpe net 5 bps | net 10 bps | net 25 bps | annual turnover (x) | mean gross leverage |
+|---|---|---|---|---|---|---|---|
+| sample cov | 9.85% | 0.48 | 0.42 | 0.37 | 0.20 | 11.3 | 3.24 |
+| Ledoit-Wolf | 9.68% | 0.54 | 0.50 | 0.45 | 0.32 | 8.2 | 2.77 |
+| MP clipping | 10.28% | 0.53 | 0.51 | 0.49 | 0.42 | 4.5 | 2.42 |
+| 1/N | 17.03% | 0.50 | 0.50 | 0.49 | 0.49 | 0.4 | 1.00 |
+
+Diebold-Mariano-style tests on squared daily OOS portfolio returns (d = r_A^2 - r_B^2, Newey-West HAC with 21 lags, normal reference; negative statistic = A has the smaller second moment). 30 tests per (panel, window); four equal-length sub-periods; no multiplicity correction. 25 portfolios, T=500, statistic (p):
+
+| period | sample_vs_ew | lw_vs_sample | clip_vs_sample | clip_vs_lw | lw_vs_ew | clip_vs_ew |
+|---|---|---|---|---|---|---|
+| block1 (1928-1950) | -10.5 (0.000) | 2.2 (0.029) | 3.7 (0.000) | 3.3 (0.001) | -10.9 (0.000) | -10.8 (0.000) |
+| block2 (1950-1975) | -10.9 (0.000) | -4.1 (0.000) | 4.3 (0.000) | 4.8 (0.000) | -11.2 (0.000) | -8.2 (0.000) |
+| block3 (1975-2001) | -8.5 (0.000) | -2.9 (0.003) | 6.1 (0.000) | 6.2 (0.000) | -8.8 (0.000) | -5.8 (0.000) |
+| block4 (2001-2026) | -9.1 (0.000) | -1.6 (0.103) | 7.7 (0.000) | 8.5 (0.000) | -10.2 (0.000) | -3.0 (0.003) |
+| full (1928-2026) | -15.5 (0.000) | -0.4 (0.723) | 9.1 (0.000) | 9.6 (0.000) | -16.5 (0.000) | -12.0 (0.000) |
+
+48 industries, T=500:
+
+| period | sample_vs_ew | lw_vs_sample | clip_vs_sample | clip_vs_lw | lw_vs_ew | clip_vs_ew |
+|---|---|---|---|---|---|---|
+| block1 (1928-1950) | -9.3 (0.000) | 0.6 (0.565) | 1.1 (0.269) | 0.8 (0.414) | -9.5 (0.000) | -9.4 (0.000) |
+| block2 (1950-1975) | -12.4 (0.000) | -0.9 (0.386) | 1.8 (0.067) | 2.7 (0.006) | -12.5 (0.000) | -12.2 (0.000) |
+| block3 (1975-2001) | -8.2 (0.000) | -1.0 (0.299) | 5.7 (0.000) | 6.3 (0.000) | -8.4 (0.000) | -7.8 (0.000) |
+| block4 (2001-2026) | -7.7 (0.000) | -2.2 (0.028) | 4.4 (0.000) | 4.9 (0.000) | -8.0 (0.000) | -7.5 (0.000) |
+| full (1928-2026) | -14.8 (0.000) | -1.2 (0.229) | 5.6 (0.000) | 6.2 (0.000) | -15.1 (0.000) | -14.5 (0.000) |
+
+**Does denoising help on real data? Not in the way the RMT literature suggests.** Every optimised portfolio cuts volatility enormously relative to 1/N (11.2% sample / 11.2% Ledoit-Wolf vs 18.7% for 1/N on the 25 portfolios). Ledoit-Wolf is the best or tied-best estimator in volatility and Sharpe in the 25-portfolio panel, and clipping at the MP edge is *worse than the plain sample covariance* there (13.9% vs 11.2%; DM statistic clip vs sample 9.1). The reason is visible in section 2: only about one eigenvalue is above the MP edge, so clipping flattens all the remaining size/value eigenvalues to their mean and discards the small-eigenvalue directions (the long-short size/value hedges) that minimum variance exploits. In the 48 industries clipping is also worse in volatility than both sample and Ledoit-Wolf (10.49% vs 9.72% sample and 9.69% Ledoit-Wolf; DM clip vs sample 5.6), although its gross Sharpe (0.57) is not lower than theirs (0.49 sample, 0.53 Ledoit-Wolf), so there it trades more risk for more return; sub-period signs vary (tables). Clipped and Ledoit-Wolf portfolios have lower turnover than the sample one and so lose less to costs, but the cost effect on Sharpe is small relative to the estimator differences. Equal weights have the lowest turnover and the worst volatility. These results are for unconstrained (shorting allowed) portfolios; a long-only constraint is itself a strong regulariser and would shrink the differences (not tested).
+
+### Where this does not work / honest limits
+
+* **Few independent crises.** Only 16 drawdowns >= 20% and 31 >= 10% in a century (and the 1929-32 one is a single huge episode), overlapping windows and a 60-day forward label make AUC samples strongly dependent. The block bootstrap respects some of that dependence but the effective sample is a few dozen episodes; the CIs are wide and several include 0.5.
+* **Volatility confound.** Correlation measures rise with volatility mechanically (heteroskedastic factor returns); the lead-lag analysis shows volatility moving first, and conditioning on market falls inflates correlations (Forbes-Rigobon). Nothing here separates 'dependence changed' from 'volatility rose'.
+* **Window-length choice.** Results differ across 63, 250 and 500 days (reaction speed vs noise); the choice of 63/250 for the crisis tests was made before looking but the grid of windows, horizon (60 days), threshold (10%), eligibility rule and expanding-rank transform were chosen by the author. The 106 specifications counted above are not corrected for multiplicity; a few 'significant' cells among them would be expected by chance.
+* **The 25 portfolios are nearly one-factor** (mean correlation about 0.75), so the MP criterion finds about one signal eigenvalue; conclusions about 'number of factors' do not transfer to broader universes. Industry data (48) are a partial robustness check, not an independent sample (the market mode is the same).
+* **The MP/TW laws assume iid noise;** returns are heavy-tailed and heteroskedastic, so exceedance counts are only a reference; the TW edge used is conservative here (section 1).
+* **Look-ahead notes.** Features, ranks and logistic fits use only past data; the label uses the next 60 days by construction; drawdown onset (peak) is only known ex post, which is why the label uses the first -10% breach. USREC is final-vintage and its dates were set with a lag, so it cannot be used in real time. Daily French portfolios are paper (no costs, no impact) and are revised/reconstituted annually.
+* **Portfolio test:** minimum-variance with shorts allowed produces gross leverage of roughly 2.5-4.5x (see tables), which real investors could not take at the stated costs; the cost model is proportional only (no financing, no short fees); DM tests on squared returns have low power in fat-tailed data and the four sub-periods x six pairs are uncorrected multiple tests. One missing day in the 25-portfolio panel and a few single-day gaps in the 48-industry panel are handled as described above.
+* Literature attributions (Marchenko-Pastur, Johnstone, Tracy-Widom, Kritzman et al. absorption ratio, Ledoit-Wolf, Diebold-Mariano, Forbes-Rigobon) are from memory and UNVERIFIED; the implementations were validated by simulation, not against the papers. Nothing here is investment advice.
+
+
+## Persistent homology (TDA): validation on known shapes, synthetic regime change, real-data crisis study
+
+> Parts 1 and 2 use SIMULATED data (synthetic). Part 3 uses REAL daily data (Kenneth French portfolios and market factors, FRED VIX), pinned by SHA-256 in `data/MANIFEST.json`. The claim that landscape norms of rolling return windows rise before crashes and before the VIX reacts (Gidea and Katz and follow-ups) is from a paper that could not be checked here: it is **UNVERIFIED** and is tested below as a hypothesis. Records: `tda_validation` `3eb8bae5eff0`, `tda_synth_regime` `3593a445be59`, `tda_real_regime` `674d7bb8276d`.
+
+### 1. Vietoris-Rips persistence: own engines and known topology
+
+Own implementations: H0 by union-find (deaths = minimum-spanning-tree edge lengths), H1 by Z/2 boundary-matrix reduction on the 2-skeleton (clouds up to ~40 points), landscapes and their L^p norms, bottleneck and p-Wasserstein distances (assignment on the diagonal-augmented cost matrix), delay embeddings. ripser, gudhi and POT are used for larger clouds and as cross-checks only.
+
+Cross-check on 40 random clouds (18-30 points, dimension 2-5; 212 H1 classes compared): diagram sizes equal = True; max |birth/death difference| own vs ripser: H0 1.1e-07, H1 1.2e-07 (differences of order 1e-7, consistent with ripser's single-precision arithmetic; gudhi agrees exactly); own vs gudhi: H0 0.0e+00, H1 0.0e+00; H0 deaths vs scipy MST: 0.0e+00. Own bottleneck / W1 / W2 vs gudhi / POT: max abs difference 0.0e+00 / 0.0e+00 / 0.0e+00.
+
+![Shape gallery](figures/tda_shape_gallery.png)
+
+![Example clouds, diagrams and landscapes](figures/tda_example_landscapes.png)
+
+| shape | n | expected H1 / H2 | 3 longest H1 lifetimes | H1 classes above null threshold (box null, 5%) | longest H2 lifetimes | H2 dominance |
+|---|---|---|---|---|---|---|
+| circle | 200 | 1 / - | 1.545, 0.000, 0.000 | 1 (thr 0.257) | - | - |
+| figure eight | 200 | 2 / - | 1.422, 1.418, 0.000 | 2 (thr 0.363) | - | - |
+| noise | 200 | 0 / - | 0.207, 0.130, 0.126 | 0 (thr 0.259) | - | - |
+| sphere | 150 | 0 / 1 | 0.362, 0.299, 0.251 | 1 (thr 0.331) | 0.802, 0.012 | 67.0x |
+| torus | 400 | 2 / 1 | 1.255, 1.215, 0.631 | 3 (thr 0.591) | 0.467, 0.102 | 4.6x |
+| two circles | 200 | 2 / - | 1.517, 1.268, 0.000 | 2 (thr 0.413) | - | - |
+
+Circle, two circles, figure eight and noise give the expected H1 count; the circle's lifetime/r is constant and its death scale is 1.001 x sqrt(3) r (theory: sqrt(3) r for the Euclidean circle). The sphere has one dominant H2 class and the torus one dominant H2 class and two dominant H1 classes (see the lifetimes) **but the null-threshold count mismatches the truth for: sphere, torus**. The null is 'uniform in the bounding box', which is a poor model for a curved 3-D surface, so its threshold either flags the sphere's largest spurious loop or counts the torus's secondary loops; a gap in the sorted lifetimes (not the box-null threshold) is what identifies the right count there.
+
+![Stability, landscape norm vs signal, circle scaling](figures/tda_validation_summary.png)
+
+**Stability.** 240 perturbations of two clouds: the bottleneck distance (max over H0, H1) never exceeded 2 x the maximal point displacement (0 violations; largest ratio 0.86; the bound is not tight for these clouds). **Landscape norms vs signal:** mean L1 and L2 norms rise monotonically as the circle's noise falls (L1: True, L2: True; first step within noise at the largest noise levels), from 0.064 to 0.428 (L1); a pure-Gaussian cloud has L1 0.033, L2 0.043.
+
+**False positives of 'significant H1' on noise** (n=100 points; threshold = 95% quantile of the maximal lifetime over 300 independent null clouds; tested on 500 fresh clouds):
+
+| noise model | threshold | FP rate (nominal 5%, s.e. 1.0%) | naive rule: longest lifetime > 10% of diameter | > 5% of diameter |
+|---|---|---|---|---|
+| gaussian_2d | 0.451 | 0.042 | 0.008 | 0.526 |
+| gaussian_6d | 0.675 | 0.066 | 0.038 | 0.988 |
+| uniform_square | 0.161 | 0.028 | 0.182 | 0.960 |
+
+A calibrated threshold controls the false-positive rate by construction (it is specific to the null, the sample size and the scale); a fixed fraction-of-diameter cut-off has a false-positive rate that depends strongly on the noise model, from a few percent to essentially 100%.
+
+### 2. Synthetic regime change: do the landscape norms respond, and is it just volatility?
+
+One-factor model, 6 unit-variance assets, T=1000 days, change at day 500; windows of 50 days, step 5, standardised within the window. **corr_change**: factor loading 0.3 to 0.8 (average pair correlation 0.09 to 0.64, volatility constant). **vol_change_only**: volatility x2.5, correlation constant. **no_change**. Each feature is z-scored against the replication's own pre-change windows; an alarm is two consecutive windows with |z| above a feature-specific level calibrated as the 95% quantile of the monitoring-period maximum under no change (40 no-change replications). Delay = window end of the first alarm minus the change date (a window of 50 days that straddles the change can alarm before it is fully post-change).
+
+![Synthetic regime change](figures/tda_synth_regime.png)
+
+**corr change** (20 replications)
+
+| feature | detection rate | median delay (days) | false-alarm rate | steady-state mean z (+/- se) |
+|---|---|---|---|---|
+| H1 L1 norm | 0.00 | n/a | 0.10 | -1.58 +/- 0.08 |
+| H1 L2 norm | 0.05 | 84 | 0.00 | -1.64 +/- 0.09 |
+| H0 total persistence | 1.00 | 26.5 | 0.05 | -12.23 +/- 0.72 |
+| H1 L2, no standardisation | 0.00 | n/a | 0.05 | -1.54 +/- 0.07 |
+| mean correlation | 1.00 | 24 | 0.10 | +14.71 +/- 0.97 |
+| lambda_1 | 1.00 | 19 | 0.10 | +19.88 +/- 0.93 |
+| volatility | 0.70 | 132 | 0.00 | +0.27 +/- 0.21 |
+
+**vol change only** (20 replications)
+
+| feature | detection rate | median delay (days) | false-alarm rate | steady-state mean z (+/- se) |
+|---|---|---|---|---|
+| H1 L1 norm | 0.00 | n/a | 0.00 | -0.01 +/- 0.07 |
+| H1 L2 norm | 0.25 | 234 | 0.05 | -0.04 +/- 0.07 |
+| H0 total persistence | 0.05 | 19 | 0.00 | +0.07 +/- 0.10 |
+| H1 L2, no standardisation | 1.00 | 44 | 0.00 | +11.23 +/- 0.48 |
+| mean correlation | 0.05 | 9 | 0.05 | +0.06 +/- 0.08 |
+| lambda_1 | 0.05 | 404 | 0.00 | +0.05 +/- 0.09 |
+| volatility | 1.00 | 9 | 0.05 | +37.29 +/- 2.51 |
+
+**no change** (40 replications)
+
+| feature | detection rate | median delay (days) | false-alarm rate | steady-state mean z (+/- se) |
+|---|---|---|---|---|
+| H1 L1 norm | 0.03 | 479 | 0.05 | +0.00 +/- 0.07 |
+| H1 L2 norm | 0.03 | 369 | 0.05 | -0.03 +/- 0.07 |
+| H0 total persistence | 0.03 | 204 | 0.05 | +0.14 +/- 0.07 |
+| H1 L2, no standardisation | 0.00 | n/a | 0.05 | -0.03 +/- 0.07 |
+| mean correlation | 0.03 | 29 | 0.05 | -0.19 +/- 0.08 |
+| lambda_1 | 0.03 | 29 | 0.05 | -0.19 +/- 0.08 |
+| volatility | 0.03 | 419 | 0.05 | -0.07 +/- 0.10 |
+
+**Reading.** Under a pure correlation change the standardised H1 landscape norms do move, but by only -1.6 calibration standard deviations (detection rate 0.00 for L1, 0.05 for L2), while lambda_1 shifts by +20 and the mean correlation by +15; the H0 total persistence (not used in the Gidea-Katz recipe) is the responsive topological feature (-12), with a delay of 26.5 days against 19 for lambda_1: it falls because strong correlation collapses the standardised cloud towards a line. In every case the baselines detect a correlation change earlier or as early as the topology. Under a volatility-only change the standardised norms do not move at steady state (L2 -0.04), whereas the same L2 norm computed WITHOUT within-window standardisation tracks the volatility (+11.2): the standardised norm is not a volatility proxy by construction, and an un-standardised one is. The standardised norms nevertheless react transiently in windows that straddle the change date (visible in the mean-z paths).
+
+### 3. Real data: rolling-window persistence landscapes vs drawdowns, VIX and volatility
+
+**Data and construction.** Daily value-weighted returns of 6 portfolios from the 5x5 size/book-to-market grid (SMALL LoBM, SMALL HiBM, ME3 BM3, ME4 BM2, BIG LoBM, BIG HiBM) and, as a second asset set, 8 industries (Food, Oil, Util, Telcm, Banks, Chems, Steel, Autos); sample 1926-07-01 to 2026-09-30 (26338 trading days). Windows of 50 and 100 days, step 5 (5248 window ends), each standardised inside the window; the window's days are points in R^6 (R^8); Rips filtration; H1 landscape L1/L2 norms and H0 total persistence (ripser). Windows with a missing value are skipped (one day with NaN in the portfolios, 1 window-days affected in ports6). Own baselines from the same window: largest eigenvalue lambda_1 and mean pairwise correlation of the window correlation matrix, realised volatility of the total market return (Mkt-RF + RF), and the VIX (FRED VIXCLS from 1990, as-of last observation). **Crisis labels are derived from the data**: peak-to-trough drawdowns of the cumulative market return, 31 episodes of at least 10% and 16 of at least 20% (onset = date of the preceding peak). Target: *a 10% (20%) drawdown begins within the next 60 trading days*; base rates 0.071 / 0.037. **Leakage and caveats.** Features use data up to the window end only; labels look forward. Onsets are peak dates, known only ex post, used purely as labels. Overlapping 60-day labels are handled by moving-block bootstrap (blocks of 24 windows = 120 days). **48 TDA specifications were scored** (2 asset sets x 2 windows x 3 features x 4 label variants), on 2 evaluation periods; the two primary specifications (6 portfolios, 50 days, H1 L1 and L2, 10% label) were fixed before looking at results. No multiple-testing correction is applied to the intervals below.
+
+![Landscape norms 1926-2026](figures/tda_real_timeseries_full.png)
+
+![Landscape norms and VIX, 1990 on](figures/tda_real_timeseries_1990.png)
+
+Level relations (Spearman, H1 L2 norm, 6 portfolios, 50 days): vs lambda_1 -0.61, vs mean correlation -0.59, vs market volatility -0.38 (full sample); since 1990 additionally vs VIX -0.20. **The H1 norm is high when correlation and volatility are low and falls in stress: it is the mirror image of lambda_1, not a stress amplifier.**
+
+#### Event study around drawdown onsets
+
+![Event study](figures/tda_event_study.png)
+
+Mean z-score (against each series' previous 250 days) at offsets from the onset, with 95% bootstrap-over-events interval; events: 31 (10%), 16 (20%); VIX events only from 1990.
+
+| drawdown | series | n | -60 d | -30 d | -10 d | +0 d | +30 d |
+|---|---|---|---|---|---|---|---|
+| 10% | H1 L2 norm | 31 | +0.32 [-0.01, +0.67] | +0.66 [+0.15, +1.17] | +0.17 [-0.25, +0.61] | +0.90 [+0.42, +1.39] | -0.27 [-0.59, +0.07] |
+| 10% | lambda_1 | 31 | -0.21 [-0.61, +0.20] | -0.59 [-0.98, -0.20] | -0.83 [-1.16, -0.49] | -1.12 [-1.47, -0.78] | +0.58 [+0.15, +1.13] |
+| 10% | market vol | 31 | -0.17 [-0.60, +0.29] | -0.35 [-0.72, +0.04] | -0.39 [-0.77, +0.03] | -0.57 [-0.96, -0.21] | +1.19 [+0.57, +1.80] |
+| 10% | VIX | 10 | -0.31 [-0.71, +0.14] | -0.06 [-0.51, +0.63] | -0.42 [-0.88, +0.14] | -0.55 [-0.97, -0.20] | +1.05 [+0.20, +1.80] |
+| 20% | H1 L2 norm | 16 | +0.39 [-0.02, +0.81] | +0.79 [+0.08, +1.51] | +0.37 [-0.25, +1.07] | +1.12 [+0.48, +1.88] | -0.34 [-0.76, +0.26] |
+| 20% | lambda_1 | 16 | -0.39 [-0.95, +0.16] | -0.80 [-1.43, -0.19] | -0.88 [-1.41, -0.40] | -1.15 [-1.68, -0.64] | +0.70 [+0.15, +1.28] |
+| 20% | market vol | 16 | -0.40 [-1.08, +0.25] | -0.51 [-1.11, +0.18] | -0.39 [-1.03, +0.44] | -0.62 [-1.20, +0.09] | +1.26 [+0.53, +2.10] |
+| 20% | VIX | 6 | -0.27 [-0.96, +0.42] | -0.03 [-0.65, +0.95] | -0.21 [-0.91, +0.51] | -0.39 [-0.84, -0.00] | +1.91 [+1.43, +2.40] |
+
+#### Lead-lag, prediction and incremental information
+
+![Lead-lag](figures/tda_leadlag.png)
+
+Cross-correlation of 20-day log changes (1990 on; block-bootstrap bands in the figure): corr(change in TDA norm_t, change in X_(t+lag)), lag > 0 means the TDA norm moves first. At lag 0: VIX -0.12 [-0.22, -0.02], volatility -0.30, lambda_1 -0.26. At lag +20 days: VIX +0.00 [-0.05, +0.05], volatility -0.03; at lag +40 days: VIX +0.02. The relation is contemporaneous and NEGATIVE; there is no positive lead of the TDA norm over the VIX.
+
+![ROC](figures/tda_roc.png)
+
+AUC for 'a drawdown begins within 60 days' using the raw score with the direction fixed a priori (higher = riskier; AUC < 0.5 means the opposite). 95% moving-block-bootstrap intervals. 'not in drawdown' drops windows that are already more than 10% below the running market peak (observable at t); this removes the mechanical effect that high-volatility windows inside an existing drawdown cannot precede a NEW onset.
+
+Windows ending 1950+:
+
+| score | 10%, all windows | 10%, not in drawdown | 20%, all windows | 20%, not in drawdown |
+|---|---|---|---|---|
+| H1 L2 norm | 0.606 [0.535, 0.695] | 0.564 [0.505, 0.639] | 0.669 [0.566, 0.778] | 0.634 [0.533, 0.750] |
+| H1 L1 norm | 0.610 [0.529, 0.681] | 0.564 [0.492, 0.638] | 0.676 [0.559, 0.775] | 0.637 [0.525, 0.733] |
+| H0 total persistence | 0.646 [0.575, 0.733] | 0.573 [0.483, 0.668] | 0.710 [0.596, 0.829] | 0.651 [0.490, 0.765] |
+| H1 L2 (industries) | 0.579 [0.516, 0.642] | 0.543 [0.471, 0.604] | 0.637 [0.564, 0.732] | 0.605 [0.496, 0.700] |
+| lambda_1 | 0.369 [0.274, 0.464] | 0.441 [0.351, 0.520] | 0.290 [0.182, 0.413] | 0.346 [0.231, 0.468] |
+| mean correlation | 0.373 [0.294, 0.462] | 0.445 [0.361, 0.537] | 0.295 [0.201, 0.387] | 0.351 [0.228, 0.470] |
+| realised volatility | 0.381 [0.300, 0.463] | 0.469 [0.379, 0.576] | 0.358 [0.243, 0.478] | 0.436 [0.295, 0.556] |
+| VIX | 0.495 [0.363, 0.612] | 0.608 [0.491, 0.757] | 0.509 [0.339, 0.653] | 0.620 [0.458, 0.789] |
+
+Windows ending 1990+:
+
+| score | 10%, all windows | 10%, not in drawdown | 20%, all windows | 20%, not in drawdown |
+|---|---|---|---|---|
+| H1 L2 norm | 0.616 [0.482, 0.764] | 0.569 [0.452, 0.715] | 0.666 [0.479, 0.827] | 0.625 [0.428, 0.774] |
+| H1 L1 norm | 0.614 [0.493, 0.749] | 0.564 [0.426, 0.696] | 0.663 [0.421, 0.831] | 0.619 [0.430, 0.794] |
+| H0 total persistence | 0.647 [0.513, 0.789] | 0.569 [0.442, 0.733] | 0.658 [0.421, 0.844] | 0.584 [0.353, 0.752] |
+| H1 L2 (industries) | 0.566 [0.472, 0.673] | 0.536 [0.422, 0.653] | 0.590 [0.465, 0.716] | 0.559 [0.438, 0.700] |
+| lambda_1 | 0.344 [0.214, 0.495] | 0.417 [0.260, 0.570] | 0.319 [0.149, 0.509] | 0.388 [0.222, 0.580] |
+| mean correlation | 0.345 [0.216, 0.477] | 0.417 [0.268, 0.556] | 0.318 [0.171, 0.528] | 0.386 [0.200, 0.549] |
+| realised volatility | 0.427 [0.287, 0.570] | 0.532 [0.397, 0.668] | 0.377 [0.217, 0.574] | 0.468 [0.303, 0.668] |
+| VIX | 0.495 [0.355, 0.622] | 0.608 [0.484, 0.747] | 0.509 [0.338, 0.667] | 0.620 [0.458, 0.797] |
+
+Across all TDA specifications (asset set x window x feature x period) the number whose 95% interval lies entirely above 0.5 is: dd10_all: 10 of 24; dd10_not_in_drawdown: 1 of 24; dd20_all: 12 of 24; dd20_not_in_drawdown: 5 of 24 (uncorrected, highly dependent specifications; the 'all windows' variants are inflated by the drawdown artefact above).
+
+**Does TDA add information beyond volatility?** Expanding-window logistic regression (refit every 250 days, training labels purged by the 60-day horizon, out of sample from the start listed), 10% label; null: the TDA feature is replaced by its fit on the baseline plus a circularly shifted residual (200 shifts).
+
+| TDA feature | baseline | OOS AUC baseline | OOS AUC + TDA | gain | permutation p | 95% quantile of null gain |
+|---|---|---|---|---|---|---|
+| ports6_w50_h1_L1 | rv | 0.591 | 0.589 | -0.0019 | 0.21 | +0.0073 |
+| ports6_w50_h1_L1 | rv+lambda1+mean_corr | 0.578 | 0.577 | -0.0014 | 0.28 | +0.0121 |
+| ports6_w50_h1_L2 | rv | 0.591 | 0.589 | -0.0017 | 0.20 | +0.0076 |
+| ports6_w50_h1_L2 | rv+lambda1+mean_corr | 0.578 | 0.575 | -0.0030 | 0.33 | +0.0085 |
+
+**Reading (real data).** (i) The H1 landscape norms are high in calm, weakly correlated markets and low in stress, so the claim 'norms rise before the VIX reacts' is not what this sample shows: the TDA norm and the VIX are negatively related (lag 0: -0.12) and there is no positive TDA lead. (ii) In the event study the norm is mildly above its own recent history in the months before a peak and lambda_1 and volatility are below theirs, i.e. peaks tend to form in calm, low-correlation markets; the intervals for the norm at the 10% events are wide, and the series reverses sign after the onset. (iii) The raw-score AUC of the norm for a 10% onset is 0.606 [0.535, 0.695] on all windows but only 0.564 [0.505, 0.639] once windows already in a drawdown are excluded; lambda_1 and volatility have AUC below 0.5 for the same reason (they are high inside drawdowns), so the apparent TDA skill is mostly the same information with the opposite sign. (iv) Adding the TDA norm to a volatility (or volatility + lambda_1 + mean correlation) logistic model does not improve out-of-sample AUC: the gains are -0.0030 to -0.0014 with permutation p between 0.20 and 0.33: **a null result for incremental information beyond volatility**. (v) Primary-specification cells in the 'not in drawdown' variants whose 95% interval lies entirely above 0.5: dd10 1950+ L2: 0.564 [0.505, 0.639], dd20 1950+ L1: 0.637 [0.525, 0.733], dd20 1950+ L2: 0.634 [0.533, 0.750]. With 48 scored specifications, strongly dependent intervals and no multiplicity correction, these are weak, exploratory evidence at best (lower bounds barely above 0.5, and every 1990+ interval includes 0.5 unless listed).
+
+### Where TDA does not work / limits
+
+- Rips persistence of a ~50-point cloud in R^6 is a noisy statistic. A correlation change is detected by lambda_1 and the mean correlation (one number, closed-form null) faster and more strongly than by the H1 norm (section 2).
+- The norm's sign depends on the construction: with within-window standardisation it is anti-related to correlation; without it, it tracks volatility. Results are specific to the standardisation, the window length, the asset choice and the Rips filtration; other choices (indices, raw returns, sliding-window embeddings of single series) are not covered and could behave differently. The Gidea-Katz setup is not reproduced exactly (different assets, sample and preprocessing).
+- Null-threshold 'significance' depends on the null model (the box null misjudges curved 3-D shapes, see table); H2 for the torus needs several hundred points.
+- Real-data labels: a handful of overlapping episodes (about 31 at 10%, 16 at 20%) and strongly autocorrelated windows give wide intervals; the VIX only exists from 1990, so the VIX comparisons use at most 10 events; events cluster in time (1929-33, 1973-74, 2000-02, 2007-09), and the blocks bootstrap does not remove that dependence between events. Nothing here is a trading strategy, and the synthetic results are model analogies, not evidence about markets.
+
+
+## Path signatures: iterated-integral features, validation and regime classification
+
+> Parts 1-2 are SIMULATED (synthetic) and validate the implementation against exact identities and, where installed, iisignature. Part 3 is also simulated (labels are the generating models). Part 4 uses REAL data (French library daily returns). Records: `sig_validation` `16bda38b27ef`, `sig_synthetic_classification` `455ecc3d2a41`, `sig_real_regime` `81860b9b1ee3`.
+
+### Implementation and validation
+
+From-scratch numpy tensor algebra (levels 1..N flattened), signature of a linear segment as the tensor exponential, vectorised Chen-identity tree reduction over segments and paths, tensor-log log-signature (optional Lyndon-word basis), time augmentation, lead-lag, basepoint, truncated and Goursat-PDE signature kernels, expected signature.
+
+| identity | max error |
+|---|---|
+| straight line: S = exp(increment) | 0.00e+00 |
+| Chen: S(x*y) = S(x) (x) S(y) | 1.82e-12 |
+| circle: Levy area vs pi r^2 (n=4000 vertices; relative; polygon error) | 4.11e-07 |
+| invariance to repeated points | 3.41e-13 |
+| path followed by reverse: S = 1 | 1.36e-12 |
+| tree-like excursion leaves S unchanged | 7.39e-13 |
+| shuffle-product identity (5 word pairs) | 2.88e-14 |
+| S_k(c x) = c^k S_k(x) | 4.29e-16 |
+| log-signature of a line: higher levels vanish | 7.11e-15 |
+| ||S_k|| <= L^k/k!: excess over bound (0 = holds) | 0.00e+00 |
+
+Cross-check against `iisignature` 0.24 (installed by the worker; not in the original environment): signature levels 1-5 agree to 5.0e-16 (max abs diff / max level magnitude), expanded log-signature to 1.1e-11 (max abs), Lyndon log-signature dimension 32 vs 32.
+
+Goursat-PDE kernel (second-order scheme) on a straight segment vs the exact I0(2)=2.279585: errors 1.3e-03 (r=4), 4.4e-04 (r=8), 1.2e-04 (r=16), 3.3e-05 (r=32) (observed order ~1.9); vs depth-12 truncated kernel on random paths: relative difference 4.1e-07.
+
+![Levy area](figures/sig_levy_area.png)
+
+![Factorial decay](figures/sig_factorial_decay.png)
+
+**Feature dimension** (levels 1..N): d=2: N=1: 2, N=2: 6, N=3: 14, N=4: 30, N=5: 62, N=6: 126; d=3: N=1: 3, N=2: 12, N=3: 39, N=4: 120, N=5: 363, N=6: 1092; d=4: N=1: 4, N=2: 20, N=3: 84, N=4: 340, N=5: 1364, N=6: 5460; d=7: N=1: 7, N=2: 56, N=3: 399, N=4: 2800, N=5: 19607, N=6: 137256.
+
+Runtime (1000 paths, L=120, d=3): depths [1, 2, 3, 4, 5, 6] take 2.7 ms, 19.4 ms, 84.3 ms, 341.2 ms, 1157.3 ms, 3982.0 ms (this code) vs 1.6 ms, 6.2 ms, 15.3 ms, 42.4 ms, 122.4 ms, 258.4 ms (iisignature). Cost grows ~d x per depth (the tensor size), linearly in L.
+
+![Dimension and runtime](figures/sig_dim_runtime.png)
+
+### Synthetic model classification (labels known)
+
+Four generating models, one-step variance matched to sigma^2=0.04 per year (daily steps): GBM; Heston (kappa=4, theta=0.04, xi=0.8, rho=-0.7, stationary-gamma initial variance, 4 Euler substeps/day); rough Bergomi (H=0.1, eta=1.0, rho=-0.7, 250 burn-in steps); exact OU log-price (kappa=25.0/yr, half-life ~7 days). Measured E[r^2]/target on the training windows: GBM 1.00, Heston 1.04, OU 1.00, rBergomi(H=0.1) 0.96 (not exactly 1: finite-sample/heavy tails and Euler truncation). 600 train and 600 test windows per class, independent seeds; test set has 2400 windows. Features: signature of the cumulative return path (time-augmented, or lead-lag + time) at depths [1, 2, 3, 4, 5], vs 11 standard features (vol, skew, excess kurtosis, autocorrelation of returns and |returns| at lags 1-3, leverage correlation at lags 1-2). All standardised on the training set then arcsinh-compressed; ridge-penalised logistic regression (C=0.05, fixed in advance) and histogram gradient boosting. **66 classifier fits were evaluated** (feature set x window x classifier, incl. the scale study). Accuracy CIs are Wilson 95% intervals on the test set (chance 0.25).
+
+| window | baseline (std feats) logistic | baseline GBM | best signature (logistic) | best signature (GBM) | signature + baseline (GBM) |
+|---|---|---|---|---|---|
+| 60 | 0.565 [0.545,0.585] | 0.614 [0.595,0.633] | 0.575 [0.555,0.595] (sig_lead_lag_d5) | 0.610 [0.590,0.629] (sig_lead_lag_d4) | 0.711 [0.693,0.729] |
+| 120 | 0.694 [0.675,0.712] | 0.724 [0.706,0.741] | 0.646 [0.627,0.665] (sig_lead_lag_d5) | 0.701 [0.683,0.719] (sig_lead_lag_d4) | 0.839 [0.823,0.853] |
+| 250 | 0.815 [0.799,0.830] | 0.807 [0.791,0.822] | 0.739 [0.721,0.756] (sig_lead_lag_d5) | 0.754 [0.737,0.771] (sig_lead_lag_d4) | 0.939 [0.929,0.948] |
+
+![Synthetic accuracy](figures/sig_synthetic_accuracy.png)
+
+![Confusion matrices](figures/sig_confusion_synthetic.png)
+
+**Scale (amplitude) invariance.** Signature level k scales as c^k under path rescaling, so raw signature features are not scale invariant (a classifier trained at x1 and tested on rescaled paths fails), whereas a window-std-normalised path restores invariance at the price of discarding the volatility level (here uninformative by construction, since models are variance-matched):
+
+| test path scale | sig_lead_lag_d3 (raw path) | sig_lead_lag_d3 (window-std normalised path) | baseline_standard (raw) | baseline_standard w/o vol |
+|---|---|---|---|---|
+| x0.5 | 0.426 | 0.570 | 0.698 | 0.702 |
+| x1 | 0.548 | 0.570 | 0.694 | 0.702 |
+| x2 | 0.483 | 0.570 | 0.684 | 0.702 |
+
+![Scale study](figures/sig_scale_study.png)
+
+### Real data: next-20-day volatility regime
+
+**Data:** Kenneth French daily returns, 5 of the 25 size/value portfolios (SMALL LoBM, SMALL HiBM, ME3 BM3, BIG LoBM, BIG HiBM) plus the market (Mkt-RF + RF), 1926-07-01 to 2026-09-30, 26337 days (1 row dropped for a missing value; no filling). Returns in percent. **Label** at day t: 1 if the market's realised vol over t+1..t+20 exceeds the 80th percentile of its own past-only distribution (rv20 over the previous 1260 days, ending at t). **Features** use days <= t only. Samples every 5 days; expanding-window evaluation in ~10-year test blocks from 1950 (train on everything earlier) with an embargo equal to the label horizon (20 days: every training label ends before the test block starts). Pooled out-of-sample n=3875 (prevalence 0.243). AUC CIs: moving-block bootstrap (1000 resamples, blocks of 40 samples = 200 days); the paired difference to the `rv_only` baseline uses the same resamples. **Tried:** 60 feature sets (54 signature-based; windows [20, 60, 120], 6 path/depth configurations x {raw, +trailing-vol, vol-normalised+trailing-vol}), 64 scored models incl. gradient boosting and a no-fit rule, so the best-of-N is selection-biased (the CIs do not account for that).
+
+| features | dim | AUC [95% block-bootstrap CI] | AUC - AUC(rv_only) [95% CI] |
+|---|---|---|---|
+| sig_mkt_ll_d3_W60+rv | 42 | 0.852 [0.822, 0.880] | +0.031 [+0.016, +0.049] |
+| signorm_mkt_ll_d4_W60+rv | 123 | 0.852 [0.818, 0.880] | +0.031 [+0.017, +0.047] |
+| sig_mkt_time_d3_W60+rv | 17 | 0.851 [0.819, 0.878] | +0.030 [+0.017, +0.046] |
+| signorm_mkt_ll_d3_W60+rv | 42 | 0.850 [0.816, 0.877] | +0.029 [+0.016, +0.044] |
+| sig_mkt_ll_d4_W60+rv | 123 | 0.850 [0.817, 0.877] | +0.028 [+0.011, +0.048] |
+| signorm_mkt_ll_d4_W120+rv | 123 | 0.849 [0.817, 0.877] | +0.028 [+0.013, +0.046] |
+| sig_mkt_time_d3_W120+rv | 17 | 0.849 [0.817, 0.877] | +0.028 [+0.013, +0.045] |
+| sig_mkt_ll_d3_W20+rv | 42 | 0.849 [0.814, 0.876] | +0.028 [+0.012, +0.045] |
+| sig_mkt_ll_d3_W120+rv | 42 | 0.848 [0.816, 0.876] | +0.027 [+0.009, +0.048] |
+| sig_mkt_ll_d4_W20+rv | 123 | 0.848 [0.814, 0.876] | +0.027 [+0.010, +0.045] |
+| signorm_mkt_time_d3_W60+rv | 17 | 0.848 [0.813, 0.876] | +0.027 [+0.015, +0.042] |
+| sig_mkt_time_d3_W20+rv | 17 | 0.848 [0.814, 0.876] | +0.027 [+0.014, +0.042] |
+| sig_mkt_ll_d4_W120+rv | 123 | 0.848 [0.816, 0.877] | +0.027 [+0.007, +0.048] |
+| signorm_mkt_ll_d3_W120+rv | 42 | 0.847 [0.815, 0.875] | +0.026 [+0.013, +0.041] |
+| signorm_mkt_time_d3_W120+rv | 17 | 0.846 [0.813, 0.875] | +0.025 [+0.013, +0.039] |
+| sig_all6_time_d2_W20+rv | 59 | 0.846 [0.813, 0.874] | +0.025 [+0.012, +0.040] |
+| signorm_mkt_time_d3_W20+rv | 17 | 0.845 [0.812, 0.873] | +0.024 [+0.011, +0.039] |
+| signorm_mkt_ll_d3_W20+rv | 42 | 0.845 [0.811, 0.873] | +0.024 [+0.011, +0.039] |
+| sig_all6_time_d3_W20+rv | 402 | 0.844 [0.813, 0.871] | +0.023 [+0.008, +0.042] |
+| signorm_mkt_ll_d4_W20+rv | 123 | 0.844 [0.811, 0.873] | +0.023 [+0.010, +0.039] |
+| sig_all6_time_d2_W60+rv | 59 | 0.843 [0.811, 0.870] | +0.022 [+0.006, +0.039] |
+| sig_all6_ll_d2_W20+rv | 185 | 0.842 [0.811, 0.869] | +0.021 [+0.004, +0.041] |
+| sig_all6_ll_d2_W60+rv | 185 | 0.840 [0.809, 0.866] | +0.019 [+0.000, +0.038] |
+| sig_all6_time_d3_W60+rv | 402 | 0.839 [0.807, 0.865] | +0.018 [-0.001, +0.037] |
+| signorm_all6_time_d2_W20+rv | 59 | 0.836 [0.803, 0.865] | +0.015 [+0.002, +0.031] |
+| signorm_all6_ll_d2_W20+rv | 185 | 0.835 [0.803, 0.863] | +0.014 [-0.001, +0.031] |
+| sig_all6_time_d3_W120+rv | 402 | 0.832 [0.796, 0.861] | +0.011 [-0.010, +0.036] |
+| standard_W20 | 21 | 0.832 [0.798, 0.862] | +0.011 [+0.001, +0.021] |
+| rv_har | 7 | 0.831 [0.797, 0.862] | +0.010 [+0.004, +0.017] |
+| signorm_all6_time_d2_W60+rv | 59 | 0.827 [0.791, 0.858] | +0.006 [-0.011, +0.024] |
+| sig_all6_time_d2_W120+rv | 59 | 0.822 [0.784, 0.854] | +0.001 [-0.019, +0.021] |
+| rule: trailing percentile of rv20 | 1 | 0.822 [0.787, 0.853] | +0.001 [-0.008, +0.012] |
+| rv_only | 3 | 0.821 [0.785, 0.853] | +0.000 [+0.000, +0.000] |
+| standard_W120 | 21 | 0.821 [0.784, 0.853] | -0.000 [-0.012, +0.011] |
+| sig_mkt_ll_d3_W60+rv [gbm] | 42 | 0.820 [0.784, 0.852] | -0.001 [-0.023, +0.022] |
+| signorm_all6_ll_d2_W60+rv | 185 | 0.819 [0.782, 0.850] | -0.002 [-0.022, +0.019] |
+| standard_W60 | 21 | 0.818 [0.781, 0.850] | -0.003 [-0.014, +0.008] |
+| sig_all6_ll_d2_W120+rv | 185 | 0.817 [0.777, 0.850] | -0.004 [-0.029, +0.020] |
+| signorm_all6_time_d3_W20+rv | 402 | 0.810 [0.775, 0.841] | -0.011 [-0.028, +0.008] |
+| signorm_all6_time_d2_W120+rv | 59 | 0.805 [0.763, 0.839] | -0.016 [-0.040, +0.006] |
+| rv_only [gbm] | 3 | 0.802 [0.766, 0.836] | -0.019 [-0.038, -0.003] |
+| signorm_all6_ll_d2_W120+rv | 185 | 0.793 [0.749, 0.828] | -0.028 [-0.055, -0.004] |
+| standard_W60 [gbm] | 21 | 0.791 [0.752, 0.825] | -0.030 [-0.048, -0.010] |
+| signorm_all6_time_d3_W60+rv | 402 | 0.788 [0.746, 0.823] | -0.033 [-0.058, -0.007] |
+| signorm_all6_time_d3_W120+rv | 402 | 0.787 [0.744, 0.825] | -0.034 [-0.069, -0.001] |
+| sig_all6_ll_d2_W20 | 182 | 0.757 [0.721, 0.795] | -0.064 [-0.102, -0.023] |
+| sig_all6_ll_d2_W60 | 182 | 0.757 [0.719, 0.794] | -0.064 [-0.103, -0.025] |
+| sig_mkt_ll_d4_W20 | 120 | 0.743 [0.700, 0.785] | -0.078 [-0.122, -0.033] |
+| sig_mkt_ll_d4_W120 | 120 | 0.740 [0.696, 0.781] | -0.081 [-0.124, -0.035] |
+| sig_mkt_ll_d3_W20 | 39 | 0.738 [0.693, 0.781] | -0.083 [-0.130, -0.037] |
+| sig_all6_time_d3_W120 | 399 | 0.738 [0.695, 0.777] | -0.083 [-0.128, -0.040] |
+| sig_mkt_ll_d3_W60 | 39 | 0.738 [0.692, 0.781] | -0.083 [-0.129, -0.037] |
+| sig_all6_time_d3_W20 | 399 | 0.737 [0.702, 0.774] | -0.084 [-0.127, -0.041] |
+| sig_all6_time_d3_W60 | 399 | 0.735 [0.695, 0.772] | -0.086 [-0.131, -0.043] |
+| sig_mkt_ll_d4_W60 | 120 | 0.734 [0.688, 0.777] | -0.087 [-0.135, -0.039] |
+| sig_mkt_ll_d3_W120 | 39 | 0.734 [0.689, 0.778] | -0.087 [-0.134, -0.038] |
+| sig_mkt_time_d3_W60 | 14 | 0.731 [0.686, 0.777] | -0.090 [-0.137, -0.039] |
+| sig_mkt_time_d3_W120 | 14 | 0.729 [0.682, 0.776] | -0.092 [-0.139, -0.042] |
+| rv_only[log rv20 only] | 1 | 0.728 [0.678, 0.771] | -0.094 [-0.124, -0.062] |
+| sig_mkt_time_d3_W20 | 14 | 0.720 [0.675, 0.761] | -0.101 [-0.151, -0.052] |
+| sig_all6_time_d2_W60 | 56 | 0.720 [0.679, 0.755] | -0.101 [-0.147, -0.055] |
+| sig_all6_ll_d2_W120 | 182 | 0.717 [0.666, 0.764] | -0.104 [-0.154, -0.058] |
+| sig_all6_time_d2_W20 | 56 | 0.705 [0.670, 0.738] | -0.116 [-0.160, -0.070] |
+| sig_all6_time_d2_W120 | 56 | 0.696 [0.638, 0.747] | -0.125 [-0.184, -0.073] |
+
+**Reading.** Signature features alone (no volatility inputs) beat `rv_only` in 0 of 18 cases (median paired AUC difference -0.087). Signature + trailing-vol features had a paired 95% CI strictly above 0 in 24 of 37 cases (median difference +0.023; best +0.031); given the 64 comparisons and no multiplicity correction, treat any such win as suggestive at most. Trailing realised volatility already carries most of the predictable signal: volatility clustering is the dominant, well-known effect.
+
+**Stronger baseline.** A multi-scale trailing-vol model `rv_har` (log rv over 1, 5, 10, 20, 60, 120 days plus the trailing q80; 7 features) reaches AUC 0.831 [0.797, 0.862] vs 0.821 for `rv_only`. Against `rv_har`, signature+vol sets have median paired AUC difference +0.013 (best +0.021) and a paired CI strictly above 0 in 18 of 37 cases. Much of the signature gain over `rv_only` is therefore the multi-horizon volatility timing that a richer trailing-vol model already provides.
+
+![Real AUC](figures/sig_real_auc.png)
+
+![Real AUC difference](figures/sig_real_auc_diff.png)
+
+![Real confusion](figures/sig_real_confusion.png)
+
+### Where it does not work / limits
+
+- Daily data are not tick data: the 'high-frequency signature' use case in the plan is NOT tested here. Real-data inputs are 20-120 daily returns, so the path is mostly noise and the signature mostly re-encodes realised variance, skew and cross-asset covariance already obtainable by classical estimators.
+- The synthetic task is a model-identification game on variance-matched models; accuracy there says signatures can capture leverage/vol-clustering/mean reversion, not that real regimes are separable. Models were my choice; results depend on the parameters.
+- Raw signatures are not scale invariant (c^k); depth grows the dimension as d^N so d=13 lead-lag multi-asset features were limited to depth 2; a depth-3+ signature of a 6-asset path needs regularisation, and the ridge strength was fixed, not tuned.
+- Real-data evaluation: overlapping 20-day labels (handled by embargo and block bootstrap), one market history (1926-2026) with a few crisis clusters dominating the high-vol label, French portfolios are as-published today (look-ahead in portfolio construction/revisions is UNVERIFIED), no transaction-cost or trading evaluation, and a multiplicity-uncorrected search over feature sets.
+
+

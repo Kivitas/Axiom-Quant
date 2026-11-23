@@ -1,0 +1,867 @@
+{
+  "code_version": "1f864fc2f37cecaff8c6a00584997deceb9631ca",
+  "config": {
+    "depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "dt": 0.003968253968253968,
+    "heston": {
+      "kappa": 4.0,
+      "rho": -0.7,
+      "theta": 0.04,
+      "v0": 0.04,
+      "xi": 0.8
+    },
+    "models": [
+      "GBM",
+      "Heston",
+      "rBergomi(H=0.1)",
+      "OU"
+    ],
+    "n_per_class_per_split": 600,
+    "ou_kappa": 25.0,
+    "quick": false,
+    "rbergomi": {
+      "H": 0.1,
+      "eta": 1.0,
+      "rho": -0.7,
+      "xi0": 0.04
+    },
+    "sigma2_annual": 0.04,
+    "split": "train seed 101*10+class, test seed 202*10+class (independent simulations)",
+    "windows": [
+      60,
+      120,
+      250
+    ]
+  },
+  "created_utc": "2026-11-23T18:10:25+00:00",
+  "environment": {
+    "numpy": "2.5.5",
+    "platform": "Linux-6.18.44-fc-v726-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "scipy": "1.18.1"
+  },
+  "metrics": {
+    "calib_E_r2_over_target": {
+      "GBM": 1.0013079963156908,
+      "Heston": 1.0424519060369484,
+      "OU": 0.9954921154056441,
+      "rBergomi(H=0.1)": 0.9594716253758602
+    },
+    "confusion": {
+      "baseline_standard": [
+        [
+          361,
+          8,
+          39,
+          192
+        ],
+        [
+          23,
+          483,
+          76,
+          18
+        ],
+        [
+          34,
+          95,
+          443,
+          28
+        ],
+        [
+          171,
+          14,
+          37,
+          378
+        ]
+      ],
+      "sig_lead_lag_d3": [
+        [
+          341,
+          44,
+          52,
+          163
+        ],
+        [
+          93,
+          310,
+          81,
+          116
+        ],
+        [
+          150,
+          235,
+          88,
+          127
+        ],
+        [
+          13,
+          4,
+          7,
+          576
+        ]
+      ],
+      "sig_lead_lag_d3+baseline": [
+        [
+          417,
+          6,
+          33,
+          144
+        ],
+        [
+          21,
+          496,
+          74,
+          9
+        ],
+        [
+          43,
+          90,
+          445,
+          22
+        ],
+        [
+          28,
+          7,
+          14,
+          551
+        ]
+      ]
+    },
+    "depths": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "gen_seconds": 4.35443639755249,
+    "n_cls": 600,
+    "n_tried": 66,
+    "results": [
+      {
+        "acc": 0.565,
+        "ci": [
+          0.545077295063758,
+          0.5847149508146724
+        ],
+        "clf": "logreg",
+        "dim": 11,
+        "features": "baseline_standard",
+        "window": 60
+      },
+      {
+        "acc": 0.6141666666666666,
+        "ci": [
+          0.5945232125430561,
+          0.6334452193203411
+        ],
+        "clf": "gbm",
+        "dim": 11,
+        "features": "baseline_standard",
+        "window": 60
+      },
+      {
+        "acc": 0.2425,
+        "ci": [
+          0.22577290422958948,
+          0.26005012171355085
+        ],
+        "clf": "logreg",
+        "dim": 2,
+        "features": "sig_time_d1",
+        "window": 60
+      },
+      {
+        "acc": 0.3458333333333333,
+        "ci": [
+          0.3270637931658821,
+          0.3650956236609172
+        ],
+        "clf": "logreg",
+        "dim": 6,
+        "features": "sig_time_d2",
+        "window": 60
+      },
+      {
+        "acc": 0.3720833333333333,
+        "ci": [
+          0.3529636897411087,
+          0.39161182638274916
+        ],
+        "clf": "logreg",
+        "dim": 14,
+        "features": "sig_time_d3",
+        "window": 60
+      },
+      {
+        "acc": 0.4295833333333333,
+        "ci": [
+          0.4099065871947596,
+          0.4494851464369407
+        ],
+        "clf": "gbm",
+        "dim": 14,
+        "features": "sig_time_d3",
+        "window": 60
+      },
+      {
+        "acc": 0.38625,
+        "ci": [
+          0.36696688888475815,
+          0.40589668082798835
+        ],
+        "clf": "logreg",
+        "dim": 30,
+        "features": "sig_time_d4",
+        "window": 60
+      },
+      {
+        "acc": 0.46541666666666665,
+        "ci": [
+          0.44553155188580224,
+          0.48541231729426365
+        ],
+        "clf": "gbm",
+        "dim": 30,
+        "features": "sig_time_d4",
+        "window": 60
+      },
+      {
+        "acc": 0.40166666666666667,
+        "ci": [
+          0.382225369445018,
+          0.4214222585850486
+        ],
+        "clf": "logreg",
+        "dim": 62,
+        "features": "sig_time_d5",
+        "window": 60
+      },
+      {
+        "acc": 0.2425,
+        "ci": [
+          0.22577290422958948,
+          0.26005012171355085
+        ],
+        "clf": "logreg",
+        "dim": 3,
+        "features": "sig_lead_lag_d1",
+        "window": 60
+      },
+      {
+        "acc": 0.35625,
+        "ci": [
+          0.33733406240957065,
+          0.3756253938208234
+        ],
+        "clf": "logreg",
+        "dim": 12,
+        "features": "sig_lead_lag_d2",
+        "window": 60
+      },
+      {
+        "acc": 0.47291666666666665,
+        "ci": [
+          0.4530010708903115,
+          0.4929188266603425
+        ],
+        "clf": "logreg",
+        "dim": 39,
+        "features": "sig_lead_lag_d3",
+        "window": 60
+      },
+      {
+        "acc": 0.59375,
+        "ci": [
+          0.5739659284868388,
+          0.6132344261455129
+        ],
+        "clf": "gbm",
+        "dim": 39,
+        "features": "sig_lead_lag_d3",
+        "window": 60
+      },
+      {
+        "acc": 0.5358333333333334,
+        "ci": [
+          0.5158392069295326,
+          0.5557129286188331
+        ],
+        "clf": "logreg",
+        "dim": 120,
+        "features": "sig_lead_lag_d4",
+        "window": 60
+      },
+      {
+        "acc": 0.6095833333333334,
+        "ci": [
+          0.5899052093535095,
+          0.6289112051723063
+        ],
+        "clf": "gbm",
+        "dim": 120,
+        "features": "sig_lead_lag_d4",
+        "window": 60
+      },
+      {
+        "acc": 0.575,
+        "ci": [
+          0.5551177492394382,
+          0.5946425344664431
+        ],
+        "clf": "logreg",
+        "dim": 363,
+        "features": "sig_lead_lag_d5",
+        "window": 60
+      },
+      {
+        "acc": 0.6429166666666667,
+        "ci": [
+          0.6235326529707771,
+          0.6618438876465415
+        ],
+        "clf": "logreg",
+        "dim": 50,
+        "features": "sig_lead_lag_d3+baseline",
+        "window": 60
+      },
+      {
+        "acc": 0.71125,
+        "ci": [
+          0.6927927131207967,
+          0.7290320859841029
+        ],
+        "clf": "gbm",
+        "dim": 50,
+        "features": "sig_lead_lag_d3+baseline",
+        "window": 60
+      },
+      {
+        "acc": 0.69375,
+        "ci": [
+          0.6750112717890276,
+          0.7118694611178328
+        ],
+        "clf": "logreg",
+        "dim": 11,
+        "features": "baseline_standard",
+        "window": 120
+      },
+      {
+        "acc": 0.72375,
+        "ci": [
+          0.7055137429348892,
+          0.7412711034543238
+        ],
+        "clf": "gbm",
+        "dim": 11,
+        "features": "baseline_standard",
+        "window": 120
+      },
+      {
+        "acc": 0.2758333333333333,
+        "ci": [
+          0.2583212255350981,
+          0.29406192649954516
+        ],
+        "clf": "logreg",
+        "dim": 2,
+        "features": "sig_time_d1",
+        "window": 120
+      },
+      {
+        "acc": 0.37958333333333333,
+        "ci": [
+          0.36037496460804763,
+          0.3991765798863983
+        ],
+        "clf": "logreg",
+        "dim": 6,
+        "features": "sig_time_d2",
+        "window": 120
+      },
+      {
+        "acc": 0.41041666666666665,
+        "ci": [
+          0.3908945679529951,
+          0.430225093176091
+        ],
+        "clf": "logreg",
+        "dim": 14,
+        "features": "sig_time_d3",
+        "window": 120
+      },
+      {
+        "acc": 0.47833333333333333,
+        "ci": [
+          0.4583985290688168,
+          0.4983373889717065
+        ],
+        "clf": "gbm",
+        "dim": 14,
+        "features": "sig_time_d3",
+        "window": 120
+      },
+      {
+        "acc": 0.4320833333333333,
+        "ci": [
+          0.4123886550400385,
+          0.4519950880485245
+        ],
+        "clf": "logreg",
+        "dim": 30,
+        "features": "sig_time_d4",
+        "window": 120
+      },
+      {
+        "acc": 0.51875,
+        "ci": [
+          0.4987458966914791,
+          0.5386941742349912
+        ],
+        "clf": "gbm",
+        "dim": 30,
+        "features": "sig_time_d4",
+        "window": 120
+      },
+      {
+        "acc": 0.455,
+        "ci": [
+          0.4351647262709347,
+          0.4749791035055365
+        ],
+        "clf": "logreg",
+        "dim": 62,
+        "features": "sig_time_d5",
+        "window": 120
+      },
+      {
+        "acc": 0.27708333333333335,
+        "ci": [
+          0.259544296636438,
+          0.2953348601266366
+        ],
+        "clf": "logreg",
+        "dim": 3,
+        "features": "sig_lead_lag_d1",
+        "window": 120
+      },
+      {
+        "acc": 0.3745833333333333,
+        "ci": [
+          0.3554335655192892,
+          0.3941339600614313
+        ],
+        "clf": "logreg",
+        "dim": 12,
+        "features": "sig_lead_lag_d2",
+        "window": 120
+      },
+      {
+        "acc": 0.5479166666666667,
+        "ci": [
+          0.5279437655342388,
+          0.5677364157222967
+        ],
+        "clf": "logreg",
+        "dim": 39,
+        "features": "sig_lead_lag_d3",
+        "window": 120
+      },
+      {
+        "acc": 0.6579166666666667,
+        "ci": [
+          0.6386975452638973,
+          0.6766310520945976
+        ],
+        "clf": "gbm",
+        "dim": 39,
+        "features": "sig_lead_lag_d3",
+        "window": 120
+      },
+      {
+        "acc": 0.6033333333333334,
+        "ci": [
+          0.5836108393168642,
+          0.6227255515667949
+        ],
+        "clf": "logreg",
+        "dim": 120,
+        "features": "sig_lead_lag_d4",
+        "window": 120
+      },
+      {
+        "acc": 0.70125,
+        "ci": [
+          0.6826279790196053,
+          0.7192287822578434
+        ],
+        "clf": "gbm",
+        "dim": 120,
+        "features": "sig_lead_lag_d4",
+        "window": 120
+      },
+      {
+        "acc": 0.64625,
+        "ci": [
+          0.6269008446753656,
+          0.6651317085511034
+        ],
+        "clf": "logreg",
+        "dim": 363,
+        "features": "sig_lead_lag_d5",
+        "window": 120
+      },
+      {
+        "acc": 0.7954166666666667,
+        "ci": [
+          0.7788113168607251,
+          0.8110778006252191
+        ],
+        "clf": "logreg",
+        "dim": 50,
+        "features": "sig_lead_lag_d3+baseline",
+        "window": 120
+      },
+      {
+        "acc": 0.83875,
+        "ci": [
+          0.8234969186853678,
+          0.8529203627195301
+        ],
+        "clf": "gbm",
+        "dim": 50,
+        "features": "sig_lead_lag_d3+baseline",
+        "window": 120
+      },
+      {
+        "acc": 0.8145833333333333,
+        "ci": [
+          0.7985362455319288,
+          0.8296249444566296
+        ],
+        "clf": "logreg",
+        "dim": 11,
+        "features": "baseline_standard",
+        "window": 250
+      },
+      {
+        "acc": 0.8070833333333334,
+        "ci": [
+          0.7908107534786094,
+          0.8223744081393608
+        ],
+        "clf": "gbm",
+        "dim": 11,
+        "features": "baseline_standard",
+        "window": 250
+      },
+      {
+        "acc": 0.24125,
+        "ci": [
+          0.2245549665946787,
+          0.2587720546200303
+        ],
+        "clf": "logreg",
+        "dim": 2,
+        "features": "sig_time_d1",
+        "window": 250
+      },
+      {
+        "acc": 0.3770833333333333,
+        "ci": [
+          0.357903991199956,
+          0.39665554383762724
+        ],
+        "clf": "logreg",
+        "dim": 6,
+        "features": "sig_time_d2",
+        "window": 250
+      },
+      {
+        "acc": 0.45666666666666667,
+        "ci": [
+          0.43682283039069064,
+          0.4766490056903557
+        ],
+        "clf": "logreg",
+        "dim": 14,
+        "features": "sig_time_d3",
+        "window": 250
+      },
+      {
+        "acc": 0.52125,
+        "ci": [
+          0.5012458958705621,
+          0.541186184512771
+        ],
+        "clf": "gbm",
+        "dim": 14,
+        "features": "sig_time_d3",
+        "window": 250
+      },
+      {
+        "acc": 0.4945833333333333,
+        "ci": [
+          0.47460498540606816,
+          0.5145789941040626
+        ],
+        "clf": "logreg",
+        "dim": 30,
+        "features": "sig_time_d4",
+        "window": 250
+      },
+      {
+        "acc": 0.5558333333333333,
+        "ci": [
+          0.5358807414161341,
+          0.5756074697871331
+        ],
+        "clf": "gbm",
+        "dim": 30,
+        "features": "sig_time_d4",
+        "window": 250
+      },
+      {
+        "acc": 0.5325,
+        "ci": [
+          0.512502088135688,
+          0.5523940348035273
+        ],
+        "clf": "logreg",
+        "dim": 62,
+        "features": "sig_time_d5",
+        "window": 250
+      },
+      {
+        "acc": 0.24125,
+        "ci": [
+          0.2245549665946787,
+          0.2587720546200303
+        ],
+        "clf": "logreg",
+        "dim": 3,
+        "features": "sig_lead_lag_d1",
+        "window": 250
+      },
+      {
+        "acc": 0.39375,
+        "ci": [
+          0.37438739416152916,
+          0.41345220392180554
+        ],
+        "clf": "logreg",
+        "dim": 12,
+        "features": "sig_lead_lag_d2",
+        "window": 250
+      },
+      {
+        "acc": 0.6325,
+        "ci": [
+          0.6130135210347265,
+          0.6515629801789973
+        ],
+        "clf": "logreg",
+        "dim": 39,
+        "features": "sig_lead_lag_d3",
+        "window": 250
+      },
+      {
+        "acc": 0.7166666666666667,
+        "ci": [
+          0.6983030645710218,
+          0.7343377550237469
+        ],
+        "clf": "gbm",
+        "dim": 39,
+        "features": "sig_lead_lag_d3",
+        "window": 250
+      },
+      {
+        "acc": 0.7008333333333333,
+        "ci": [
+          0.6822046762745472,
+          0.7188200834267576
+        ],
+        "clf": "logreg",
+        "dim": 120,
+        "features": "sig_lead_lag_d4",
+        "window": 250
+      },
+      {
+        "acc": 0.7541666666666667,
+        "ci": [
+          0.7365426638833548,
+          0.7709782975643547
+        ],
+        "clf": "gbm",
+        "dim": 120,
+        "features": "sig_lead_lag_d4",
+        "window": 250
+      },
+      {
+        "acc": 0.73875,
+        "ci": [
+          0.7208020618603472,
+          0.7559348412700422
+        ],
+        "clf": "logreg",
+        "dim": 363,
+        "features": "sig_lead_lag_d5",
+        "window": 250
+      },
+      {
+        "acc": 0.9083333333333333,
+        "ci": [
+          0.8961269601656462,
+          0.919234584455264
+        ],
+        "clf": "logreg",
+        "dim": 50,
+        "features": "sig_lead_lag_d3+baseline",
+        "window": 250
+      },
+      {
+        "acc": 0.9391666666666667,
+        "ci": [
+          0.9288837692594714,
+          0.948045891996079
+        ],
+        "clf": "gbm",
+        "dim": 50,
+        "features": "sig_lead_lag_d3+baseline",
+        "window": 250
+      }
+    ],
+    "scale": [
+      {
+        "acc": 0.42625,
+        "c": 0.5,
+        "ci": [
+          0.40659796331230513,
+          0.4461377577102449
+        ],
+        "features": "sig_lead_lag_d3 (raw path)"
+      },
+      {
+        "acc": 0.57,
+        "c": 0.5,
+        "ci": [
+          0.5500964942892785,
+          0.5896797705028773
+        ],
+        "features": "sig_lead_lag_d3 (window-std normalised path)"
+      },
+      {
+        "acc": 0.6983333333333334,
+        "c": 0.5,
+        "ci": [
+          0.6796652378050255,
+          0.7163675124394165
+        ],
+        "features": "baseline_standard (raw)"
+      },
+      {
+        "acc": 0.7020833333333333,
+        "c": 0.5,
+        "ci": [
+          0.6834746387034334,
+          0.7200461257263027
+        ],
+        "features": "baseline_standard w/o vol"
+      },
+      {
+        "acc": 0.5479166666666667,
+        "c": 1.0,
+        "ci": [
+          0.5279437655342388,
+          0.5677364157222967
+        ],
+        "features": "sig_lead_lag_d3 (raw path)"
+      },
+      {
+        "acc": 0.57,
+        "c": 1.0,
+        "ci": [
+          0.5500964942892785,
+          0.5896797705028773
+        ],
+        "features": "sig_lead_lag_d3 (window-std normalised path)"
+      },
+      {
+        "acc": 0.69375,
+        "c": 1.0,
+        "ci": [
+          0.6750112717890276,
+          0.7118694611178328
+        ],
+        "features": "baseline_standard (raw)"
+      },
+      {
+        "acc": 0.7020833333333333,
+        "c": 1.0,
+        "ci": [
+          0.6834746387034334,
+          0.7200461257263027
+        ],
+        "features": "baseline_standard w/o vol"
+      },
+      {
+        "acc": 0.48333333333333334,
+        "c": 2.0,
+        "ci": [
+          0.46338288292312146,
+          0.5033370540311272
+        ],
+        "features": "sig_lead_lag_d3 (raw path)"
+      },
+      {
+        "acc": 0.57,
+        "c": 2.0,
+        "ci": [
+          0.5500964942892785,
+          0.5896797705028773
+        ],
+        "features": "sig_lead_lag_d3 (window-std normalised path)"
+      },
+      {
+        "acc": 0.6841666666666667,
+        "c": 2.0,
+        "ci": [
+          0.6652871350457987,
+          0.7024575616097548
+        ],
+        "features": "baseline_standard (raw)"
+      },
+      {
+        "acc": 0.7020833333333333,
+        "c": 2.0,
+        "ci": [
+          0.6834746387034334,
+          0.7200461257263027
+        ],
+        "features": "baseline_standard w/o vol"
+      }
+    ],
+    "seconds": 82.81090378761292,
+    "windows": [
+      60,
+      120,
+      250
+    ]
+  },
+  "name": "sig_synthetic_classification",
+  "provenance": {
+    "note": "train/test independent seeds 101/202",
+    "seed": 101,
+    "source": "AXIOM simulators (numpy/scipy): GBM, Heston, rough Bergomi, OU",
+    "synthetic": true
+  },
+  "run_id": "455ecc3d2a41"
+}
