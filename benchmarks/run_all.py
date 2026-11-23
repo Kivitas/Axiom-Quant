@@ -30,6 +30,8 @@ PHASE_MODULES = [
     ("phase2", "fokker_planck"), ("phase2", "ising"), ("phase2", "hawkes"), ("phase2", "schrodinger"),
     ("phase3", "forecasting"), ("phase3", "statespace"), ("phase3", "var_family"),
     ("phase3", "bayes_dsge"), ("phase3", "backtest_risk"),
+    ("phase4", "wasserstein"), ("phase4", "fisher_geometry"), ("phase4", "rmt_real"),
+    ("phase4", "tda"), ("phase4", "signatures"),
 ]
 
 PROV = lambda seed, note="": Provenance(synthetic=True, source="AXIOM simulators (numpy/scipy)", seed=seed, note=note)  # noqa: E731
