@@ -1,5 +1,5 @@
 {
-  "code_version": "6c8f7db08079c422e3e07ab13dc353894e133fda",
+  "code_version": "aa3ae5f32faa6fcc7ba8a0cbba768321dbea7665",
   "config": {
     "fields": [
       0.0,
@@ -20,7 +20,7 @@
       5.0
     ]
   },
-  "created_utc": "2026-11-21T14:32:51+00:00",
+  "created_utc": "2026-11-23T16:56:57+00:00",
   "environment": {
     "numpy": "2.5.5",
     "platform": "Linux-6.18.44-fc-v726-x86_64-with-glibc2.39",

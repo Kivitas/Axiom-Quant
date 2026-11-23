@@ -1,0 +1,88 @@
+{
+  "code_version": "aa3ae5f32faa6fcc7ba8a0cbba768321dbea7665",
+  "config": {
+    "quick": false
+  },
+  "created_utc": "2026-11-23T17:18:39+00:00",
+  "environment": {
+    "numpy": "2.5.5",
+    "platform": "Linux-6.18.44-fc-v726-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "scipy": "1.18.1"
+  },
+  "metrics": {
+    "garch_t5_pipeline": {
+      "fhs": {
+        "cc_reject_rate_5pct": 0.1,
+        "kupiec_reject_rate_5pct": 0.0,
+        "mean_violation_rate": 0.011449999999999998,
+        "mean_z2": 0.18796669422038106,
+        "target": 0.01,
+        "z2_reject_rate_5pct": 0.2
+      },
+      "garch_evt": {
+        "cc_reject_rate_5pct": 0.1,
+        "kupiec_reject_rate_5pct": 0.0,
+        "mean_violation_rate": 0.010149999999999998,
+        "mean_z2": 0.08461623173197094,
+        "target": 0.01,
+        "z2_reject_rate_5pct": 0.1
+      },
+      "garch_n": {
+        "cc_reject_rate_5pct": 0.7,
+        "kupiec_reject_rate_5pct": 0.8,
+        "mean_violation_rate": 0.01745,
+        "mean_z2": 1.005960430082408,
+        "target": 0.01,
+        "z2_reject_rate_5pct": 1.0
+      },
+      "hist": {
+        "cc_reject_rate_5pct": 0.5,
+        "kupiec_reject_rate_5pct": 0.2,
+        "mean_violation_rate": 0.01285,
+        "mean_z2": 0.3342126609747995,
+        "target": 0.01,
+        "z2_reject_rate_5pct": 0.4
+      },
+      "normal": {
+        "cc_reject_rate_5pct": 0.8,
+        "kupiec_reject_rate_5pct": 0.8,
+        "mean_violation_rate": 0.019,
+        "mean_z2": 1.3401464046247167,
+        "target": 0.01,
+        "z2_reject_rate_5pct": 1.0
+      }
+    },
+    "hit_tests": {
+      "R": 4000,
+      "markov_clustering": {
+        "cc_reject": 0.9983333333333333,
+        "ind_reject": 0.995,
+        "kupiec_reject": 0.11666666666666667
+      },
+      "n": 1000,
+      "p": 0.05,
+      "power_kupiec_true_rate_0.08": 0.9716666666666667,
+      "size_kupiec_ind_cc": [
+        0.05075,
+        0.0885,
+        0.05625
+      ]
+    },
+    "pipeline_forecasts_per_rep": 2000,
+    "pipeline_reps": 10,
+    "z2": {
+      "R": 150,
+      "power_normal_vs_t3_p1pct": 0.7266666666666667,
+      "size_t4_p5pct": 0.03333333333333333
+    }
+  },
+  "name": "btr_validation_varbt",
+  "provenance": {
+    "note": "VaR backtest tests: size/power on simulated hits and GARCH-t data",
+    "seed": 4,
+    "source": "AXIOM simulators (numpy/scipy)",
+    "synthetic": true
+  },
+  "run_id": "9f37b691ff5d"
+}

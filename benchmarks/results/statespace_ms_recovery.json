@@ -1,0 +1,180 @@
+{
+  "code_version": "aa3ae5f32faa6fcc7ba8a0cbba768321dbea7665",
+  "config": {
+    "P": [
+      [
+        0.95,
+        0.05
+      ],
+      [
+        0.08,
+        0.92
+      ]
+    ],
+    "T": 400,
+    "accuracy": "share of periods whose smoothed argmax regime equals the simulated state (best relabelling)",
+    "quick": false,
+    "seed": 30303,
+    "separations": [
+      0.5,
+      1.0,
+      1.5,
+      2.0,
+      3.0,
+      4.0
+    ]
+  },
+  "created_utc": "2026-11-23T17:07:10+00:00",
+  "environment": {
+    "numpy": "2.5.5",
+    "platform": "Linux-6.18.44-fc-v726-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "scipy": "1.18.1"
+  },
+  "metrics": {
+    "config_table": {
+      "P": [
+        [
+          0.95,
+          0.05
+        ],
+        [
+          0.08,
+          0.92
+        ]
+      ],
+      "T": 400,
+      "reps": 12
+    },
+    "mean_switching": [
+      {
+        "acc_estimated": 0.668125,
+        "acc_estimated_sd": 0.09714752722254204,
+        "acc_majority_baseline": 0.6041666666666666,
+        "acc_oracle_params": 0.7400000000000001,
+        "em_converged": 11,
+        "ll_estimated_minus_true_params_mean": 2.100396450894067,
+        "mu_gap_bias": 0.3299891912691329,
+        "mu_gap_rmse": 0.47754413826930914,
+        "reps": 12,
+        "separation": 0.5,
+        "var_floor_hits": 0
+      },
+      {
+        "acc_estimated": 0.851875,
+        "acc_estimated_sd": 0.06297659197164958,
+        "acc_majority_baseline": 0.6262500000000001,
+        "acc_oracle_params": 0.8693749999999999,
+        "em_converged": 12,
+        "ll_estimated_minus_true_params_mean": 2.386993823560772,
+        "mu_gap_bias": 0.0872641849113555,
+        "mu_gap_rmse": 0.1888450372306188,
+        "reps": 12,
+        "separation": 1.0,
+        "var_floor_hits": 0
+      },
+      {
+        "acc_estimated": 0.9245833333333332,
+        "acc_estimated_sd": 0.02150140939707454,
+        "acc_majority_baseline": 0.5872916666666667,
+        "acc_oracle_params": 0.9283333333333333,
+        "em_converged": 12,
+        "ll_estimated_minus_true_params_mean": 2.775971163968014,
+        "mu_gap_bias": -0.01210277269670588,
+        "mu_gap_rmse": 0.07322751462623774,
+        "reps": 12,
+        "separation": 1.5,
+        "var_floor_hits": 0
+      },
+      {
+        "acc_estimated": 0.9562500000000002,
+        "acc_estimated_sd": 0.013547056037114747,
+        "acc_majority_baseline": 0.6495833333333332,
+        "acc_oracle_params": 0.9564583333333334,
+        "em_converged": 12,
+        "ll_estimated_minus_true_params_mean": 2.784535751285631,
+        "mu_gap_bias": 0.04318169417383205,
+        "mu_gap_rmse": 0.14874293064800917,
+        "reps": 12,
+        "separation": 2.0,
+        "var_floor_hits": 0
+      },
+      {
+        "acc_estimated": 0.9841666666666667,
+        "acc_estimated_sd": 0.008682095822944382,
+        "acc_majority_baseline": 0.6487499999999999,
+        "acc_oracle_params": 0.9839583333333334,
+        "em_converged": 12,
+        "ll_estimated_minus_true_params_mean": 2.5548663684867847,
+        "mu_gap_bias": 0.00043249405931755636,
+        "mu_gap_rmse": 0.08293701032796069,
+        "reps": 12,
+        "separation": 3.0,
+        "var_floor_hits": 0
+      },
+      {
+        "acc_estimated": 0.9960416666666667,
+        "acc_estimated_sd": 0.0022508415934463025,
+        "acc_majority_baseline": 0.6458333333333334,
+        "acc_oracle_params": 0.99625,
+        "em_converged": 12,
+        "ll_estimated_minus_true_params_mean": 2.369175119841666,
+        "mu_gap_bias": -0.03849539380715583,
+        "mu_gap_rmse": 0.09194647009823165,
+        "reps": 12,
+        "separation": 4.0,
+        "var_floor_hits": 0
+      }
+    ],
+    "three_regime": {
+      "T": 600,
+      "acc_mean": 0.9872619047619048,
+      "acc_min": 0.9766666666666667,
+      "mu_true": [
+        -3.0,
+        0.0,
+        3.0
+      ],
+      "ordered_ok": 14,
+      "reps": 14
+    },
+    "variance_switching": [
+      {
+        "acc_estimated": 0.62875,
+        "acc_majority_baseline": 0.6370833333333333,
+        "acc_oracle_params": 0.6839583333333333,
+        "reps": 12,
+        "variance_ratio": 1.5
+      },
+      {
+        "acc_estimated": 0.6666666666666666,
+        "acc_majority_baseline": 0.635625,
+        "acc_oracle_params": 0.7295833333333333,
+        "reps": 12,
+        "variance_ratio": 2.0
+      },
+      {
+        "acc_estimated": 0.8297916666666666,
+        "acc_majority_baseline": 0.6279166666666666,
+        "acc_oracle_params": 0.839375,
+        "reps": 12,
+        "variance_ratio": 4.0
+      },
+      {
+        "acc_estimated": 0.8989583333333332,
+        "acc_majority_baseline": 0.6285416666666667,
+        "acc_oracle_params": 0.9085416666666667,
+        "reps": 12,
+        "variance_ratio": 8.0
+      }
+    ]
+  },
+  "name": "statespace_ms_recovery",
+  "provenance": {
+    "note": "known-state simulations: classification accuracy is measured against the simulated state path",
+    "seed": 30303,
+    "source": "AXIOM simulators (numpy/scipy)",
+    "synthetic": true
+  },
+  "run_id": "638302c4611b"
+}

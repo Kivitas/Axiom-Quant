@@ -1,0 +1,47 @@
+{
+  "code_version": "aa3ae5f32faa6fcc7ba8a0cbba768321dbea7665",
+  "config": {
+    "T": 800,
+    "quick": false
+  },
+  "created_utc": "2026-11-23T17:17:14+00:00",
+  "environment": {
+    "numpy": "2.5.5",
+    "platform": "Linux-6.18.44-fc-v726-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "scipy": "1.18.1"
+  },
+  "metrics": {
+    "hac_T": 1000,
+    "hac_reps": 600,
+    "hac_vs_sampling_sd": {
+      "0.0": {
+        "mc_sd_sr": 0.033339652188870084,
+        "mean_hac_se": 0.03150427678771784,
+        "naive_se_iid": 0.031634629936615304
+      },
+      "0.25": {
+        "mc_sd_sr": 0.04122827566078712,
+        "mean_hac_se": 0.03919151742445216,
+        "naive_se_iid": 0.03163525554658089
+      }
+    },
+    "lookahead_caught": {
+      "centred rolling mean": true,
+      "full-sample scaling": true,
+      "shift(-1)": true
+    },
+    "max_err_constant_weights": 4.336808689942018e-19,
+    "max_err_cost_identity": 1.5178830414797062e-18,
+    "max_err_zero_signal_rf": 0.0,
+    "sharpe_of_uncaught_peeker_annualised": 35.72471136628463
+  },
+  "name": "btr_engine_validation",
+  "provenance": {
+    "note": "engine analytic checks",
+    "seed": 1,
+    "source": "AXIOM simulators (numpy/scipy)",
+    "synthetic": true
+  },
+  "run_id": "9883fbe17bdf"
+}

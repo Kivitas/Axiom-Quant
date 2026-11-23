@@ -1,0 +1,423 @@
+{
+  "code_version": "aa3ae5f32faa6fcc7ba8a0cbba768321dbea7665",
+  "config": {
+    "level": 0.05,
+    "note": "critical values/p-values from own Monte Carlo null laws (iid Gaussian errors), no published tables",
+    "null_simulation_draws": 20000,
+    "quick": false,
+    "reps": 250,
+    "seed": 30303
+  },
+  "created_utc": "2026-11-23T17:07:22+00:00",
+  "environment": {
+    "numpy": "2.5.5",
+    "platform": "Linux-6.18.44-fc-v726-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "scipy": "1.18.1"
+  },
+  "metrics": {
+    "crosscheck": {
+      "adf_crit5": 0.011496448583416363,
+      "adf_stat": 7.533973445106312e-13,
+      "kpss_stat": 7.716050021144838e-15,
+      "lag_mismatch": 0,
+      "pp_stat": 1.3251622021925868e-12,
+      "pval_adf": 0.006050770917841564
+    },
+    "crosscheck_n_series": 24,
+    "kpss_crit_literature_UNVERIFIED": {
+      "c": {
+        "1%": 0.739,
+        "10%": 0.347,
+        "5%": 0.463
+      },
+      "ct": {
+        "1%": 0.216,
+        "10%": 0.119,
+        "5%": 0.146
+      }
+    },
+    "kpss_crit_mc_T2000": {
+      "c": {
+        "1%": 0.7170023937249087,
+        "10%": 0.344269578946256,
+        "5%": 0.45749832236739146
+      },
+      "ct": {
+        "1%": 0.20908980543620587,
+        "10%": 0.11898184442434911,
+        "5%": 0.14629462567971666
+      }
+    },
+    "size_power": [
+      {
+        "T": 100,
+        "adf_mean_lag": 0.884,
+        "adf_null_true": true,
+        "adf_reject_rate": 0.044,
+        "adf_wilson": [
+          0.024743541619069078,
+          0.07705852707258744
+        ],
+        "dgp": "random_walk",
+        "kpss_null_true": false,
+        "kpss_reject_rate": 0.604,
+        "kpss_wilson": [
+          0.5422409376574205,
+          0.6626112221146577
+        ],
+        "pp_reject_rate": 0.044,
+        "pp_wilson": [
+          0.024743541619069078,
+          0.07705852707258744
+        ],
+        "regression": "c",
+        "reps": 250
+      },
+      {
+        "T": 100,
+        "adf_mean_lag": 1.016,
+        "adf_null_true": false,
+        "adf_reject_rate": 0.356,
+        "adf_wilson": [
+          0.2992352701441643,
+          0.41712327786372716
+        ],
+        "dgp": "ar_0.9",
+        "kpss_null_true": true,
+        "kpss_reject_rate": 0.18,
+        "kpss_wilson": [
+          0.1373327388520246,
+          0.23235292338773436
+        ],
+        "pp_reject_rate": 0.328,
+        "pp_wilson": [
+          0.2727885097296531,
+          0.3884175337242174
+        ],
+        "regression": "c",
+        "reps": 250
+      },
+      {
+        "T": 100,
+        "adf_mean_lag": 1.096,
+        "adf_null_true": false,
+        "adf_reject_rate": 0.136,
+        "adf_wilson": [
+          0.09898068743644395,
+          0.1840367533612819
+        ],
+        "dgp": "ar_0.97",
+        "kpss_null_true": true,
+        "kpss_reject_rate": 0.444,
+        "kpss_wilson": [
+          0.383718776205658,
+          0.5059762146862998
+        ],
+        "pp_reject_rate": 0.104,
+        "pp_wilson": [
+          0.07196474410827003,
+          0.14802126291343168
+        ],
+        "regression": "c",
+        "reps": 250
+      },
+      {
+        "T": 100,
+        "adf_mean_lag": 1.248,
+        "adf_null_true": false,
+        "adf_reject_rate": 0.964,
+        "adf_wilson": [
+          0.9330088524397113,
+          0.980946937312638
+        ],
+        "dgp": "trend_stationary",
+        "kpss_null_true": true,
+        "kpss_reject_rate": 0.048,
+        "kpss_wilson": [
+          0.02766792620603601,
+          0.08201307170762354
+        ],
+        "pp_reject_rate": 1.0,
+        "pp_wilson": [
+          0.9848661527503766,
+          1.0
+        ],
+        "regression": "ct",
+        "reps": 250
+      },
+      {
+        "T": 100,
+        "adf_mean_lag": 0.792,
+        "adf_null_true": true,
+        "adf_reject_rate": 0.044,
+        "adf_wilson": [
+          0.024743541619069078,
+          0.07705852707258744
+        ],
+        "dgp": "rw_with_drift",
+        "kpss_null_true": false,
+        "kpss_reject_rate": 0.524,
+        "kpss_wilson": [
+          0.46219676292977036,
+          0.5850768124022478
+        ],
+        "pp_reject_rate": 0.036,
+        "pp_wilson": [
+          0.019053062687361854,
+          0.06699114756028864
+        ],
+        "regression": "ct",
+        "reps": 250
+      },
+      {
+        "T": 250,
+        "adf_mean_lag": 0.972,
+        "adf_null_true": true,
+        "adf_reject_rate": 0.064,
+        "adf_wilson": [
+          0.039774400710777265,
+          0.10142231409089433
+        ],
+        "dgp": "random_walk",
+        "kpss_null_true": false,
+        "kpss_reject_rate": 0.76,
+        "kpss_wilson": [
+          0.7033784234651377,
+          0.8087519759650581
+        ],
+        "pp_reject_rate": 0.068,
+        "pp_wilson": [
+          0.04288555795457601,
+          0.1061900860690986
+        ],
+        "regression": "c",
+        "reps": 250
+      },
+      {
+        "T": 250,
+        "adf_mean_lag": 0.784,
+        "adf_null_true": false,
+        "adf_reject_rate": 0.944,
+        "adf_wilson": [
+          0.9082084818368784,
+          0.966352661805456
+        ],
+        "dgp": "ar_0.9",
+        "kpss_null_true": true,
+        "kpss_reject_rate": 0.216,
+        "kpss_wilson": [
+          0.1694915254237288,
+          0.27110449981405726
+        ],
+        "pp_reject_rate": 0.984,
+        "pp_wilson": [
+          0.9595895595167768,
+          0.9937608763455877
+        ],
+        "regression": "c",
+        "reps": 250
+      },
+      {
+        "T": 250,
+        "adf_mean_lag": 0.856,
+        "adf_null_true": false,
+        "adf_reject_rate": 0.252,
+        "adf_wilson": [
+          0.20221109724776432,
+          0.30929529098804887
+        ],
+        "dgp": "ar_0.97",
+        "kpss_null_true": true,
+        "kpss_reject_rate": 0.384,
+        "kpss_wilson": [
+          0.3258981738809542,
+          0.44561287868095845
+        ],
+        "pp_reject_rate": 0.268,
+        "pp_wilson": [
+          0.2169104563368289,
+          0.3261116487869964
+        ],
+        "regression": "c",
+        "reps": 250
+      },
+      {
+        "T": 250,
+        "adf_mean_lag": 1.108,
+        "adf_null_true": false,
+        "adf_reject_rate": 0.988,
+        "adf_wilson": [
+          0.9653186109241421,
+          0.9959107541602255
+        ],
+        "dgp": "trend_stationary",
+        "kpss_null_true": true,
+        "kpss_reject_rate": 0.064,
+        "kpss_wilson": [
+          0.039774400710777265,
+          0.10142231409089433
+        ],
+        "pp_reject_rate": 1.0,
+        "pp_wilson": [
+          0.9848661527503766,
+          1.0
+        ],
+        "regression": "ct",
+        "reps": 250
+      },
+      {
+        "T": 250,
+        "adf_mean_lag": 1.22,
+        "adf_null_true": true,
+        "adf_reject_rate": 0.068,
+        "adf_wilson": [
+          0.04288555795457601,
+          0.1061900860690986
+        ],
+        "dgp": "rw_with_drift",
+        "kpss_null_true": false,
+        "kpss_reject_rate": 0.72,
+        "kpss_wilson": [
+          0.6613345904453013,
+          0.7720065167648643
+        ],
+        "pp_reject_rate": 0.056,
+        "pp_wilson": [
+          0.03364733819454402,
+          0.09179151816312153
+        ],
+        "regression": "ct",
+        "reps": 250
+      },
+      {
+        "T": 500,
+        "adf_mean_lag": 1.044,
+        "adf_null_true": true,
+        "adf_reject_rate": 0.068,
+        "adf_wilson": [
+          0.04288555795457601,
+          0.1061900860690986
+        ],
+        "dgp": "random_walk",
+        "kpss_null_true": false,
+        "kpss_reject_rate": 0.848,
+        "kpss_wilson": [
+          0.7982538839765846,
+          0.8872129583376774
+        ],
+        "pp_reject_rate": 0.076,
+        "pp_wilson": [
+          0.0491912491961804,
+          0.11564225327150024
+        ],
+        "regression": "c",
+        "reps": 250
+      },
+      {
+        "T": 500,
+        "adf_mean_lag": 1.052,
+        "adf_null_true": false,
+        "adf_reject_rate": 0.992,
+        "adf_wilson": [
+          0.9713048854232084,
+          0.9978034088831621
+        ],
+        "dgp": "ar_0.9",
+        "kpss_null_true": true,
+        "kpss_reject_rate": 0.196,
+        "kpss_wilson": [
+          0.15154950681109253,
+          0.2496518723166785
+        ],
+        "pp_reject_rate": 1.0,
+        "pp_wilson": [
+          0.9848661527503766,
+          1.0
+        ],
+        "regression": "c",
+        "reps": 250
+      },
+      {
+        "T": 500,
+        "adf_mean_lag": 0.732,
+        "adf_null_true": false,
+        "adf_reject_rate": 0.616,
+        "adf_wilson": [
+          0.5543871213190416,
+          0.6741018261190458
+        ],
+        "dgp": "ar_0.97",
+        "kpss_null_true": true,
+        "kpss_reject_rate": 0.476,
+        "kpss_wilson": [
+          0.4149231875977522,
+          0.5378032370702297
+        ],
+        "pp_reject_rate": 0.656,
+        "pp_wilson": [
+          0.5951520421031152,
+          0.7121261975550023
+        ],
+        "regression": "c",
+        "reps": 250
+      },
+      {
+        "T": 500,
+        "adf_mean_lag": 1.02,
+        "adf_null_true": false,
+        "adf_reject_rate": 1.0,
+        "adf_wilson": [
+          0.9848661527503766,
+          1.0
+        ],
+        "dgp": "trend_stationary",
+        "kpss_null_true": true,
+        "kpss_reject_rate": 0.064,
+        "kpss_wilson": [
+          0.039774400710777265,
+          0.10142231409089433
+        ],
+        "pp_reject_rate": 1.0,
+        "pp_wilson": [
+          0.9848661527503766,
+          1.0
+        ],
+        "regression": "ct",
+        "reps": 250
+      },
+      {
+        "T": 500,
+        "adf_mean_lag": 0.932,
+        "adf_null_true": true,
+        "adf_reject_rate": 0.06,
+        "adf_wilson": [
+          0.036694082794353496,
+          0.0966237027853151
+        ],
+        "dgp": "rw_with_drift",
+        "kpss_null_true": false,
+        "kpss_reject_rate": 0.888,
+        "kpss_wilson": [
+          0.8428899288546563,
+          0.9213662056796359
+        ],
+        "pp_reject_rate": 0.056,
+        "pp_wilson": [
+          0.03364733819454402,
+          0.09179151816312153
+        ],
+        "regression": "ct",
+        "reps": 250
+      }
+    ]
+  },
+  "name": "statespace_unitroot",
+  "provenance": {
+    "note": "size/power of ADF, PP and KPSS on simulated random walks, AR(rho), trend-stationary series",
+    "seed": 30303,
+    "source": "AXIOM simulators (numpy/scipy)",
+    "synthetic": true
+  },
+  "run_id": "32090d89c2a1"
+}

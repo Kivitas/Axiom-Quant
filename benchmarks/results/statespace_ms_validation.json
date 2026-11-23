@@ -1,0 +1,136 @@
+{
+  "code_version": "aa3ae5f32faa6fcc7ba8a0cbba768321dbea7665",
+  "config": {
+    "crosscheck": "statsmodels MarkovRegression at identical parameters",
+    "n": 500,
+    "quick": false,
+    "seed": 30303
+  },
+  "created_utc": "2026-11-23T17:06:34+00:00",
+  "environment": {
+    "numpy": "2.5.5",
+    "platform": "Linux-6.18.44-fc-v726-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "scipy": "1.18.1"
+  },
+  "metrics": {
+    "auc_check": {
+      "own": 0.9908912655971479,
+      "sklearn": 0.990891265597148
+    },
+    "label_switching": {
+      "absdiff": 0.0,
+      "fit_mu_ordered_ascending": true,
+      "loglik_original_labels": -852.4781982079237,
+      "loglik_swapped_labels": -852.4781982079237
+    },
+    "three_regime": {
+      "accuracy_estimated_params_best_perm": 0.954,
+      "aic_k2_vs_k3_on_3regime_data": [
+        1753.0551233253636,
+        1569.9934171018267
+      ],
+      "loglik_absdiff": 2.2737367544323206e-13,
+      "loglik_own_fixed": -778.630928787421,
+      "loglik_statsmodels_fixed": -778.6309287874212,
+      "mle_durations": [
+        11.442844757789972,
+        15.268230616062494,
+        14.209624189648844
+      ],
+      "mle_loglik": -772.9967085509134,
+      "mle_mu": [
+        -1.868538990842317,
+        0.015474655750834124,
+        2.4225926000828935
+      ],
+      "mle_sigma2": [
+        0.9605975540223043,
+        0.4609773211614386,
+        1.181711388033021
+      ],
+      "n": 500,
+      "viterbi_accuracy_true_params": 0.972
+    },
+    "two_regime_fixed_params": {
+      "filtered_accuracy": 0.888,
+      "filtered_prob_maxabs": 5.551115123125783e-16,
+      "loglik_absdiff": 0.0,
+      "loglik_own": -852.4781982079237,
+      "loglik_statsmodels": -852.4781982079237,
+      "n": 500,
+      "smoothed_accuracy": 0.954,
+      "smoothed_prob_maxabs": 1.7763568394002505e-15,
+      "viterbi_accuracy": 0.95
+    },
+    "two_regime_mle": {
+      "P_diag_own": [
+        0.9362313600987139,
+        0.8911229477282242
+      ],
+      "converged": true,
+      "expected_duration_own": [
+        15.681689331119504,
+        9.184671876529395
+      ],
+      "expected_duration_true": [
+        19.999999999999982,
+        10.000000000000002
+      ],
+      "loglik_own_em": -848.3302469755761,
+      "loglik_own_mle": -848.3209714505593,
+      "loglik_statsmodels_fit": -848.3209714868084,
+      "mu_own": [
+        -1.0377895993341446,
+        0.8024378027371702
+      ],
+      "mu_true": [
+        -1.0,
+        1.0
+      ],
+      "own_minus_statsmodels": 3.624904820753727e-08,
+      "se": {
+        "K": 2,
+        "P_offdiag": [
+          [
+            NaN,
+            0.022873171083682198
+          ],
+          [
+            0.035995345280757346,
+            NaN
+          ]
+        ],
+        "mu": [
+          0.10649428231153041,
+          0.08445519596491576
+        ],
+        "sigma2": [
+          0.18478282564982265,
+          0.09526246950375739
+        ]
+      },
+      "sigma2_own": [
+        2.0205502782758376,
+        0.6076151155752539
+      ],
+      "sigma2_true": [
+        2.0,
+        0.5
+      ]
+    },
+    "variance_only": {
+      "absdiff": 0.0,
+      "loglik_own": -954.4823109753845,
+      "loglik_statsmodels": -954.4823109753845
+    }
+  },
+  "name": "statespace_ms_validation",
+  "provenance": {
+    "note": "known-parameter simulations; statsmodels used only as an independent cross-check",
+    "seed": 30303,
+    "source": "AXIOM simulators (numpy/scipy)",
+    "synthetic": true
+  },
+  "run_id": "c61c38e7a1e1"
+}

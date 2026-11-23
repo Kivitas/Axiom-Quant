@@ -1,0 +1,143 @@
+{
+  "code_version": "aa3ae5f32faa6fcc7ba8a0cbba768321dbea7665",
+  "config": {
+    "quick": false
+  },
+  "created_utc": "2026-11-23T17:19:32+00:00",
+  "environment": {
+    "numpy": "2.5.5",
+    "platform": "Linux-6.18.44-fc-v726-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "scipy": "1.18.1"
+  },
+  "metrics": {
+    "aic_reps": 15,
+    "aic_selection": {
+      "clayton": {
+        "clayton": 1.0,
+        "gaussian": 0.0,
+        "t": 0.0
+      },
+      "gaussian": {
+        "clayton": 0.0,
+        "gaussian": 0.9333333333333333,
+        "t": 0.06666666666666667
+      },
+      "t": {
+        "clayton": 0.0,
+        "gaussian": 0.0,
+        "t": 1.0
+      }
+    },
+    "lr_gaussian_vs_t": {
+      "n": 800,
+      "power_t4": 1.0,
+      "reps": 50,
+      "size_5pct": 0.1
+    },
+    "n": 2000,
+    "recovery": {
+      "clayton": {
+        "theta": {
+          "mean": 1.513738350356901,
+          "sd": 0.04040088697913314
+        },
+        "truth": {
+          "theta": 1.5
+        }
+      },
+      "gaussian": {
+        "rho": {
+          "mean": 0.5997033920390873,
+          "sd": 0.010516034854811835
+        },
+        "truth": {
+          "rho": 0.6
+        }
+      },
+      "t": {
+        "nu": {
+          "mean": 5.052300955907129,
+          "sd": 0.7493491176734609
+        },
+        "rho": {
+          "mean": 0.49803114154123357,
+          "sd": 0.022493606449429517
+        },
+        "truth": {
+          "nu": 5.0,
+          "rho": 0.5
+        }
+      }
+    },
+    "reps": 30,
+    "tail_dependence_check": [
+      {
+        "empirical_q": {
+          "lower": [
+            0.2613333333333333,
+            0.2743333333333333,
+            0.3402
+          ],
+          "q": [
+            0.005,
+            0.01,
+            0.05
+          ]
+        },
+        "family": "t",
+        "lambda_L_theory": 0.2531699951003227,
+        "params": {
+          "nu": 4.0,
+          "rho": 0.5
+        }
+      },
+      {
+        "empirical_q": {
+          "lower": [
+            0.6913333333333332,
+            0.7063333333333333,
+            0.7020666666666666
+          ],
+          "q": [
+            0.005,
+            0.01,
+            0.05
+          ]
+        },
+        "family": "clayton",
+        "lambda_L_theory": 0.7071067811865476,
+        "params": {
+          "theta": 2.0
+        }
+      },
+      {
+        "empirical_q": {
+          "lower": [
+            0.08533333333333333,
+            0.121,
+            0.24746666666666667
+          ],
+          "q": [
+            0.005,
+            0.01,
+            0.05
+          ]
+        },
+        "family": "gaussian",
+        "lambda_L_theory": 0.0,
+        "params": {
+          "rho": 0.5
+        }
+      }
+    ]
+  },
+  "name": "btr_validation_copula",
+  "provenance": {
+    "note": "copula recovery and tests on simulated data",
+    "seed": 5,
+    "source": "AXIOM simulators (numpy/scipy)",
+    "synthetic": true
+  },
+  "run_id": "c3692f8bda73"
+}

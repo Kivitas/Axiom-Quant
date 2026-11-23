@@ -1,5 +1,5 @@
 {
-  "code_version": "6c8f7db08079c422e3e07ab13dc353894e133fda",
+  "code_version": "aa3ae5f32faa6fcc7ba8a0cbba768321dbea7665",
   "config": {
     "K": 100.0,
     "S0": 100.0,
@@ -23,7 +23,7 @@
     "replications": 50,
     "sigma": 0.2
   },
-  "created_utc": "2026-11-21T14:31:19+00:00",
+  "created_utc": "2026-11-23T16:55:22+00:00",
   "environment": {
     "numpy": "2.5.5",
     "platform": "Linux-6.18.44-fc-v726-x86_64-with-glibc2.39",
@@ -47,7 +47,7 @@
     "geometric_exact": 5.841672354667315,
     "loglog_slope": {
       "antithetic": -0.5064274124140666,
-      "control_variate": -0.502185567271248,
+      "control_variate": -0.5021855672712388,
       "pseudo_random": -0.4677497190810322,
       "sobol_bridge": -0.7762598417951314,
       "sobol_bridge_cv": -0.6589109201644575,
@@ -78,9 +78,9 @@
         0.004798205893010872,
         0.004061842957510873,
         0.0023929237315667568,
-        0.0020577992418781936,
-        0.0010720740210217055,
-        0.0009361946447198845
+        0.002057799241878156,
+        0.0010720740210217903,
+        0.0009361946447199668
       ],
       "pseudo_random": [
         0.8792088132654596,
@@ -137,7 +137,7 @@
     },
     "variance_reduction_vs_pseudo_at_largest_N": {
       "antithetic": 3.4441230147693838,
-      "control_variate": 1543.634509597816,
+      "control_variate": 1543.6345095975446,
       "pseudo_random": 1.0,
       "sobol_bridge": 5349.982659125973,
       "sobol_bridge_cv": 72136.55722420369,

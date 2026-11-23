@@ -1,0 +1,57 @@
+{
+  "code_version": "aa3ae5f32faa6fcc7ba8a0cbba768321dbea7665",
+  "config": {
+    "eps": [
+      0.4,
+      0.2,
+      0.1,
+      0.05,
+      0.025,
+      0.0125
+    ],
+    "reversibility_target": "banana",
+    "target": "correlated Gaussian d=4 rho=0.8",
+    "traj_len": 2.0
+  },
+  "created_utc": "2026-11-23T17:11:29+00:00",
+  "environment": {
+    "numpy": "2.5.5",
+    "platform": "Linux-6.18.44-fc-v726-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "scipy": "1.18.1"
+  },
+  "metrics": {
+    "accept_vs_eps": {
+      "accept": [
+        0.6699566264844767,
+        0.9188171745404785,
+        0.9803442692569424,
+        0.9968813964117786
+      ],
+      "eps": [
+        1.0,
+        0.5,
+        0.25,
+        0.1
+      ]
+    },
+    "loglog_slope": 1.9983763765544886,
+    "max_energy_error": [
+      1.6510433301037875,
+      0.3984505462470871,
+      0.10209712083342914,
+      0.02553212162147389,
+      0.006395782527020444,
+      0.0015989453060161196
+    ],
+    "reversibility_max_error": 2.1094237467877974e-15
+  },
+  "name": "bayes_leapfrog",
+  "provenance": {
+    "note": "leapfrog integrator checks",
+    "seed": 31337,
+    "source": "AXIOM simulators (numpy/scipy/jax)",
+    "synthetic": true
+  },
+  "run_id": "6c67cdb250a9"
+}

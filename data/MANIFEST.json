@@ -1,10 +1,59 @@
 {
+  "fred_BAMLC0A0CM.csv": {
+    "bytes": 12696,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-23T13:30:26+00:00",
+    "sha256": "23d21a683d464a9489a06e1676cb0b940068a81425d03e5ef771d8cb5c20703d",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=BAMLC0A0CM"
+  },
   "fred_BAMLH0A0HYM2.csv": {
     "bytes": 12702,
     "license_note": "FRED public CSV; check series-specific copyright",
     "retrieved_utc": "2026-11-23T13:20:59+00:00",
     "sha256": "bc168c032a4ee7fea9f80c6f834f505e79626c05aefe3b6d0101de7922019a5b",
     "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=BAMLH0A0HYM2"
+  },
+  "fred_CCUSMA02SEM618N.csv": {
+    "bytes": 23548,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-23T13:25:31+00:00",
+    "sha256": "7892d89ad462357eee8a39e01155f2bee3461318cea3ab2b78c9a899dd89de90",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=CCUSMA02SEM618N"
+  },
+  "fred_CLVMNACSCAB1GQSE.csv": {
+    "bytes": 3990,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-23T13:29:51+00:00",
+    "sha256": "b973000ddc07e903e7adaea6e26e22377b8b1439d97255aa957f1669b8bb0b30",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=CLVMNACSCAB1GQSE"
+  },
+  "fred_CP0000SEM086NEST.csv": {
+    "bytes": 6340,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-23T13:30:45+00:00",
+    "sha256": "e9682d0939a21f4a612dd4fbfcd582aa9b9c4650cbea9d045efc41f8a62d23ef",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=CP0000SEM086NEST"
+  },
+  "fred_CPALTT01SEM657N.csv": {
+    "bytes": 27605,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-23T13:26:52+00:00",
+    "sha256": "cbb59c2815df2bab11176aa8f00a569494761f2bdee3b885f2999e2f5f7ed9fe",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPALTT01SEM657N"
+  },
+  "fred_CPALTT01SEM659N.csv": {
+    "bytes": 26755,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-23T13:25:49+00:00",
+    "sha256": "927e565ad853f6f00cda030dd568f2cbc177ce856e17c63f33cf663e891f489f",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPALTT01SEM659N"
+  },
+  "fred_CPGRLE01SEM659N.csv": {
+    "bytes": 21642,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-23T13:30:10+00:00",
+    "sha256": "9e5f7d05e93efea50728c70c6c4bb2c8cb3339ac59f4c927aef9850a5030d766",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPGRLE01SEM659N"
   },
   "fred_CPIAUCSL.csv": {
     "bytes": 17782,
@@ -13,12 +62,292 @@
     "sha256": "c9be2d4909ffd28d91f07df5d113151b0fe7ba602144ee6fd453d3bc8426efde",
     "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=CPIAUCSL"
   },
+  "fred_CPIAUCSL_vintage_2008-01-01.csv": {
+    "bytes": 13485,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:37:06+00:00",
+    "sha256": "92cb854a325563e8629add22a0f561bfc00b454df7bac01f10e77246216341ad",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2008-01-01"
+  },
+  "fred_CPIAUCSL_vintage_2008-06-30.csv": {
+    "bytes": 13599,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:41:00+00:00",
+    "sha256": "3224f8105022526f125887b9e1f0a832d7c6a664bbb5082c82bf7906ef4e180a",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2008-06-30"
+  },
+  "fred_CPIAUCSL_vintage_2012-06-29.csv": {
+    "bytes": 14511,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:44:28+00:00",
+    "sha256": "6b43290d2ace408f2e8c05991a73a5c9e4382d35c91643795bd8ae9d9042c5e8",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2012-06-29"
+  },
+  "fred_CPIAUCSL_vintage_2019-12-31.csv": {
+    "bytes": 16221,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:37:07+00:00",
+    "sha256": "298fcea629225c6072f2554fd776f85e76f54aac2c736523f2abb9b1167ad0d6",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2019-12-31"
+  },
+  "fred_CPIAUCSL_vintage_2024-02-01.csv": {
+    "bytes": 17152,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:47:31+00:00",
+    "sha256": "941e52d140eff17b37ee6a1e4b394b987ce7ffe16377820b536d82ecc9644cf4",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2024-02-01"
+  },
+  "fred_CPIAUCSL_vintage_2024-03-01.csv": {
+    "bytes": 17171,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:28:04+00:00",
+    "sha256": "6abb009772fefda71791417abc895e16a9561b45944338cda46be509bca1ba3f",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2024-03-01"
+  },
+  "fred_CPIAUCSL_vintage_2024-04-01.csv": {
+    "bytes": 17190,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:47:32+00:00",
+    "sha256": "ec0d93ecca21d6815c6d44db28ba8c5667d22df841938f12233b60783adda9a4",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2024-04-01"
+  },
+  "fred_CPIAUCSL_vintage_2024-05-01.csv": {
+    "bytes": 17209,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:47:33+00:00",
+    "sha256": "3097f775ca3e42c761364026bd94bfd55fe02656a6c85cc5aa36cf842fa90bd1",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2024-05-01"
+  },
+  "fred_CPIAUCSL_vintage_2024-06-01.csv": {
+    "bytes": 17228,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:26:06+00:00",
+    "sha256": "cefcc019c33ec9319841a695204f7130484a733969d39aac605fc4cbe31d106e",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2024-06-01"
+  },
+  "fred_CPIAUCSL_vintage_2024-07-01.csv": {
+    "bytes": 17247,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:47:33+00:00",
+    "sha256": "c74ac628a42e423de4c1a612dee34c12afc26cf6619c2f73f4028b896b800b22",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2024-07-01"
+  },
+  "fred_CPIAUCSL_vintage_2024-08-01.csv": {
+    "bytes": 17266,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:30+00:00",
+    "sha256": "be9d1db3f93a666117729f194e76f8ee8f041a361f32fbbc02bd97768363e944",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2024-08-01"
+  },
+  "fred_CPIAUCSL_vintage_2024-09-01.csv": {
+    "bytes": 17285,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:30+00:00",
+    "sha256": "a43bf23ee6497c3ffc7f27ffc79c67fcaf9aef4cd25c34563bdbdbe0a0bb924a",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2024-09-01"
+  },
+  "fred_CPIAUCSL_vintage_2024-10-01.csv": {
+    "bytes": 17304,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:31+00:00",
+    "sha256": "fd108295c85d096331f14397546d2c57b13abb1397245b88e85d5a9b83c94150",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2024-10-01"
+  },
+  "fred_CPIAUCSL_vintage_2024-11-01.csv": {
+    "bytes": 17323,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:31+00:00",
+    "sha256": "37d524f0e44465178dc199aa58f472148cd0bf91b000c72b75f0510ef764ca77",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2024-11-01"
+  },
+  "fred_CPIAUCSL_vintage_2024-12-01.csv": {
+    "bytes": 17342,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:32+00:00",
+    "sha256": "b218558844719ab69ad8eca46e3e993bff512e7307018a6a3c2526161fdcdc76",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2024-12-01"
+  },
+  "fred_CPIAUCSL_vintage_2025-01-01.csv": {
+    "bytes": 17361,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:32+00:00",
+    "sha256": "795d55777d28115d7db4b3936e93cad9fdcd937730976670c7e1829963e05da7",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2025-01-01"
+  },
+  "fred_CPIAUCSL_vintage_2025-02-01.csv": {
+    "bytes": 17380,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:33+00:00",
+    "sha256": "3879355636d4a9223e43494c0c33c8c4c1ea623356131f088ba49a2ffd19daf9",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2025-02-01"
+  },
+  "fred_CPIAUCSL_vintage_2025-03-01.csv": {
+    "bytes": 17399,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:33+00:00",
+    "sha256": "aa241b2917f1e42800512e2d669501b5009969490840ad779c5c5eb5ed17de0c",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2025-03-01"
+  },
+  "fred_CPIAUCSL_vintage_2025-04-01.csv": {
+    "bytes": 17418,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:33+00:00",
+    "sha256": "0594f2a57e9ce52057e3615cf7d39cc1e198667e23bee8fac71e2567bbb2656b",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2025-04-01"
+  },
+  "fred_CPIAUCSL_vintage_2025-05-01.csv": {
+    "bytes": 17437,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:34+00:00",
+    "sha256": "93259eb30187107971e4ca2863a938da3f0d49f176062cc5282a16961937a2c6",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2025-05-01"
+  },
+  "fred_CPIAUCSL_vintage_2025-06-01.csv": {
+    "bytes": 17456,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:34+00:00",
+    "sha256": "0e2716f02ca36534f7eae268e9423f957370d0d16a7baa67d7892f20f3101a47",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2025-06-01"
+  },
+  "fred_CPIAUCSL_vintage_2025-07-01.csv": {
+    "bytes": 17475,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:35+00:00",
+    "sha256": "aa96cb1dd3e1ae7d1e7514355c246e8601f471074080bced84c9adf9618641e0",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2025-07-01"
+  },
+  "fred_CPIAUCSL_vintage_2025-08-01.csv": {
+    "bytes": 17494,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:36+00:00",
+    "sha256": "a7045a3c57f95a82b35a078c56ac7798100cd4ce956bd257ec773ed7e0fe9471",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2025-08-01"
+  },
+  "fred_CPIAUCSL_vintage_2025-09-01.csv": {
+    "bytes": 17513,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:36+00:00",
+    "sha256": "2f5a3cb9a73b9b0a0e0dfa88982889fe211438080f57b94d037d068ce19b1ed1",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2025-09-01"
+  },
+  "fred_CPIAUCSL_vintage_2025-10-01.csv": {
+    "bytes": 17532,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:37+00:00",
+    "sha256": "78014f20e0ca1c91edbd907cac0dd696767304a70e4831692ec099cf8d03c337",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2025-10-01"
+  },
+  "fred_CPIAUCSL_vintage_2025-11-01.csv": {
+    "bytes": 17551,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:37+00:00",
+    "sha256": "3cb7846088565becfd19f58e5b0194504194e55d0e63a2c651b8350d9093a3c9",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2025-11-01"
+  },
+  "fred_CPIAUCSL_vintage_2025-12-01.csv": {
+    "bytes": 17551,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:38+00:00",
+    "sha256": "f4ed18fca71dbcfeab11a9a83b6dfce1802dfa5f169ee13a0ec73d4b3e75ee36",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2025-12-01"
+  },
+  "fred_CPIAUCSL_vintage_2026-01-01.csv": {
+    "bytes": 17582,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:38+00:00",
+    "sha256": "72bf44e295b71df806118cc4077a2a6fe6e15a7686c56a52be92cc6f77002a4f",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2026-01-01"
+  },
+  "fred_CPIAUCSL_vintage_2026-02-01.csv": {
+    "bytes": 17601,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:38+00:00",
+    "sha256": "34fd8e6392cc3be62ece25f6f68b6f9d7d7735945daf4ef968e7b161be5ef5bd",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2026-02-01"
+  },
+  "fred_CPIAUCSL_vintage_2026-03-01.csv": {
+    "bytes": 17620,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:39+00:00",
+    "sha256": "5a8a7d47cf18dbaa24f4cbd406fb7b18bfc7f2ee9509ece84af3d7593e2b3c1e",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2026-03-01"
+  },
+  "fred_CPIAUCSL_vintage_2026-04-01.csv": {
+    "bytes": 17639,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:39+00:00",
+    "sha256": "b529c41f6c2ba9069625b619c7c0c7ce2a45f2ca50c867269f60b55262692495",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2026-04-01"
+  },
+  "fred_CPIAUCSL_vintage_2026-05-01.csv": {
+    "bytes": 17658,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:40+00:00",
+    "sha256": "7cbfa27517735aaa87c626e8b552f13506bdf5cc662ac2bfd45ff8f810bf6843",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2026-05-01"
+  },
+  "fred_CPIAUCSL_vintage_2026-06-01.csv": {
+    "bytes": 17677,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:41+00:00",
+    "sha256": "a552f64ca856e33448b342fe0b792d6816793fb84a6de87b4f2b6bec590fe1bd",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2026-06-01"
+  },
+  "fred_CPIAUCSL_vintage_2026-07-01.csv": {
+    "bytes": 17696,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:41+00:00",
+    "sha256": "8a66a107dbc10cd6b1556948070d2af1004eac8f70c64697926ff42707b5c1ae",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2026-07-01"
+  },
+  "fred_CPIAUCSL_vintage_2026-08-01.csv": {
+    "bytes": 17715,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:42+00:00",
+    "sha256": "a27b659e088d51f36f935dc5803160ec2f69560f2d6c579bf3d442ca5e2516a3",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2026-08-01"
+  },
+  "fred_CPIAUCSL_vintage_2026-09-01.csv": {
+    "bytes": 17734,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:43+00:00",
+    "sha256": "91d102fdf832ad62deab6b3cdcf5089fa022de88fc4e55a2b82a23a08342b2a2",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2026-09-01"
+  },
+  "fred_CPIAUCSL_vintage_2026-10-01.csv": {
+    "bytes": 17753,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:43+00:00",
+    "sha256": "e106a87b43f336fc7eb09bf9668f41de78ac8fb5d24664a14352bc88a41f9371",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2026-10-01"
+  },
+  "fred_CPIAUCSL_vintage_2026-11-01.csv": {
+    "bytes": 17772,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:44+00:00",
+    "sha256": "b3609b10508eb543eebd4fbc53e14aac127fcc4a5541b499305dbd0c3544f9f2",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=CPIAUCSL&vintage_date=2026-11-01"
+  },
+  "fred_DCOILWTICO.csv": {
+    "bytes": 176305,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-23T13:30:27+00:00",
+    "sha256": "10ff6925e3b8a4bcf7f6968f51936a8fc9d841daa29ceaedada058690a06b3c9",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DCOILWTICO"
+  },
   "fred_DEXJPUS.csv": {
     "bytes": 257429,
     "license_note": "FRED public CSV; check series-specific copyright",
     "retrieved_utc": "2026-11-23T13:20:59+00:00",
     "sha256": "9f3224276655f420fb4086bc5d07b0eb85e418ed71a3a8def31a846029aac9c8",
     "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXJPUS"
+  },
+  "fred_DEXSDUS.csv": {
+    "bytes": 260037,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-23T13:30:08+00:00",
+    "sha256": "c0f749a1307c170e90b1d974fcd90cb45f366e80c6f3ca6b0f748283af67eda4",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXSDUS"
   },
   "fred_DEXUSEU.csv": {
     "bytes": 129193,
@@ -48,12 +377,26 @@
     "sha256": "542aab261636608b3fb59fc913b8ad9d9767f15c551637b76ee16391d522f5d3",
     "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DTWEXBGS"
   },
+  "fred_EXSDUS.csv": {
+    "bytes": 12135,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-23T13:30:09+00:00",
+    "sha256": "65544047e06fa702161715bad44cc1836fdbf73b52bb33229f9723b622891b51",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=EXSDUS"
+  },
   "fred_FEDFUNDS.csv": {
     "bytes": 13975,
     "license_note": "FRED public CSV; check series-specific copyright",
     "retrieved_utc": "2026-11-23T13:20:56+00:00",
     "sha256": "06ded1625e05391a1407f1d7d721e482e8b62916c6c5fe9491b76d74285ddd69",
     "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=FEDFUNDS"
+  },
+  "fred_FPCPITOTLZGSWE.csv": {
+    "bytes": 2022,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-23T13:30:10+00:00",
+    "sha256": "32160ae2f6fdf689485c31b59805de0e40b21d5707b209576111b4f61eec7adc",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=FPCPITOTLZGSWE"
   },
   "fred_GDPC1.csv": {
     "bytes": 6548,
@@ -69,12 +412,159 @@
     "sha256": "e4ed541e866f9f97187e683db970d9e6a188eedca11f863dfca03fdee7f93e8c",
     "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=GDPC1&vintage_date=2020-01-01"
   },
+  "fred_GDPPOT.csv": {
+    "bytes": 10770,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-23T13:25:12+00:00",
+    "sha256": "4902611191d6df6cf8bffba4025c31d0aedfc878a47acc6e9ed1c7da48112b22",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=GDPPOT"
+  },
+  "fred_GEPUCURRENT.csv": {
+    "bytes": 10562,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-23T13:30:45+00:00",
+    "sha256": "d2dcaa2fafc865b1b2239536e0fcf79ac1f683d85195a424d0eb5423c22360e6",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=GEPUCURRENT"
+  },
+  "fred_HOUST.csv": {
+    "bytes": 12953,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-23T13:37:05+00:00",
+    "sha256": "25cddb53a96d534c100693789b58842e29ac58da83520380e8aa346458b67457",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=HOUST"
+  },
+  "fred_INDPRO.csv": {
+    "bytes": 24480,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-23T13:25:13+00:00",
+    "sha256": "a69ab7a3955159913767495263c6b69e23f84e17625acce246a1298acecb8a79",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=INDPRO"
+  },
+  "fred_INDPRO_vintage_2008-01-01.csv": {
+    "bytes": 19700,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:37:06+00:00",
+    "sha256": "04c4e4d844db80376fddef7f288871ba2681705807a64795af6281af5334695a",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=INDPRO&vintage_date=2008-01-01"
+  },
+  "fred_INDPRO_vintage_2008-06-30.csv": {
+    "bytes": 20253,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:41:01+00:00",
+    "sha256": "ef37eaeb4a5cd4748a8cbe6772bd76f56004d2d821a7dd3f279475921f9b33f2",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=INDPRO&vintage_date=2008-06-30"
+  },
+  "fred_INDPRO_vintage_2012-06-29.csv": {
+    "bytes": 21078,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:44:29+00:00",
+    "sha256": "2852e49723ca124307ac8ac77bed6bf1e8dee82b79bd74f790df4d03a6e361b5",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=INDPRO&vintage_date=2012-06-29"
+  },
+  "fred_INDPRO_vintage_2019-12-31.csv": {
+    "bytes": 22902,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:37:07+00:00",
+    "sha256": "05579951d766a61c7e471d75f88a76e78c598784722e79df7622cd4b8308c570",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=INDPRO&vintage_date=2019-12-31"
+  },
+  "fred_IR3TIB01SEM156N.csv": {
+    "bytes": 10991,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-23T13:41:07+00:00",
+    "sha256": "7228c686abf256350b9121bb735a4a3f3b317a23a51f4d4504aaceb9a660f1b1",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=IR3TIB01SEM156N"
+  },
+  "fred_IRLTLT01SEM156N.csv": {
+    "bytes": 10184,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-23T13:25:31+00:00",
+    "sha256": "7d702fac55126e553969f8b0034a80a760c52ab0c26013ed9784640d34e74b6b",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=IRLTLT01SEM156N"
+  },
+  "fred_IRSTCI01SEM156N.csv": {
+    "bytes": 12796,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-23T13:29:19+00:00",
+    "sha256": "40efe5963add258c6b2d371f9f980511f407981def447bdd6b6381b53ec50248",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=IRSTCI01SEM156N"
+  },
+  "fred_LRHUTTTTSEM156S.csv": {
+    "bytes": 7916,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-23T13:25:48+00:00",
+    "sha256": "a8d192b69b907a0dafe6ee4453ca11d03120381201c9796fd4500da7b8126ff0",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=LRHUTTTTSEM156S"
+  },
+  "fred_PAYEMS.csv": {
+    "bytes": 18423,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-23T13:37:05+00:00",
+    "sha256": "968f9252d00246e2b6cf40307e01eef7a413ec936fcc45c7498347a509a2dc32",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=PAYEMS"
+  },
+  "fred_PCEPI.csv": {
+    "bytes": 14767,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-23T13:30:45+00:00",
+    "sha256": "beca75e07e79a0c3293dd068703c966f5fe1adb181d0989fad36877e012f11a2",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=PCEPI"
+  },
+  "fred_PPIACO.csv": {
+    "bytes": 25137,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-23T13:30:43+00:00",
+    "sha256": "3db4fa3fa04d7e9ba59bc9ca5c2b1732db003c5af3eddeedd6bb2a0253ff9b80",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=PPIACO"
+  },
   "fred_SP500.csv": {
     "bytes": 48922,
     "license_note": "FRED public CSV; check series-specific copyright",
     "retrieved_utc": "2026-11-23T13:20:58+00:00",
     "sha256": "956d4a10a289d499f89029d6f7fb72cf5d48ca709c414e71a52f0a2076f82242",
     "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=SP500"
+  },
+  "fred_SWECPIALLMINMEI.csv": {
+    "bytes": 26206,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-23T13:26:52+00:00",
+    "sha256": "b4a65650352024b0b66aa40806d5c704be0018937d4304ddabaea779f17a770a",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=SWECPIALLMINMEI"
+  },
+  "fred_SWECPICORMINMEI.csv": {
+    "bytes": 20067,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-23T13:30:46+00:00",
+    "sha256": "3243fdefff9b1dc398ee53973710ac1e874df6b42c26e6fd78d41598b8663127",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=SWECPICORMINMEI"
+  },
+  "fred_SWEGDPRQPSMEI.csv": {
+    "bytes": 7437,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-23T13:29:52+00:00",
+    "sha256": "d4f9353c29ef231feee9a09649587ac050cac5cf784632b42dda438db9beba6a",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=SWEGDPRQPSMEI"
+  },
+  "fred_SWEPPDMMINMEI.csv": {
+    "bytes": 16302,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-23T13:30:44+00:00",
+    "sha256": "1c5d3627b5a33bb8fd2858c6422cc86be4a86e556a04f815084ba3600203b656",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=SWEPPDMMINMEI"
+  },
+  "fred_SWEPRCNTO01IXOBM.csv": {
+    "bytes": 7390,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-23T13:30:09+00:00",
+    "sha256": "cdf4350398c57177d1747e17880f68a57386b8a36e073c921eda4f295a43db5b",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=SWEPRCNTO01IXOBM"
+  },
+  "fred_SWEPROINDMISMEI.csv": {
+    "bytes": 15864,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-23T13:26:06+00:00",
+    "sha256": "841c426034c1472e5bb47367679ed4af1c4454a6ebe3f720a4fbc5923ebf2484",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=SWEPROINDMISMEI"
   },
   "fred_UNRATE.csv": {
     "bytes": 14226,
@@ -83,12 +573,299 @@
     "sha256": "fb669461abc34e00324b940be6bad1c7f89117652f28587196a7b8bf4a9f56a1",
     "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=UNRATE"
   },
+  "fred_UNRATE_vintage_2008-01-01.csv": {
+    "bytes": 10828,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:37:07+00:00",
+    "sha256": "418c3ecd24a6c4d7e08405700a27505c326550311ad8f83161723b70e9e6e877",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2008-01-01"
+  },
+  "fred_UNRATE_vintage_2008-06-30.csv": {
+    "bytes": 10918,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:41:01+00:00",
+    "sha256": "a2fee76b428b481a39cca7def6afba8c29128ef3869f07f3d636f5f8085b4a56",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2008-06-30"
+  },
+  "fred_UNRATE_vintage_2012-06-29.csv": {
+    "bytes": 11639,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:44:29+00:00",
+    "sha256": "b9e57ff0deec6ef3e0c15df26d5fc22b1080aec32c8739fb17f745feeaa4be6a",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2012-06-29"
+  },
+  "fred_UNRATE_vintage_2019-12-31.csv": {
+    "bytes": 12989,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:37:08+00:00",
+    "sha256": "211cef5e9d62a0a3fe4a842860bc901880b26ab0d5be0acbe63221d83b3b15fd",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2019-12-31"
+  },
+  "fred_UNRATE_vintage_2024-02-01.csv": {
+    "bytes": 13728,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:47:34+00:00",
+    "sha256": "94101c1f5fdd3a16879b01cf7a6e27b7142ef32d74e1a98462071ca03b9b09c1",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2024-02-01"
+  },
+  "fred_UNRATE_vintage_2024-03-01.csv": {
+    "bytes": 13743,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:28:05+00:00",
+    "sha256": "69799035cb90acc48ed795ab7114716bde43d13a3afa825508f16f7f2b6fc6e8",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2024-03-01"
+  },
+  "fred_UNRATE_vintage_2024-04-01.csv": {
+    "bytes": 13758,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:47:34+00:00",
+    "sha256": "1ce20bda2ffb42a1836d4b4390748d82b510bb72a8b7e8b92eae023f209c7575",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2024-04-01"
+  },
+  "fred_UNRATE_vintage_2024-05-01.csv": {
+    "bytes": 13773,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:47:35+00:00",
+    "sha256": "59ad9ea5d4d860e1d98560ee4b0c9007d967ddd7f9d56b94db0ddb5eddbe23a5",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2024-05-01"
+  },
+  "fred_UNRATE_vintage_2024-06-01.csv": {
+    "bytes": 13788,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:47:35+00:00",
+    "sha256": "7cca755ca4d33202ac544ce1e0612713b01e2fd44a3c2c4df676653177ac4397",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2024-06-01"
+  },
+  "fred_UNRATE_vintage_2024-07-01.csv": {
+    "bytes": 13803,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:47:36+00:00",
+    "sha256": "afb23b726ec069562dcde010013b97b0ce8c2387754931196a2a0db17a6d3069",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2024-07-01"
+  },
+  "fred_UNRATE_vintage_2024-08-01.csv": {
+    "bytes": 13818,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:44+00:00",
+    "sha256": "199212747985877f1a8ecb216681bb66bcf0397db6444fc220a0ddee9e3736c3",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2024-08-01"
+  },
+  "fred_UNRATE_vintage_2024-09-01.csv": {
+    "bytes": 13833,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:44+00:00",
+    "sha256": "533c5192681e6f289980fb2c3903eb13af710834fff388a82133040d236b3b06",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2024-09-01"
+  },
+  "fred_UNRATE_vintage_2024-10-01.csv": {
+    "bytes": 13848,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:45+00:00",
+    "sha256": "8194405094a70902e6656fa5d1205c8e45000f59cccc6620b581cdd14e544db2",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2024-10-01"
+  },
+  "fred_UNRATE_vintage_2024-11-01.csv": {
+    "bytes": 13878,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:46+00:00",
+    "sha256": "d5b56cce5f0d88777305e1d4cd272100e77ba616454265750a900edb9fb62fa0",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2024-11-01"
+  },
+  "fred_UNRATE_vintage_2024-12-01.csv": {
+    "bytes": 13878,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:46+00:00",
+    "sha256": "0a6eda6082e450a55fbf70cb6bb187567e997b26d58867d3094d4a7f73888d42",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2024-12-01"
+  },
+  "fred_UNRATE_vintage_2025-01-01.csv": {
+    "bytes": 13893,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:26:07+00:00",
+    "sha256": "ab3cbbe97b98d48910ca585e52b8124cb5bf943627b324bbc23e0993eb06d2c0",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2025-01-01"
+  },
+  "fred_UNRATE_vintage_2025-02-01.csv": {
+    "bytes": 13908,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:47+00:00",
+    "sha256": "4b51876dedf67255f4db24f1b0e50382351525abfa80f5cac7cf35b13ca9b168",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2025-02-01"
+  },
+  "fred_UNRATE_vintage_2025-03-01.csv": {
+    "bytes": 13923,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:48+00:00",
+    "sha256": "21dba6c232f0919386403964d11edede5c029e874d48934a92e7852aebcf9cb0",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2025-03-01"
+  },
+  "fred_UNRATE_vintage_2025-04-01.csv": {
+    "bytes": 13938,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:49+00:00",
+    "sha256": "9dbb1ed9e1c7cbeaff6cb35d38515ea311987600792d0bf5c48c3c26eeb7e248",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2025-04-01"
+  },
+  "fred_UNRATE_vintage_2025-05-01.csv": {
+    "bytes": 13953,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:49+00:00",
+    "sha256": "f401e4a6753472ea2f5dc6799954f26630836603c671fc7f3c8d12579adc2eda",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2025-05-01"
+  },
+  "fred_UNRATE_vintage_2025-06-01.csv": {
+    "bytes": 13968,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:49+00:00",
+    "sha256": "33e9d5f35957d9ecfb5c666129be33886d62c066ca08ad50bf118f4bfb907601",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2025-06-01"
+  },
+  "fred_UNRATE_vintage_2025-07-01.csv": {
+    "bytes": 13983,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:50+00:00",
+    "sha256": "c7b3f042662010f810a8eef71786d542ae0d52ef152aae697b94e4de52ea8ed9",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2025-07-01"
+  },
+  "fred_UNRATE_vintage_2025-08-01.csv": {
+    "bytes": 14013,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:51+00:00",
+    "sha256": "f7c75397221e0f8bea286a45aef87a2a4d5890e1af37573c2a2e3a3a58153462",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2025-08-01"
+  },
+  "fred_UNRATE_vintage_2025-09-01.csv": {
+    "bytes": 14013,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:52+00:00",
+    "sha256": "5c7bab02617f9851a238bfc37fb143d40209738474694cf59759c3cfaa2b0496",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2025-09-01"
+  },
+  "fred_UNRATE_vintage_2025-10-01.csv": {
+    "bytes": 14028,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:52+00:00",
+    "sha256": "48d98c21cadac5c8de23529d44d48ad37c998954247e3b1b58fca87f601af655",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2025-10-01"
+  },
+  "fred_UNRATE_vintage_2025-11-01.csv": {
+    "bytes": 14028,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:53+00:00",
+    "sha256": "23a58a45f80aab5b43b50d4bac5965a9b4e911f5098037dca32a346a3cd1879f",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2025-11-01"
+  },
+  "fred_UNRATE_vintage_2025-12-01.csv": {
+    "bytes": 14043,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:54+00:00",
+    "sha256": "5075fc10ae849705d5616fc491eeff109681b40bb2e4bfbe98f2f4113ab5525e",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2025-12-01"
+  },
+  "fred_UNRATE_vintage_2026-01-01.csv": {
+    "bytes": 14070,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:54+00:00",
+    "sha256": "4a113b5917324740e5d27e61f98a790bd7acc3e72d67cf3ff9ae760bbe33d1e1",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2026-01-01"
+  },
+  "fred_UNRATE_vintage_2026-02-01.csv": {
+    "bytes": 14085,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:54+00:00",
+    "sha256": "091fb8aa41244574aeed78ee382dd7357113cb74c260434e2551510a3f66ba60",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2026-02-01"
+  },
+  "fred_UNRATE_vintage_2026-03-01.csv": {
+    "bytes": 14100,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:55+00:00",
+    "sha256": "b1fd286629a9f129020b5a71a27ceca8068cfed0eb7d3fba44d248f2fd09144e",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2026-03-01"
+  },
+  "fred_UNRATE_vintage_2026-04-01.csv": {
+    "bytes": 14115,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:55+00:00",
+    "sha256": "72d25d1ff1be95b5c52ce93d6922144ac196ed53e87babe4fa28206df78f7cc0",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2026-04-01"
+  },
+  "fred_UNRATE_vintage_2026-05-01.csv": {
+    "bytes": 14130,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:56+00:00",
+    "sha256": "a2689496ecc7548e0de86868449d0cef9259bf3f9b405f213e9c18ec5a6c3319",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2026-05-01"
+  },
+  "fred_UNRATE_vintage_2026-06-01.csv": {
+    "bytes": 14145,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:57+00:00",
+    "sha256": "7e48b3ad90e30b73b5a62ad9a85cb96f5aea60410ac153384423c02186ac27d5",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2026-06-01"
+  },
+  "fred_UNRATE_vintage_2026-07-01.csv": {
+    "bytes": 14160,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:57+00:00",
+    "sha256": "4342a521cd939cfb865a56a1227a0ee85a160f11a6e4e3310aca40e06392d091",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2026-07-01"
+  },
+  "fred_UNRATE_vintage_2026-08-01.csv": {
+    "bytes": 14175,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:57+00:00",
+    "sha256": "b032011bb39dc3378e438e04a23d1d4e1d20f0bb45cb661b5a52f68b6f48aaf8",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2026-08-01"
+  },
+  "fred_UNRATE_vintage_2026-09-01.csv": {
+    "bytes": 14190,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:58+00:00",
+    "sha256": "43c3003a4214daa4461b1b2fe20de638aceda4842db3030eb579fc94ba7ac357",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2026-09-01"
+  },
+  "fred_UNRATE_vintage_2026-10-01.csv": {
+    "bytes": 14205,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:58+00:00",
+    "sha256": "ba47f5371e1eca6e76d411821bfa4522365628ecac009c7b5b901b9d20ea6a8b",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2026-10-01"
+  },
+  "fred_UNRATE_vintage_2026-11-01.csv": {
+    "bytes": 14220,
+    "license_note": "ALFRED public CSV (real-time vintage)",
+    "retrieved_utc": "2026-11-23T13:54:59+00:00",
+    "sha256": "a554f88fef157f9d21e0d6792cabfa1838d6a83fdbb0503bea8807300f54082d",
+    "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=UNRATE&vintage_date=2026-11-01"
+  },
+  "fred_USREC.csv": {
+    "bytes": 26842,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-23T13:25:12+00:00",
+    "sha256": "7d28698513be7460870afa883c2325d3502ddaecd6b1e781ed5f655126341b44",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=USREC"
+  },
   "fred_VIXCLS.csv": {
     "bytes": 162037,
     "license_note": "FRED public CSV; check series-specific copyright",
     "retrieved_utc": "2026-11-23T13:20:56+00:00",
     "sha256": "5fdb14015c8fee857f1aae7ea54d799fe8e2eebc1b4dcab047cc7ac70e3a78a0",
     "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=VIXCLS"
+  },
+  "fred_WPU10.csv": {
+    "bytes": 22328,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-23T13:30:44+00:00",
+    "sha256": "055e1b58cb2bccd502b6837153099af1ace70279737403366ce79b6ca7cd5f92",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=WPU10"
+  },
+  "fred_XTEXVA01SEM667S.csv": {
+    "bytes": 27724,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-23T13:28:46+00:00",
+    "sha256": "e536f16641adb2b3203a8599438f806d3dc0b0c9dbcd3e25f0183d758c113da5",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=XTEXVA01SEM667S"
   },
   "french_F-F_Research_Data_Factors_daily.zip": {
     "bytes": 178326,

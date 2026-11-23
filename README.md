@@ -2,7 +2,7 @@
 
 **A reproducible, physics-informed quantitative research platform.** Stochastic calculus, PDEs, quasi-Monte Carlo, Malliavin/likelihood-ratio Greeks, random matrix theory and rough volatility, each validated against a known answer and benchmarked with its failures reported.
 
-> **Status: v0.2 (Phases 1 and 2 of a staged plan).** Everything in this release runs on **simulated data**. Nothing here is a statement about real markets, and nothing here is financial advice. See [LIMITATIONS.md](LIMITATIONS.md) and the full [roadmap](docs/PLAN.md).
+> **Status: v0.3 (Phases 1-3 of a staged plan).** Phases 1-2 run on simulated data; Phase 3 adds real public data (FRED/ALFRED, Fama-French) pinned by SHA-256 in `data/MANIFEST.json`, kept strictly separate from simulations in every record. Nothing here is financial advice. See [LIMITATIONS.md](LIMITATIONS.md) and the full [roadmap](docs/PLAN.md).
 
 ## What is implemented in v0.1
 
@@ -21,6 +21,12 @@
 | Hawkes processes | exp-kernel simulation (thinning and cluster), exact O(N) likelihood, MLE with standard errors and bootstrap, time-change goodness of fit | stationary intensity, two simulators agree, estimator consistency and interval coverage, near-critical degradation, misspecified cases where the test fails to reject |
 | Stylized-facts checklist | five pre-specified tests applied to simulated GBM, Heston, rough Bergomi and Hawkes counts, pass rates over 200 seeds | GBM fails the non-null facts (tests have power); the list itself is UNVERIFIED against its source |
 | Schrodinger mapping | Fokker-Planck generator of mean-reverting diffusions mapped to a Schrodinger operator; spectrum, gap, relaxation, target-zone box, Kramers slowdown | exact oscillator spectrum n*kappa (and an independent check), CIR, box spectrum, survival vs Monte Carlo with bridge correction |
+| Real-data layer | hash-pinned downloads (FRED, ALFRED real-time vintages, Fama-French), integrity errors on changed data, never fills or fabricates | tests with tampered/changed files; every real-data record lists pinned hashes |
+| TimesFM 3.0 forecasting | wrapper (research-only licence acknowledged), baselines, pinball/CRPS/PIT/DM evaluation, split-CQR and adaptive conformal repair | direct-vs-wrapper identical output; known-truth AR/GARCH processes; real rolling-origin tests after the documented pretraining cutoffs, with all comparisons counted |
+| State space and volatility | Kalman filter/smoothers, GARCH/GJR/EGARCH (normal, t), Markov switching, ADF/KPSS/PP | matched to statsmodels/arch; parameter recovery; regime accuracy vs separation; failures reported |
+| VAR family | VAR, Minnesota BVAR, Cholesky/long-run/sign-restricted SVAR, local projections, scenario generator; US monetary transmission and a Swedish small-open-economy VAR | VAR matched to statsmodels at 1e-16; BVAR exactness; known-truth recovery; price puzzle and set-identification width reported |
+| Bayesian sampling and DSGE | leapfrog HMC and multinomial NUTS from scratch, diagnostics (R-hat, ESS, divergences, E-BFMI), 3-equation New-Keynesian DSGE (QZ and closed form), Bayesian estimation | leapfrog order 2.00; known posteriors; SBC; solution residual 1e-14; Taylor-principle determinacy; NUTS failure cases (banana, funnel) and real-data misfit reported |
+| Backtest and tail risk | no-look-ahead engine, purged/CPCV validation, Deflated Sharpe, PBO, EVT, VaR/ES backtests, copulas | formulas validated by simulation; a 392-strategy real-data multiple-testing demonstration |
 | Provenance | run registry, `synthetic` flag, code version in every record and figure | tests; figures are built only from recorded JSON |
 
 **Results** (figures and tables, generated from recorded runs): [docs/RESULTS.md](docs/RESULTS.md)
@@ -29,13 +35,14 @@
 
 ## Not implemented yet (see the roadmap)
 
-HMC/NUTS, DSGE/SVAR, TimesFM forecasting, the RHEN + Arlo decision engine, Wasserstein/Fisher-information regime detection, TDA, path signatures, the Rust matching engine, quantum algorithms (QAE/QAOA), game theory, and the automated paper builder. These are planned, not claimed. Halton sequences and Dupire local-vol calibration are also not in this release.
+the RHEN + Arlo decision engine, Wasserstein/Fisher-information regime detection, TDA, path signatures, the Rust matching engine, quantum algorithms (QAE/QAOA), game theory, and the automated paper builder. These are planned, not claimed. Halton sequences and Dupire local-vol calibration are also not in this release.
 
 ## Quickstart
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
-make test         # unit and statistical tests
+make test         # unit and statistical tests (no network needed)
+make data         # (optional) pre-fetch the pinned real datasets
 make reproduce    # re-run all benchmarks, rebuild figures and docs/RESULTS.md
 ```
 
@@ -51,7 +58,12 @@ make reproduce    # re-run all benchmarks, rebuild figures and docs/RESULTS.md
 ```
 axiom/
   core/        provenance, run registry, seeded RNG
+  data/        hash-pinned real-data layer (FRED, ALFRED, Fama-French)
   pricing/     Black-Scholes, Asian references
+  forecasting/ TimesFM wrapper, baselines, evaluation, conformal
+  econometrics/ Kalman, GARCH, regime switching, unit roots, VAR/BVAR/SVAR, local projections
+  bayes/ macro/ HMC/NUTS, DSGE, scenario generator
+  backtest/ risk/ backtest engine, validation, EVT, VaR/ES, copulas
   stochastic/  Heston, rough Bergomi, Hawkes, stylized-facts checklist
   pde/         Crank-Nicolson, Fokker-Planck, Schrodinger mapping
   statphys/    Ising and Potts samplers and analysis
