@@ -867,6 +867,20 @@
     "sha256": "e536f16641adb2b3203a8599438f806d3dc0b0c9dbcd3e25f0183d758c113da5",
     "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=XTEXVA01SEM667S"
   },
+  "french_25_Portfolios_5x5_Daily.zip": {
+    "bytes": 4043238,
+    "license_note": "Kenneth French data library, public",
+    "retrieved_utc": "2026-11-23T17:26:26+00:00",
+    "sha256": "820936bd308756c3f66afbb211c9a2a929fed5f8fcf6253fc8a1dfbe2f7c7276",
+    "url": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/25_Portfolios_5x5_Daily_CSV.zip"
+  },
+  "french_48_Industry_Portfolios_daily.zip": {
+    "bytes": 4101877,
+    "license_note": "Kenneth French data library, public",
+    "retrieved_utc": "2026-11-23T17:26:24+00:00",
+    "sha256": "4d6a301b02714307ae577f219091b89c9bdcbb62a0549ac0aefe262b08d09054",
+    "url": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/48_Industry_Portfolios_daily_CSV.zip"
+  },
   "french_F-F_Research_Data_Factors_daily.zip": {
     "bytes": 178326,
     "license_note": "Kenneth French data library, public",
