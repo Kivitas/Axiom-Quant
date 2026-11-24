@@ -36,6 +36,7 @@ markers = ["slow: statistically heavy tests"]
 
 [tool.ruff]
 line-length = 120
+extend-exclude = ["third_party"]  # vendored RHEN submodule: not ours to lint
 target-version = "py310"
 [tool.ruff.lint]
 select = ["E", "F", "I", "B"]
