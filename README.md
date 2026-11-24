@@ -2,7 +2,7 @@
 
 **A reproducible, physics-informed quantitative research platform.** Stochastic calculus, PDEs, quasi-Monte Carlo, Malliavin/likelihood-ratio Greeks, random matrix theory and rough volatility, each validated against a known answer and benchmarked with its failures reported.
 
-> **Status: v0.5-alpha (Phases 1-4 complete; Phase 5: engines done, decision pipeline in progress).** Phases 1-2 run on simulated data; Phase 3 adds real public data (FRED/ALFRED, Fama-French) pinned by SHA-256 in `data/MANIFEST.json`, kept strictly separate from simulations in every record. Nothing here is financial advice. See [LIMITATIONS.md](LIMITATIONS.md) and the full [roadmap](docs/PLAN.md).
+> **Status: v0.5 (Phases 1-5 complete; Phases 6-9 planned).** Phases 1-2 run on simulated data; Phase 3 adds real public data (FRED/ALFRED, Fama-French) pinned by SHA-256 in `data/MANIFEST.json`, kept strictly separate from simulations in every record. Nothing here is financial advice. See [LIMITATIONS.md](LIMITATIONS.md) and the full [roadmap](docs/PLAN.md).
 
 ## What is implemented in v0.1
 
@@ -36,6 +36,8 @@
 | Optimal execution | Almgren-Chriss (discrete and continuous, linear and nonlinear impact), Obizhaeva-Wang transient impact, Avellaneda-Stoikov HJB market making, a mean-field execution game | closed forms vs numerical optimisation and Monte Carlo of the stated price process; **simulated only (no real order-book data available), the Avellaneda-Stoikov closed-form skew overstates the exact HJB solution, and the MFG fixed point diverges without damping** |
 | Portfolio construction | mean-variance, min-variance, risk parity, CVaR LP, Kelly, HRP/HERC, Black-Litterman, vol targeting, regime allocation; a real out-of-sample study with the true number of configurations counted | KKT/closed forms, LP duality, prefix invariance; **nothing robustly and materially beats 1/N after costs and multiple-testing correction** |
 | Decision engines (RHEN, Arlo-style head) | RHEN pinned as a git submodule (MIT, unmodified) with a typed wrapper; a standalone MIT port of the Arlo latent-slot head on frozen encoders (a small text encoder and a numeric-token encoder), a hybrid with temperature scaling, conformal sets, free-energy out-of-distribution scoring and a `validated` status saved with the checkpoint | pre-registered hypotheses with failures reported: **RHEN trained from scratch on a CPU budget shows no skill on the full 15-number state (the likeliest cause is the length of the rendered state; RHEN at scale or pretrained is untested); the Arlo-style head matches logistic regression on the informative volatility task (AUROC 0.80 vs 0.79, within wide intervals) at about 1 ms per decision; option-set attention and eight slots did not reliably help; free-energy scoring detects the simulated distribution shift (AUROC 0.85 vs 0.52 for max-softmax)** |
+| Decision pipeline and audit | past-only evidence -> engine (chosen by validation log-loss) -> calibration -> conformal set -> abstention gate -> policy (EXECUTE/ABSTAIN/BLOCKED) -> paper-trading backtest with costs on real data; every decision is an HMAC-signed RHEN action card in a Merkle ledger | prefix-invariance (no look-ahead); my independent recomputation of buy-and-hold; five tamper tests fail verification as required; **nothing beats buy-and-hold or trailing-volatility targeting, the engines gain mostly through lower exposure, abstention shows no reliable net utility gain, and simulated-tail augmentation is inconclusive** |
+| Formally verified risk gate | a deterministic gate (short ban, per-asset/gross/net/leverage caps, cash floor, drawdown breaker, VaR/ES scaling, fat-finger and price-collar holds, malformed-input rejection) that no engine can override | Hypothesis properties (idempotence, never-looser under the breaker, no NaN outputs, ...) and **Z3 proofs of the linear core at 2-3 assets**, with mutation testing: every broken variant yields a Z3 counterexample; zero violations over a long real-data backtest and 30,000 adversarial fuzz trials of my own. **The VaR step, holds, floating point and general n are tested, not proven** |
 | Provenance | run registry, `synthetic` flag, code version in every record and figure | tests; figures are built only from recorded JSON |
 
 **Results** (figures and tables, generated from recorded runs): [docs/RESULTS.md](docs/RESULTS.md)
@@ -44,7 +46,7 @@
 
 ## Not implemented yet (see the roadmap)
 
-the end-to-end decision pipeline and risk gate, the Rust matching engine, quantum algorithms (QAE/QAOA), game theory, and the automated paper builder. These are planned, not claimed. Halton sequences and Dupire local-vol calibration are also not in this release.
+the Rust matching engine, quantum algorithms (QAE/QAOA), game theory, and the automated paper builder. These are planned, not claimed. Halton sequences and Dupire local-vol calibration are also not in this release.
 
 ## Quickstart
 

@@ -1,0 +1,1208 @@
+{
+  "code_version": "6c0c7b01e90a629b01dc53c92bd7cf30d5f0ca60",
+  "config": {
+    "alpha": 0.1,
+    "bootstrap_B": 1500,
+    "calibration": "temperature + conformal on REAL val for both conditions",
+    "encoder_pretrain_steps_main": 1200,
+    "encoder_pretrain_steps_rq3": 600,
+    "evaluation": "REAL test split",
+    "head_epochs_max": 30,
+    "n_synthetic_rows_in_training_per_seed": [
+      712,
+      712,
+      712,
+      712,
+      712
+    ],
+    "quick": false,
+    "rq3_seeds": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "synthetic_in_training": true,
+    "task": "r1_vol_high_next_20d",
+    "thinning_note": "no row thinning; encoder pretraining 1200 steps (main) / 600 steps (RQ3, 2 conditions x 3 seeds) to fit ~8 min on 2 threads"
+  },
+  "created_utc": "2026-11-24T04:41:40+00:00",
+  "environment": {
+    "numpy": "2.5.5",
+    "platform": "Linux-6.18.44-fc-v819-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "scipy": "1.18.1"
+  },
+  "metrics": {
+    "episode": {
+      "depth": -0.3421628093489292,
+      "peak": "2020-02-19",
+      "recovery": "2020-08-05",
+      "trough": "2020-03-23"
+    },
+    "groups": {
+      "all": 810,
+      "deepest_episode_peak_to_recovery(..2020-08-05)": 40,
+      "deepest_episode_peak_to_trough(2020-02-19..2020-03-23)": 8,
+      "extreme_tail_bucket(r3=4)": 165
+    },
+    "n_synthetic_rows_per_seed": [
+      712,
+      712,
+      712,
+      712,
+      712
+    ],
+    "runs": [
+      {
+        "condition": "real_only",
+        "engine": "logreg",
+        "groups": {
+          "all": {
+            "brier": 0.13682308517029945,
+            "coverage": 0.8777777777777778,
+            "ece": 0.03910133880997569,
+            "frac_empty": 0.0,
+            "log_loss": 0.43933635825037265,
+            "mean_p_yes": 0.30943509930673063,
+            "mean_set_size": 1.145679012345679,
+            "n": 810,
+            "obs_rate": 0.20246913580246914
+          },
+          "deepest_episode_peak_to_recovery(..2020-08-05)": {
+            "brier": 0.18333843827545118,
+            "coverage": 0.825,
+            "ece": 0.13499831892758035,
+            "frac_empty": 0.0,
+            "log_loss": 0.5545164478893978,
+            "mean_p_yes": 0.7788776876973091,
+            "mean_set_size": 1.225,
+            "n": 40,
+            "obs_rate": 0.7
+          },
+          "deepest_episode_peak_to_trough(2020-02-19..2020-03-23)": {
+            "brier": 0.09686035147331307,
+            "coverage": 0.875,
+            "ece": 0.1644501596027605,
+            "frac_empty": 0.0,
+            "log_loss": 0.2691516149070202,
+            "mean_p_yes": 0.8355498403972395,
+            "mean_set_size": 1.125,
+            "n": 8,
+            "obs_rate": 1.0
+          },
+          "extreme_tail_bucket(r3=4)": {
+            "brier": 0.2870618707417779,
+            "coverage": 0.6666666666666666,
+            "ece": 0.21824097388963082,
+            "frac_empty": 0.0,
+            "log_loss": 0.8200927240706576,
+            "mean_p_yes": 0.5555959310906692,
+            "mean_set_size": 1.2242424242424241,
+            "n": 165,
+            "obs_rate": 0.9939393939393939
+          }
+        },
+        "n_train_rows": 1590,
+        "raw_uncalibrated": {
+          "ece": 0.03445090283017872,
+          "log_loss": 0.44926958340545015
+        },
+        "seed": 0,
+        "temperature": 1.436254011743384
+      },
+      {
+        "condition": "real_only",
+        "engine": "arlo_b3",
+        "groups": {
+          "all": {
+            "brier": 0.14636381457916517,
+            "coverage": 0.8345679012345679,
+            "ece": 0.03585267965576397,
+            "frac_empty": 0.0,
+            "log_loss": 0.4553594877899255,
+            "mean_p_yes": 0.35190417784150085,
+            "mean_set_size": 1.0666666666666667,
+            "n": 810,
+            "obs_rate": 0.20246913580246914
+          },
+          "deepest_episode_peak_to_recovery(..2020-08-05)": {
+            "brier": 0.13557503859808806,
+            "coverage": 0.825,
+            "ece": 0.09549178055544202,
+            "frac_empty": 0.0,
+            "log_loss": 0.4224502642828852,
+            "mean_p_yes": 0.7227837097651459,
+            "mean_set_size": 1.025,
+            "n": 40,
+            "obs_rate": 0.7
+          },
+          "deepest_episode_peak_to_trough(2020-02-19..2020-03-23)": {
+            "brier": 0.07364914739221622,
+            "coverage": 0.875,
+            "ece": 0.18847936636634555,
+            "frac_empty": 0.0,
+            "log_loss": 0.2554765083752147,
+            "mean_p_yes": 0.8115206336336545,
+            "mean_set_size": 1.0,
+            "n": 8,
+            "obs_rate": 1.0
+          },
+          "extreme_tail_bucket(r3=4)": {
+            "brier": 0.20372796888039302,
+            "coverage": 0.7757575757575758,
+            "ece": 0.09462904922299357,
+            "frac_empty": 0.0,
+            "log_loss": 0.6185196975994695,
+            "mean_p_yes": 0.6246823654264639,
+            "mean_set_size": 1.084848484848485,
+            "n": 165,
+            "obs_rate": 0.9939393939393939
+          }
+        },
+        "n_train_rows": 1590,
+        "raw_uncalibrated": {
+          "ece": 0.04317952739295383,
+          "log_loss": 0.45468617469224626
+        },
+        "seed": 0,
+        "temperature": 1.0440826284336335
+      },
+      {
+        "condition": "real_plus_sim",
+        "engine": "logreg",
+        "groups": {
+          "all": {
+            "brier": 0.13857068656910046,
+            "coverage": 0.8518518518518519,
+            "ece": 0.06580982017580381,
+            "frac_empty": 0.0,
+            "log_loss": 0.4425259544615771,
+            "mean_p_yes": 0.3458721249780435,
+            "mean_set_size": 1.0740740740740742,
+            "n": 810,
+            "obs_rate": 0.20246913580246914
+          },
+          "deepest_episode_peak_to_recovery(..2020-08-05)": {
+            "brier": 0.17734933371030975,
+            "coverage": 0.75,
+            "ece": 0.12876262883512882,
+            "frac_empty": 0.0,
+            "log_loss": 0.5091825638672149,
+            "mean_p_yes": 0.8179871581508019,
+            "mean_set_size": 1.075,
+            "n": 40,
+            "obs_rate": 0.7
+          },
+          "deepest_episode_peak_to_trough(2020-02-19..2020-03-23)": {
+            "brier": 0.07573531302054269,
+            "coverage": 0.875,
+            "ece": 0.04985464567255524,
+            "frac_empty": 0.0,
+            "log_loss": 0.21677549101591564,
+            "mean_p_yes": 0.8508104281258599,
+            "mean_set_size": 1.0,
+            "n": 8,
+            "obs_rate": 1.0
+          },
+          "extreme_tail_bucket(r3=4)": {
+            "brier": 0.21564172989469876,
+            "coverage": 0.7272727272727273,
+            "ece": 0.10397689997617898,
+            "frac_empty": 0.0,
+            "log_loss": 0.6501191083896263,
+            "mean_p_yes": 0.622648861057301,
+            "mean_set_size": 1.0727272727272728,
+            "n": 165,
+            "obs_rate": 0.9939393939393939
+          }
+        },
+        "n_train_rows": 2302,
+        "raw_uncalibrated": {
+          "ece": 0.03593156156413153,
+          "log_loss": 0.4415574310096913
+        },
+        "seed": 0,
+        "temperature": 1.3233396802854376
+      },
+      {
+        "condition": "real_plus_sim",
+        "engine": "arlo_b3",
+        "groups": {
+          "all": {
+            "brier": 0.140774115255927,
+            "coverage": 0.8222222222222222,
+            "ece": 0.019663331718321294,
+            "frac_empty": 0.0,
+            "log_loss": 0.43960709238635515,
+            "mean_p_yes": 0.29648726991053725,
+            "mean_set_size": 1.045679012345679,
+            "n": 810,
+            "obs_rate": 0.20246913580246914
+          },
+          "deepest_episode_peak_to_recovery(..2020-08-05)": {
+            "brier": 0.16478417568298592,
+            "coverage": 0.775,
+            "ece": 0.07070570900719796,
+            "frac_empty": 0.0,
+            "log_loss": 0.5060756677841047,
+            "mean_p_yes": 0.6619778162468595,
+            "mean_set_size": 1.0,
+            "n": 40,
+            "obs_rate": 0.7
+          },
+          "deepest_episode_peak_to_trough(2020-02-19..2020-03-23)": {
+            "brier": 0.15638746413222682,
+            "coverage": 0.75,
+            "ece": 0.186751296659356,
+            "frac_empty": 0.0,
+            "log_loss": 0.4876870780825589,
+            "mean_p_yes": 0.6750875794350797,
+            "mean_set_size": 1.0,
+            "n": 8,
+            "obs_rate": 1.0
+          },
+          "extreme_tail_bucket(r3=4)": {
+            "brier": 0.2877704552687495,
+            "coverage": 0.6606060606060606,
+            "ece": 0.16733751744570508,
+            "frac_empty": 0.0,
+            "log_loss": 0.8606926547202778,
+            "mean_p_yes": 0.5258875546171031,
+            "mean_set_size": 1.1090909090909091,
+            "n": 165,
+            "obs_rate": 0.9939393939393939
+          }
+        },
+        "n_train_rows": 2302,
+        "raw_uncalibrated": {
+          "ece": 0.01919639732045829,
+          "log_loss": 0.4395692378789534
+        },
+        "seed": 0,
+        "temperature": 1.0042617930319961
+      },
+      {
+        "condition": "real_only",
+        "engine": "logreg",
+        "groups": {
+          "all": {
+            "brier": 0.13682308517029945,
+            "coverage": 0.8777777777777778,
+            "ece": 0.03910133880997569,
+            "frac_empty": 0.0,
+            "log_loss": 0.43933635825037265,
+            "mean_p_yes": 0.30943509930673063,
+            "mean_set_size": 1.145679012345679,
+            "n": 810,
+            "obs_rate": 0.20246913580246914
+          },
+          "deepest_episode_peak_to_recovery(..2020-08-05)": {
+            "brier": 0.18333843827545118,
+            "coverage": 0.825,
+            "ece": 0.13499831892758035,
+            "frac_empty": 0.0,
+            "log_loss": 0.5545164478893978,
+            "mean_p_yes": 0.7788776876973091,
+            "mean_set_size": 1.225,
+            "n": 40,
+            "obs_rate": 0.7
+          },
+          "deepest_episode_peak_to_trough(2020-02-19..2020-03-23)": {
+            "brier": 0.09686035147331307,
+            "coverage": 0.875,
+            "ece": 0.1644501596027605,
+            "frac_empty": 0.0,
+            "log_loss": 0.2691516149070202,
+            "mean_p_yes": 0.8355498403972395,
+            "mean_set_size": 1.125,
+            "n": 8,
+            "obs_rate": 1.0
+          },
+          "extreme_tail_bucket(r3=4)": {
+            "brier": 0.2870618707417779,
+            "coverage": 0.6666666666666666,
+            "ece": 0.21824097388963082,
+            "frac_empty": 0.0,
+            "log_loss": 0.8200927240706576,
+            "mean_p_yes": 0.5555959310906692,
+            "mean_set_size": 1.2242424242424241,
+            "n": 165,
+            "obs_rate": 0.9939393939393939
+          }
+        },
+        "n_train_rows": 1590,
+        "raw_uncalibrated": {
+          "ece": 0.03445090283017872,
+          "log_loss": 0.44926958340545015
+        },
+        "seed": 1,
+        "temperature": 1.436254011743384
+      },
+      {
+        "condition": "real_only",
+        "engine": "arlo_b3",
+        "groups": {
+          "all": {
+            "brier": 0.14628330808689247,
+            "coverage": 0.8345679012345679,
+            "ece": 0.056252401331705955,
+            "frac_empty": 0.0,
+            "log_loss": 0.4781263970897289,
+            "mean_p_yes": 0.312655899133372,
+            "mean_set_size": 1.0506172839506174,
+            "n": 810,
+            "obs_rate": 0.20246913580246914
+          },
+          "deepest_episode_peak_to_recovery(..2020-08-05)": {
+            "brier": 0.1152241297302051,
+            "coverage": 0.85,
+            "ece": 0.131275489953856,
+            "frac_empty": 0.0,
+            "log_loss": 0.35808358164727966,
+            "mean_p_yes": 0.6978298089172033,
+            "mean_set_size": 1.075,
+            "n": 40,
+            "obs_rate": 0.7
+          },
+          "deepest_episode_peak_to_trough(2020-02-19..2020-03-23)": {
+            "brier": 0.04236379500005464,
+            "coverage": 1.0,
+            "ece": 0.13183518405190808,
+            "frac_empty": 0.0,
+            "log_loss": 0.16324994446447888,
+            "mean_p_yes": 0.8681648159480919,
+            "mean_set_size": 1.125,
+            "n": 8,
+            "obs_rate": 1.0
+          },
+          "extreme_tail_bucket(r3=4)": {
+            "brier": 0.26546228254060844,
+            "coverage": 0.703030303030303,
+            "ece": 0.168722034269016,
+            "frac_empty": 0.0,
+            "log_loss": 0.8730444734917053,
+            "mean_p_yes": 0.6027300341338742,
+            "mean_set_size": 1.0787878787878789,
+            "n": 165,
+            "obs_rate": 0.9939393939393939
+          }
+        },
+        "n_train_rows": 1590,
+        "raw_uncalibrated": {
+          "ece": 0.05417351205077187,
+          "log_loss": 0.4829898801926454
+        },
+        "seed": 1,
+        "temperature": 1.0526824232169154
+      },
+      {
+        "condition": "real_plus_sim",
+        "engine": "logreg",
+        "groups": {
+          "all": {
+            "brier": 0.13292174339806945,
+            "coverage": 0.8851851851851852,
+            "ece": 0.056832000030465915,
+            "frac_empty": 0.0,
+            "log_loss": 0.42812370172715786,
+            "mean_p_yes": 0.3049991851672864,
+            "mean_set_size": 1.1395061728395062,
+            "n": 810,
+            "obs_rate": 0.20246913580246914
+          },
+          "deepest_episode_peak_to_recovery(..2020-08-05)": {
+            "brier": 0.1594391307815109,
+            "coverage": 0.85,
+            "ece": 0.07421242544351932,
+            "frac_empty": 0.0,
+            "log_loss": 0.4689609406703138,
+            "mean_p_yes": 0.6950725762585838,
+            "mean_set_size": 1.175,
+            "n": 40,
+            "obs_rate": 0.7
+          },
+          "deepest_episode_peak_to_trough(2020-02-19..2020-03-23)": {
+            "brier": 0.09207152857871752,
+            "coverage": 0.875,
+            "ece": 0.1771307802729812,
+            "frac_empty": 0.0,
+            "log_loss": 0.2642279367133183,
+            "mean_p_yes": 0.8228692197270187,
+            "mean_set_size": 1.125,
+            "n": 8,
+            "obs_rate": 1.0
+          },
+          "extreme_tail_bucket(r3=4)": {
+            "brier": 0.28723726936423283,
+            "coverage": 0.6787878787878788,
+            "ece": 0.1805833859243482,
+            "frac_empty": 0.0,
+            "log_loss": 0.8361634951101333,
+            "mean_p_yes": 0.5465984848119226,
+            "mean_set_size": 1.2121212121212122,
+            "n": 165,
+            "obs_rate": 0.9939393939393939
+          }
+        },
+        "n_train_rows": 2302,
+        "raw_uncalibrated": {
+          "ece": 0.05562297254388072,
+          "log_loss": 0.42540736299208043
+        },
+        "seed": 1,
+        "temperature": 1.289183829943316
+      },
+      {
+        "condition": "real_plus_sim",
+        "engine": "arlo_b3",
+        "groups": {
+          "all": {
+            "brier": 0.12509032421114277,
+            "coverage": 0.8604938271604938,
+            "ece": 0.02867116279232336,
+            "frac_empty": 0.0,
+            "log_loss": 0.40641355840428517,
+            "mean_p_yes": 0.27595942182418615,
+            "mean_set_size": 1.05679012345679,
+            "n": 810,
+            "obs_rate": 0.20246913580246914
+          },
+          "deepest_episode_peak_to_recovery(..2020-08-05)": {
+            "brier": 0.17966440741998743,
+            "coverage": 0.8,
+            "ece": 0.05859157992919258,
+            "frac_empty": 0.0,
+            "log_loss": 0.5433794925633735,
+            "mean_p_yes": 0.7038874667538872,
+            "mean_set_size": 1.1,
+            "n": 40,
+            "obs_rate": 0.7
+          },
+          "deepest_episode_peak_to_trough(2020-02-19..2020-03-23)": {
+            "brier": 0.10633978061255026,
+            "coverage": 0.875,
+            "ece": 0.23133661568395908,
+            "frac_empty": 0.0,
+            "log_loss": 0.3311971902359464,
+            "mean_p_yes": 0.7686633843160409,
+            "mean_set_size": 1.125,
+            "n": 8,
+            "obs_rate": 1.0
+          },
+          "extreme_tail_bucket(r3=4)": {
+            "brier": 0.29091232077122897,
+            "coverage": 0.6424242424242425,
+            "ece": 0.17669133966790065,
+            "frac_empty": 0.0,
+            "log_loss": 0.8605289772821489,
+            "mean_p_yes": 0.5385300581022019,
+            "mean_set_size": 1.1151515151515152,
+            "n": 165,
+            "obs_rate": 0.9939393939393939
+          }
+        },
+        "n_train_rows": 2302,
+        "raw_uncalibrated": {
+          "ece": 0.0287234272312941,
+          "log_loss": 0.40692391617863793
+        },
+        "seed": 1,
+        "temperature": 1.1648878839830743
+      },
+      {
+        "condition": "real_only",
+        "engine": "logreg",
+        "groups": {
+          "all": {
+            "brier": 0.13682308517029945,
+            "coverage": 0.8777777777777778,
+            "ece": 0.03910133880997569,
+            "frac_empty": 0.0,
+            "log_loss": 0.43933635825037265,
+            "mean_p_yes": 0.30943509930673063,
+            "mean_set_size": 1.145679012345679,
+            "n": 810,
+            "obs_rate": 0.20246913580246914
+          },
+          "deepest_episode_peak_to_recovery(..2020-08-05)": {
+            "brier": 0.18333843827545118,
+            "coverage": 0.825,
+            "ece": 0.13499831892758035,
+            "frac_empty": 0.0,
+            "log_loss": 0.5545164478893978,
+            "mean_p_yes": 0.7788776876973091,
+            "mean_set_size": 1.225,
+            "n": 40,
+            "obs_rate": 0.7
+          },
+          "deepest_episode_peak_to_trough(2020-02-19..2020-03-23)": {
+            "brier": 0.09686035147331307,
+            "coverage": 0.875,
+            "ece": 0.1644501596027605,
+            "frac_empty": 0.0,
+            "log_loss": 0.2691516149070202,
+            "mean_p_yes": 0.8355498403972395,
+            "mean_set_size": 1.125,
+            "n": 8,
+            "obs_rate": 1.0
+          },
+          "extreme_tail_bucket(r3=4)": {
+            "brier": 0.2870618707417779,
+            "coverage": 0.6666666666666666,
+            "ece": 0.21824097388963082,
+            "frac_empty": 0.0,
+            "log_loss": 0.8200927240706576,
+            "mean_p_yes": 0.5555959310906692,
+            "mean_set_size": 1.2242424242424241,
+            "n": 165,
+            "obs_rate": 0.9939393939393939
+          }
+        },
+        "n_train_rows": 1590,
+        "raw_uncalibrated": {
+          "ece": 0.03445090283017872,
+          "log_loss": 0.44926958340545015
+        },
+        "seed": 2,
+        "temperature": 1.436254011743384
+      },
+      {
+        "condition": "real_only",
+        "engine": "arlo_b3",
+        "groups": {
+          "all": {
+            "brier": 0.15249988509002835,
+            "coverage": 0.845679012345679,
+            "ece": 0.052248604282584835,
+            "frac_empty": 0.0,
+            "log_loss": 0.4825807489533911,
+            "mean_p_yes": 0.3405231016078989,
+            "mean_set_size": 1.1061728395061727,
+            "n": 810,
+            "obs_rate": 0.20246913580246914
+          },
+          "deepest_episode_peak_to_recovery(..2020-08-05)": {
+            "brier": 0.12246897232274104,
+            "coverage": 0.85,
+            "ece": 0.14723941072538285,
+            "frac_empty": 0.0,
+            "log_loss": 0.37216189098562474,
+            "mean_p_yes": 0.7033896102643737,
+            "mean_set_size": 1.1,
+            "n": 40,
+            "obs_rate": 0.7
+          },
+          "deepest_episode_peak_to_trough(2020-02-19..2020-03-23)": {
+            "brier": 0.05824416122076637,
+            "coverage": 0.875,
+            "ece": 0.13016169958757517,
+            "frac_empty": 0.0,
+            "log_loss": 0.1837028728855096,
+            "mean_p_yes": 0.8698383004124248,
+            "mean_set_size": 1.0,
+            "n": 8,
+            "obs_rate": 1.0
+          },
+          "extreme_tail_bucket(r3=4)": {
+            "brier": 0.26060898264454074,
+            "coverage": 0.6787878787878788,
+            "ece": 0.18747704859667683,
+            "frac_empty": 0.0,
+            "log_loss": 0.7625149310042756,
+            "mean_p_yes": 0.6061157479462483,
+            "mean_set_size": 1.0909090909090908,
+            "n": 165,
+            "obs_rate": 0.9939393939393939
+          }
+        },
+        "n_train_rows": 1590,
+        "raw_uncalibrated": {
+          "ece": 0.05243416507192205,
+          "log_loss": 0.4818899687238495
+        },
+        "seed": 2,
+        "temperature": 0.9774962856672068
+      },
+      {
+        "condition": "real_plus_sim",
+        "engine": "logreg",
+        "groups": {
+          "all": {
+            "brier": 0.14340053215407317,
+            "coverage": 0.8617283950617284,
+            "ece": 0.053221291287209156,
+            "frac_empty": 0.0,
+            "log_loss": 0.4519002451788945,
+            "mean_p_yes": 0.3342377713126813,
+            "mean_set_size": 1.1308641975308642,
+            "n": 810,
+            "obs_rate": 0.20246913580246914
+          },
+          "deepest_episode_peak_to_recovery(..2020-08-05)": {
+            "brier": 0.19897832176067196,
+            "coverage": 0.775,
+            "ece": 0.14934671008515032,
+            "frac_empty": 0.0,
+            "log_loss": 0.5666175575097571,
+            "mean_p_yes": 0.7572039017481197,
+            "mean_set_size": 1.175,
+            "n": 40,
+            "obs_rate": 0.7
+          },
+          "deepest_episode_peak_to_trough(2020-02-19..2020-03-23)": {
+            "brier": 0.08817163440017471,
+            "coverage": 0.875,
+            "ece": 0.17970551970441478,
+            "frac_empty": 0.0,
+            "log_loss": 0.25829888412615476,
+            "mean_p_yes": 0.8202944802955852,
+            "mean_set_size": 1.125,
+            "n": 8,
+            "obs_rate": 1.0
+          },
+          "extreme_tail_bucket(r3=4)": {
+            "brier": 0.2529866984459676,
+            "coverage": 0.7090909090909091,
+            "ece": 0.11529476450577933,
+            "frac_empty": 0.0,
+            "log_loss": 0.7398850475260879,
+            "mean_p_yes": 0.5707217313616142,
+            "mean_set_size": 1.1757575757575758,
+            "n": 165,
+            "obs_rate": 0.9939393939393939
+          }
+        },
+        "n_train_rows": 2302,
+        "raw_uncalibrated": {
+          "ece": 0.031215930118889804,
+          "log_loss": 0.4507028195909543
+        },
+        "seed": 2,
+        "temperature": 1.3556304377343886
+      },
+      {
+        "condition": "real_plus_sim",
+        "engine": "arlo_b3",
+        "groups": {
+          "all": {
+            "brier": 0.14440686433758046,
+            "coverage": 0.825925925925926,
+            "ece": 0.022897870840598605,
+            "frac_empty": 0.0,
+            "log_loss": 0.45564993116331376,
+            "mean_p_yes": 0.29949365733900296,
+            "mean_set_size": 1.0740740740740742,
+            "n": 810,
+            "obs_rate": 0.20246913580246914
+          },
+          "deepest_episode_peak_to_recovery(..2020-08-05)": {
+            "brier": 0.15998974521071574,
+            "coverage": 0.775,
+            "ece": 0.20227635619553297,
+            "frac_empty": 0.0,
+            "log_loss": 0.46623825099289073,
+            "mean_p_yes": 0.7460864130711233,
+            "mean_set_size": 1.075,
+            "n": 40,
+            "obs_rate": 0.7
+          },
+          "deepest_episode_peak_to_trough(2020-02-19..2020-03-23)": {
+            "brier": 0.12004456370947515,
+            "coverage": 0.875,
+            "ece": 0.2241482929677912,
+            "frac_empty": 0.0,
+            "log_loss": 0.35249573120137595,
+            "mean_p_yes": 0.7758517070322087,
+            "mean_set_size": 1.125,
+            "n": 8,
+            "obs_rate": 1.0
+          },
+          "extreme_tail_bucket(r3=4)": {
+            "brier": 0.2751707993151871,
+            "coverage": 0.6787878787878788,
+            "ece": 0.16986548131124066,
+            "frac_empty": 0.0,
+            "log_loss": 0.8881870225821434,
+            "mean_p_yes": 0.5626663423778384,
+            "mean_set_size": 1.0909090909090908,
+            "n": 165,
+            "obs_rate": 0.9939393939393939
+          }
+        },
+        "n_train_rows": 2302,
+        "raw_uncalibrated": {
+          "ece": 0.031566361762049654,
+          "log_loss": 0.45699392926157434
+        },
+        "seed": 2,
+        "temperature": 1.0260919686224936
+      },
+      {
+        "condition": "real_only",
+        "engine": "logreg",
+        "groups": {
+          "all": {
+            "brier": 0.13682308517029945,
+            "coverage": 0.8777777777777778,
+            "ece": 0.03910133880997569,
+            "frac_empty": 0.0,
+            "log_loss": 0.43933635825037265,
+            "mean_p_yes": 0.30943509930673063,
+            "mean_set_size": 1.145679012345679,
+            "n": 810,
+            "obs_rate": 0.20246913580246914
+          },
+          "deepest_episode_peak_to_recovery(..2020-08-05)": {
+            "brier": 0.18333843827545118,
+            "coverage": 0.825,
+            "ece": 0.13499831892758035,
+            "frac_empty": 0.0,
+            "log_loss": 0.5545164478893978,
+            "mean_p_yes": 0.7788776876973091,
+            "mean_set_size": 1.225,
+            "n": 40,
+            "obs_rate": 0.7
+          },
+          "deepest_episode_peak_to_trough(2020-02-19..2020-03-23)": {
+            "brier": 0.09686035147331307,
+            "coverage": 0.875,
+            "ece": 0.1644501596027605,
+            "frac_empty": 0.0,
+            "log_loss": 0.2691516149070202,
+            "mean_p_yes": 0.8355498403972395,
+            "mean_set_size": 1.125,
+            "n": 8,
+            "obs_rate": 1.0
+          },
+          "extreme_tail_bucket(r3=4)": {
+            "brier": 0.2870618707417779,
+            "coverage": 0.6666666666666666,
+            "ece": 0.21824097388963082,
+            "frac_empty": 0.0,
+            "log_loss": 0.8200927240706576,
+            "mean_p_yes": 0.5555959310906692,
+            "mean_set_size": 1.2242424242424241,
+            "n": 165,
+            "obs_rate": 0.9939393939393939
+          }
+        },
+        "n_train_rows": 1590,
+        "raw_uncalibrated": {
+          "ece": 0.03445090283017872,
+          "log_loss": 0.44926958340545015
+        },
+        "seed": 3,
+        "temperature": 1.436254011743384
+      },
+      {
+        "condition": "real_only",
+        "engine": "arlo_b3",
+        "groups": {
+          "all": {
+            "brier": 0.13635277409282046,
+            "coverage": 0.8444444444444444,
+            "ece": 0.033989218037593964,
+            "frac_empty": 0.0,
+            "log_loss": 0.4394249364749487,
+            "mean_p_yes": 0.2582901463082619,
+            "mean_set_size": 1.054320987654321,
+            "n": 810,
+            "obs_rate": 0.20246913580246914
+          },
+          "deepest_episode_peak_to_recovery(..2020-08-05)": {
+            "brier": 0.12400348809548598,
+            "coverage": 0.825,
+            "ece": 0.18212507521194427,
+            "frac_empty": 0.0,
+            "log_loss": 0.3763832691112804,
+            "mean_p_yes": 0.6450051126351374,
+            "mean_set_size": 1.1,
+            "n": 40,
+            "obs_rate": 0.7
+          },
+          "deepest_episode_peak_to_trough(2020-02-19..2020-03-23)": {
+            "brier": 0.1272289066193628,
+            "coverage": 0.75,
+            "ece": 0.23838948975612173,
+            "frac_empty": 0.0,
+            "log_loss": 0.3627382880760542,
+            "mean_p_yes": 0.7616105102438783,
+            "mean_set_size": 1.0,
+            "n": 8,
+            "obs_rate": 1.0
+          },
+          "extreme_tail_bucket(r3=4)": {
+            "brier": 0.36272701060482887,
+            "coverage": 0.46060606060606063,
+            "ece": 0.3499701692886129,
+            "frac_empty": 0.0,
+            "log_loss": 1.0443496373901777,
+            "mean_p_yes": 0.47236976588166596,
+            "mean_set_size": 1.1151515151515152,
+            "n": 165,
+            "obs_rate": 0.9939393939393939
+          }
+        },
+        "n_train_rows": 1590,
+        "raw_uncalibrated": {
+          "ece": 0.03723031988730283,
+          "log_loss": 0.44693501454822837
+        },
+        "seed": 3,
+        "temperature": 1.17195722684755
+      },
+      {
+        "condition": "real_plus_sim",
+        "engine": "logreg",
+        "groups": {
+          "all": {
+            "brier": 0.14163543921858915,
+            "coverage": 0.8654320987654321,
+            "ece": 0.04840994641768282,
+            "frac_empty": 0.0,
+            "log_loss": 0.44830099197344947,
+            "mean_p_yes": 0.333231319301588,
+            "mean_set_size": 1.1222222222222222,
+            "n": 810,
+            "obs_rate": 0.20246913580246914
+          },
+          "deepest_episode_peak_to_recovery(..2020-08-05)": {
+            "brier": 0.18998847762243085,
+            "coverage": 0.8,
+            "ece": 0.09172566660229878,
+            "frac_empty": 0.0,
+            "log_loss": 0.57098892273287,
+            "mean_p_yes": 0.7882409015946179,
+            "mean_set_size": 1.15,
+            "n": 40,
+            "obs_rate": 0.7
+          },
+          "deepest_episode_peak_to_trough(2020-02-19..2020-03-23)": {
+            "brier": 0.07808183507363396,
+            "coverage": 0.875,
+            "ece": 0.16177517775184008,
+            "frac_empty": 0.0,
+            "log_loss": 0.23054414304269555,
+            "mean_p_yes": 0.8382248222481599,
+            "mean_set_size": 1.125,
+            "n": 8,
+            "obs_rate": 1.0
+          },
+          "extreme_tail_bucket(r3=4)": {
+            "brier": 0.2555884910372035,
+            "coverage": 0.703030303030303,
+            "ece": 0.1314749996679772,
+            "frac_empty": 0.0,
+            "log_loss": 0.7416753253246791,
+            "mean_p_yes": 0.5758655060179031,
+            "mean_set_size": 1.1696969696969697,
+            "n": 165,
+            "obs_rate": 0.9939393939393939
+          }
+        },
+        "n_train_rows": 2302,
+        "raw_uncalibrated": {
+          "ece": 0.031340895834273096,
+          "log_loss": 0.44851619251078867
+        },
+        "seed": 3,
+        "temperature": 1.3967867476576974
+      },
+      {
+        "condition": "real_plus_sim",
+        "engine": "arlo_b3",
+        "groups": {
+          "all": {
+            "brier": 0.12303098307985381,
+            "coverage": 0.8419753086419753,
+            "ece": 0.03449621590741276,
+            "frac_empty": 0.0,
+            "log_loss": 0.4000379799855722,
+            "mean_p_yes": 0.273815420516236,
+            "mean_set_size": 1.0061728395061729,
+            "n": 810,
+            "obs_rate": 0.20246913580246914
+          },
+          "deepest_episode_peak_to_recovery(..2020-08-05)": {
+            "brier": 0.13057759942493774,
+            "coverage": 0.75,
+            "ece": 0.14607334177753462,
+            "frac_empty": 0.0,
+            "log_loss": 0.40892393339881483,
+            "mean_p_yes": 0.6685831789922038,
+            "mean_set_size": 1.0,
+            "n": 40,
+            "obs_rate": 0.7
+          },
+          "deepest_episode_peak_to_trough(2020-02-19..2020-03-23)": {
+            "brier": 0.10981779079276431,
+            "coverage": 0.75,
+            "ece": 0.22033892831879787,
+            "frac_empty": 0.0,
+            "log_loss": 0.330940546035976,
+            "mean_p_yes": 0.7796610716812021,
+            "mean_set_size": 1.0,
+            "n": 8,
+            "obs_rate": 1.0
+          },
+          "extreme_tail_bucket(r3=4)": {
+            "brier": 0.301002829761842,
+            "coverage": 0.5575757575757576,
+            "ece": 0.18784675265329512,
+            "frac_empty": 0.0,
+            "log_loss": 0.8728780898438621,
+            "mean_p_yes": 0.5279967656225983,
+            "mean_set_size": 1.0,
+            "n": 165,
+            "obs_rate": 0.9939393939393939
+          }
+        },
+        "n_train_rows": 2302,
+        "raw_uncalibrated": {
+          "ece": 0.02801617353185039,
+          "log_loss": 0.40131816382077284
+        },
+        "seed": 3,
+        "temperature": 1.352057244184617
+      },
+      {
+        "condition": "real_only",
+        "engine": "logreg",
+        "groups": {
+          "all": {
+            "brier": 0.13682308517029945,
+            "coverage": 0.8777777777777778,
+            "ece": 0.03910133880997569,
+            "frac_empty": 0.0,
+            "log_loss": 0.43933635825037265,
+            "mean_p_yes": 0.30943509930673063,
+            "mean_set_size": 1.145679012345679,
+            "n": 810,
+            "obs_rate": 0.20246913580246914
+          },
+          "deepest_episode_peak_to_recovery(..2020-08-05)": {
+            "brier": 0.18333843827545118,
+            "coverage": 0.825,
+            "ece": 0.13499831892758035,
+            "frac_empty": 0.0,
+            "log_loss": 0.5545164478893978,
+            "mean_p_yes": 0.7788776876973091,
+            "mean_set_size": 1.225,
+            "n": 40,
+            "obs_rate": 0.7
+          },
+          "deepest_episode_peak_to_trough(2020-02-19..2020-03-23)": {
+            "brier": 0.09686035147331307,
+            "coverage": 0.875,
+            "ece": 0.1644501596027605,
+            "frac_empty": 0.0,
+            "log_loss": 0.2691516149070202,
+            "mean_p_yes": 0.8355498403972395,
+            "mean_set_size": 1.125,
+            "n": 8,
+            "obs_rate": 1.0
+          },
+          "extreme_tail_bucket(r3=4)": {
+            "brier": 0.2870618707417779,
+            "coverage": 0.6666666666666666,
+            "ece": 0.21824097388963082,
+            "frac_empty": 0.0,
+            "log_loss": 0.8200927240706576,
+            "mean_p_yes": 0.5555959310906692,
+            "mean_set_size": 1.2242424242424241,
+            "n": 165,
+            "obs_rate": 0.9939393939393939
+          }
+        },
+        "n_train_rows": 1590,
+        "raw_uncalibrated": {
+          "ece": 0.03445090283017872,
+          "log_loss": 0.44926958340545015
+        },
+        "seed": 4,
+        "temperature": 1.436254011743384
+      },
+      {
+        "condition": "real_only",
+        "engine": "arlo_b3",
+        "groups": {
+          "all": {
+            "brier": 0.15236267041837276,
+            "coverage": 0.8407407407407408,
+            "ece": 0.0427573485062583,
+            "frac_empty": 0.0,
+            "log_loss": 0.4785247314454204,
+            "mean_p_yes": 0.34773411284601075,
+            "mean_set_size": 1.1111111111111112,
+            "n": 810,
+            "obs_rate": 0.20246913580246914
+          },
+          "deepest_episode_peak_to_recovery(..2020-08-05)": {
+            "brier": 0.15569902249861473,
+            "coverage": 0.8,
+            "ece": 0.10418665844150847,
+            "frac_empty": 0.0,
+            "log_loss": 0.4707250411463425,
+            "mean_p_yes": 0.6612554391007801,
+            "mean_set_size": 1.15,
+            "n": 40,
+            "obs_rate": 0.7
+          },
+          "deepest_episode_peak_to_trough(2020-02-19..2020-03-23)": {
+            "brier": 0.0875032912878295,
+            "coverage": 0.875,
+            "ece": 0.21169479559255633,
+            "frac_empty": 0.0,
+            "log_loss": 0.296145692670993,
+            "mean_p_yes": 0.7883052044074437,
+            "mean_set_size": 1.0,
+            "n": 8,
+            "obs_rate": 1.0
+          },
+          "extreme_tail_bucket(r3=4)": {
+            "brier": 0.2343247693744984,
+            "coverage": 0.6909090909090909,
+            "ece": 0.1197912467272981,
+            "frac_empty": 0.0,
+            "log_loss": 0.7357772880588057,
+            "mean_p_yes": 0.6022261314181473,
+            "mean_set_size": 1.0424242424242425,
+            "n": 165,
+            "obs_rate": 0.9939393939393939
+          }
+        },
+        "n_train_rows": 1590,
+        "raw_uncalibrated": {
+          "ece": 0.03960204954892213,
+          "log_loss": 0.47930811055751454
+        },
+        "seed": 4,
+        "temperature": 1.0499261031816138
+      },
+      {
+        "condition": "real_plus_sim",
+        "engine": "logreg",
+        "groups": {
+          "all": {
+            "brier": 0.1385721879577298,
+            "coverage": 0.8802469135802469,
+            "ece": 0.06043852093946159,
+            "frac_empty": 0.0,
+            "log_loss": 0.4408075426759076,
+            "mean_p_yes": 0.33045670004273603,
+            "mean_set_size": 1.1382716049382715,
+            "n": 810,
+            "obs_rate": 0.20246913580246914
+          },
+          "deepest_episode_peak_to_recovery(..2020-08-05)": {
+            "brier": 0.18598318915293502,
+            "coverage": 0.8,
+            "ece": 0.08466083339579056,
+            "frac_empty": 0.0,
+            "log_loss": 0.5467802970718174,
+            "mean_p_yes": 0.7753756392567877,
+            "mean_set_size": 1.125,
+            "n": 40,
+            "obs_rate": 0.7
+          },
+          "deepest_episode_peak_to_trough(2020-02-19..2020-03-23)": {
+            "brier": 0.08205922128576128,
+            "coverage": 0.875,
+            "ece": 0.17403572811646384,
+            "frac_empty": 0.0,
+            "log_loss": 0.24575704980421548,
+            "mean_p_yes": 0.825964271883536,
+            "mean_set_size": 1.125,
+            "n": 8,
+            "obs_rate": 1.0
+          },
+          "extreme_tail_bucket(r3=4)": {
+            "brier": 0.251206676554887,
+            "coverage": 0.7151515151515152,
+            "ece": 0.1054271416158941,
+            "frac_empty": 0.0,
+            "log_loss": 0.7336618523004088,
+            "mean_p_yes": 0.5726531048462326,
+            "mean_set_size": 1.1818181818181819,
+            "n": 165,
+            "obs_rate": 0.9939393939393939
+          }
+        },
+        "n_train_rows": 2302,
+        "raw_uncalibrated": {
+          "ece": 0.041438905991986186,
+          "log_loss": 0.43522956839718135
+        },
+        "seed": 4,
+        "temperature": 1.338648878782872
+      },
+      {
+        "condition": "real_plus_sim",
+        "engine": "arlo_b3",
+        "groups": {
+          "all": {
+            "brier": 0.16857043195236468,
+            "coverage": 0.8308641975308642,
+            "ece": 0.028675212208290023,
+            "frac_empty": 0.0,
+            "log_loss": 0.5017508343296725,
+            "mean_p_yes": 0.3847688236896853,
+            "mean_set_size": 1.2037037037037037,
+            "n": 810,
+            "obs_rate": 0.20246913580246914
+          },
+          "deepest_episode_peak_to_recovery(..2020-08-05)": {
+            "brier": 0.16261418396377497,
+            "coverage": 0.85,
+            "ece": 0.24880753094037705,
+            "frac_empty": 0.0,
+            "log_loss": 0.49266401480577776,
+            "mean_p_yes": 0.6872726437877208,
+            "mean_set_size": 1.25,
+            "n": 40,
+            "obs_rate": 0.7
+          },
+          "deepest_episode_peak_to_trough(2020-02-19..2020-03-23)": {
+            "brier": 0.09164656267904744,
+            "coverage": 0.875,
+            "ece": 0.24618824534759096,
+            "frac_empty": 0.0,
+            "log_loss": 0.321660244713707,
+            "mean_p_yes": 0.753811754652409,
+            "mean_set_size": 1.125,
+            "n": 8,
+            "obs_rate": 1.0
+          },
+          "extreme_tail_bucket(r3=4)": {
+            "brier": 0.2060006449658308,
+            "coverage": 0.7757575757575758,
+            "ece": 0.058191247808799855,
+            "frac_empty": 0.0,
+            "log_loss": 0.6028979217258162,
+            "mean_p_yes": 0.6077794514356097,
+            "mean_set_size": 1.1939393939393939,
+            "n": 165,
+            "obs_rate": 0.9939393939393939
+          }
+        },
+        "n_train_rows": 2302,
+        "raw_uncalibrated": {
+          "ece": 0.04633228480021913,
+          "log_loss": 0.505104343218596
+        },
+        "seed": 4,
+        "temperature": 1.2806023100284223
+      }
+    ]
+  },
+  "name": "decision_pipeline_augmentation",
+  "provenance": {
+    "note": "EVALUATION data is real; the 'real_plus_sim' engines were TRAINED on real train rows plus about 712 SYNTHETIC simulated regime rows per seed (flagged synthetic, see record decision_pipeline_sim_rows); no synthetic row is used for calibration or evaluation | french_F-F_Research_Data_Factors_daily.zip@96c23b88e651, french_25_Portfolios_5x5_Daily.zip@820936bd3087, fred_VIXCLS.csv@5fdb14015c8f, fred_T10Y2Y.csv@00aeefcd36ff, fred_BAMLH0A0HYM2.csv@bc168c032a4e",
+    "seed": null,
+    "source": "french_F-F_Research_Data_Factors_daily.zip; french_25_Portfolios_5x5_Daily.zip; fred_VIXCLS.csv; fred_T10Y2Y.csv; fred_BAMLH0A0HYM2.csv",
+    "synthetic": false
+  },
+  "run_id": "9fc0d8ce7715"
+}

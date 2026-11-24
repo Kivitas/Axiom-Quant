@@ -1,0 +1,594 @@
+{
+  "code_version": "6c0c7b01e90a629b01dc53c92bd7cf30d5f0ca60",
+  "config": {
+    "n_headline": 3,
+    "quick": false
+  },
+  "created_utc": "2026-11-24T04:43:27+00:00",
+  "environment": {
+    "numpy": "2.5.5",
+    "platform": "Linux-6.18.44-fc-v819-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "scipy": "1.18.1"
+  },
+  "metrics": {
+    "headline": [
+      {
+        "mutation": null,
+        "n": 3,
+        "n_assertions": 2,
+        "property": "POST_short",
+        "result": "proved",
+        "seconds": 0.10965113600104814
+      },
+      {
+        "mutation": null,
+        "n": 3,
+        "n_assertions": 2,
+        "property": "POST_cap",
+        "result": "proved",
+        "seconds": 0.2050220620003529
+      },
+      {
+        "mutation": null,
+        "n": 3,
+        "n_assertions": 2,
+        "property": "POST_gross",
+        "result": "proved",
+        "seconds": 0.10206094600107463
+      },
+      {
+        "mutation": null,
+        "n": 3,
+        "n_assertions": 2,
+        "property": "POST_net",
+        "result": "proved",
+        "seconds": 0.2910455860001093
+      },
+      {
+        "mutation": null,
+        "n": 3,
+        "n_assertions": 2,
+        "property": "POST_cash",
+        "result": "proved",
+        "seconds": 0.11796912299905671
+      },
+      {
+        "mutation": null,
+        "n": 3,
+        "n_assertions": 2,
+        "property": "POST_breaker",
+        "result": "proved",
+        "seconds": 0.2060821670002042
+      },
+      {
+        "mutation": null,
+        "n": 3,
+        "n_assertions": 2,
+        "property": "SHRINK",
+        "result": "proved",
+        "seconds": 0.3401733190003142
+      },
+      {
+        "mutation": null,
+        "n": 3,
+        "n_assertions": 2,
+        "property": "EXACT",
+        "result": "proved",
+        "seconds": 0.06123333200048364
+      }
+    ],
+    "hypothesis_audit": {
+      "breaker_active": 138,
+      "cases": 1500,
+      "collar_rejected": 133,
+      "counterexamples": 0,
+      "kinds": {
+        "clipped": 626,
+        "hold": 246,
+        "pass": 628
+      },
+      "order_rejected": 113,
+      "seconds": 6.7970273480004835,
+      "var_clipped": 86,
+      "var_enabled": 678
+    },
+    "hypothesis_version": "6.170.17",
+    "idempotence_direct_n2": {
+      "mutation": null,
+      "n": 2,
+      "n_assertions": 2,
+      "property": "IDEMPOT",
+      "result": "proved",
+      "seconds": 1.1788449359992228
+    },
+    "mutants": [
+      {
+        "hypothesis": {
+          "caught": true,
+          "examples_run": 115,
+          "max_examples": 600,
+          "n_caught": 3,
+          "n_seeds": 3,
+          "runs": [
+            {
+              "caught": true,
+              "examples_run": 61,
+              "seed": 11
+            },
+            {
+              "caught": true,
+              "examples_run": 19,
+              "seed": 22
+            },
+            {
+              "caught": true,
+              "examples_run": 115,
+              "seed": 33
+            }
+          ],
+          "seconds": 1.4305935480006156
+        },
+        "mutation": "drop_cash_floor",
+        "z3_caught": true,
+        "z3_example": {
+          "/0": "[else ->\n If(Or(And(Var(0) == 2, Var(1) == 1),\n       Not(Or(And(Var(0) == 3, Var(1) == 0),\n              Not(And(Var(0) == 2, Var(1) == 1))))),\n    2,\n    0)]",
+          "G": "2",
+          "N": "2",
+          "a0": "0",
+          "a1": "0",
+          "a2": "0",
+          "allow_short": "False",
+          "dd": "0",
+          "f": "1/2",
+          "lim": "1",
+          "m0": "0",
+          "m1": "0",
+          "m2": "1",
+          "p0": "0",
+          "p1": "-1",
+          "p2": "2"
+        },
+        "z3_properties_violated": [
+          "POST_cash"
+        ],
+        "z3_seconds_to_first_ce": 0.009835404000114067,
+        "z3_unknown": []
+      },
+      {
+        "hypothesis": {
+          "caught": false,
+          "examples_run": 600,
+          "max_examples": 600,
+          "n_caught": 2,
+          "n_seeds": 3,
+          "runs": [
+            {
+              "caught": true,
+              "examples_run": 207,
+              "seed": 11
+            },
+            {
+              "caught": true,
+              "examples_run": 153,
+              "seed": 22
+            },
+            {
+              "caught": false,
+              "examples_run": 600,
+              "seed": 33
+            }
+          ],
+          "seconds": 4.841130929000428
+        },
+        "mutation": "breaker_ge",
+        "z3_caught": true,
+        "z3_example": {
+          "/0": "[else -> 0]",
+          "G": "2",
+          "N": "2",
+          "a0": "0",
+          "a1": "1",
+          "a2": "-1",
+          "allow_short": "False",
+          "dd": "1",
+          "f": "-2",
+          "lim": "1",
+          "m0": "2",
+          "m1": "0",
+          "m2": "0",
+          "p0": "1",
+          "p1": "0",
+          "p2": "0"
+        },
+        "z3_properties_violated": [
+          "EXACT"
+        ],
+        "z3_seconds_to_first_ce": 0.009969795999495545,
+        "z3_unknown": []
+      },
+      {
+        "hypothesis": {
+          "caught": true,
+          "examples_run": 208,
+          "max_examples": 600,
+          "n_caught": 3,
+          "n_seeds": 3,
+          "runs": [
+            {
+              "caught": true,
+              "examples_run": 55,
+              "seed": 11
+            },
+            {
+              "caught": true,
+              "examples_run": 208,
+              "seed": 22
+            },
+            {
+              "caught": true,
+              "examples_run": 49,
+              "seed": 33
+            }
+          ],
+          "seconds": 1.568173282999851
+        },
+        "mutation": "gross_offbyone",
+        "z3_caught": true,
+        "z3_example": {
+          "/0": "[(2, 1) -> 2, else -> 0]",
+          "G": "0",
+          "N": "2",
+          "a0": "0",
+          "a1": "0",
+          "a2": "0",
+          "allow_short": "False",
+          "dd": "0",
+          "f": "-2",
+          "lim": "1",
+          "m0": "0",
+          "m1": "0",
+          "m2": "2",
+          "p0": "1",
+          "p1": "0",
+          "p2": "1"
+        },
+        "z3_properties_violated": [
+          "POST_gross"
+        ],
+        "z3_seconds_to_first_ce": 0.006707227999868337,
+        "z3_unknown": []
+      },
+      {
+        "hypothesis": {
+          "caught": true,
+          "examples_run": 147,
+          "max_examples": 600,
+          "n_caught": 3,
+          "n_seeds": 3,
+          "runs": [
+            {
+              "caught": true,
+              "examples_run": 77,
+              "seed": 11
+            },
+            {
+              "caught": true,
+              "examples_run": 147,
+              "seed": 22
+            },
+            {
+              "caught": true,
+              "examples_run": 6,
+              "seed": 33
+            }
+          ],
+          "seconds": 0.8566004730000714
+        },
+        "mutation": "short_sign",
+        "z3_caught": true,
+        "z3_example": {
+          "/0": "[else -> 0]",
+          "G": "2",
+          "N": "2",
+          "a0": "0",
+          "a1": "0",
+          "a2": "0",
+          "allow_short": "False",
+          "dd": "0",
+          "f": "-2",
+          "lim": "1",
+          "m0": "2",
+          "m1": "0",
+          "m2": "0",
+          "p0": "1",
+          "p1": "0",
+          "p2": "0"
+        },
+        "z3_properties_violated": [
+          "EXACT"
+        ],
+        "z3_seconds_to_first_ce": 0.01227401899996039,
+        "z3_unknown": []
+      },
+      {
+        "hypothesis": {
+          "caught": true,
+          "examples_run": 188,
+          "max_examples": 600,
+          "n_caught": 3,
+          "n_seeds": 3,
+          "runs": [
+            {
+              "caught": true,
+              "examples_run": 188,
+              "seed": 11
+            },
+            {
+              "caught": true,
+              "examples_run": 123,
+              "seed": 22
+            },
+            {
+              "caught": true,
+              "examples_run": 19,
+              "seed": 33
+            }
+          ],
+          "seconds": 1.5331646269987687
+        },
+        "mutation": "net_lower_missing",
+        "z3_caught": true,
+        "z3_example": {
+          "/0": "[else ->\n If(Or(And(Var(0) == 3, Var(1) == 0),\n       Not(And(Var(0) == 4, Var(1) == 3))),\n    0,\n    4/3)]",
+          "G": "4",
+          "N": "0",
+          "a0": "0",
+          "a1": "0",
+          "a2": "0",
+          "allow_short": "True",
+          "dd": "0",
+          "f": "0",
+          "lim": "1",
+          "m0": "1",
+          "m1": "1",
+          "m2": "2",
+          "p0": "-2",
+          "p1": "-2",
+          "p2": "-1"
+        },
+        "z3_properties_violated": [
+          "POST_net"
+        ],
+        "z3_seconds_to_first_ce": 0.034888358999523916,
+        "z3_unknown": []
+      },
+      {
+        "hypothesis": {
+          "caught": true,
+          "examples_run": 139,
+          "max_examples": 600,
+          "n_caught": 3,
+          "n_seeds": 3,
+          "runs": [
+            {
+              "caught": true,
+              "examples_run": 139,
+              "seed": 11
+            },
+            {
+              "caught": true,
+              "examples_run": 12,
+              "seed": 22
+            },
+            {
+              "caught": true,
+              "examples_run": 109,
+              "seed": 33
+            }
+          ],
+          "seconds": 1.5107809860000998
+        },
+        "mutation": "cap_pos_only",
+        "z3_caught": true,
+        "z3_example": {
+          "/0": "[else ->\n If(Or(And(Var(0) == 3, Var(1) == 0),\n       Not(And(Var(0) == 4, Var(1) == 3))),\n    0,\n    4/3)]",
+          "G": "4",
+          "N": "4",
+          "a0": "0",
+          "a1": "0",
+          "a2": "0",
+          "allow_short": "True",
+          "dd": "0",
+          "f": "1",
+          "lim": "1",
+          "m0": "0",
+          "m1": "0",
+          "m2": "0",
+          "p0": "-1",
+          "p1": "-1",
+          "p2": "-1"
+        },
+        "z3_properties_violated": [
+          "POST_cap",
+          "EXACT"
+        ],
+        "z3_seconds_to_first_ce": 0.018595585999719333,
+        "z3_unknown": []
+      }
+    ],
+    "n_assets_headline": 3,
+    "properties": [
+      "POST_short",
+      "POST_cap",
+      "POST_gross",
+      "POST_net",
+      "POST_cash",
+      "POST_breaker",
+      "SHRINK",
+      "EXACT",
+      "IDEMPOT"
+    ],
+    "scaling": [
+      {
+        "max_seconds": 0.05275138499928289,
+        "model": {
+          "bool_vars": 1,
+          "dag_nodes": 275,
+          "n": 2,
+          "real_vars": 11
+        },
+        "n": 2,
+        "results": {
+          "EXACT": "proved",
+          "POST_breaker": "proved",
+          "POST_cap": "proved",
+          "POST_cash": "proved",
+          "POST_gross": "proved",
+          "POST_net": "proved",
+          "POST_short": "proved",
+          "SHRINK": "proved"
+        },
+        "seconds": {
+          "EXACT": 0.019184602999303024,
+          "POST_breaker": 0.03726570300023013,
+          "POST_cap": 0.02758595999875979,
+          "POST_cash": 0.024125566998918657,
+          "POST_gross": 0.022123569000541465,
+          "POST_net": 0.04047670399995695,
+          "POST_short": 0.017498393999630935,
+          "SHRINK": 0.05275138499928289
+        },
+        "total_seconds": 0.24101188499662385
+      },
+      {
+        "max_seconds": 0.30098739300046873,
+        "model": {
+          "bool_vars": 1,
+          "dag_nodes": 371,
+          "n": 3,
+          "real_vars": 14
+        },
+        "n": 3,
+        "results": {
+          "EXACT": "proved",
+          "POST_breaker": "proved",
+          "POST_cap": "proved",
+          "POST_cash": "proved",
+          "POST_gross": "proved",
+          "POST_net": "proved",
+          "POST_short": "proved",
+          "SHRINK": "proved"
+        },
+        "seconds": {
+          "EXACT": 0.06152635400030704,
+          "POST_breaker": 0.17990619100055483,
+          "POST_cap": 0.19634838000092714,
+          "POST_cash": 0.08613185900139797,
+          "POST_gross": 0.10186771699954988,
+          "POST_net": 0.281123499999012,
+          "POST_short": 0.10653863400148111,
+          "SHRINK": 0.30098739300046873
+        },
+        "total_seconds": 1.3144300280036987
+      },
+      {
+        "max_seconds": 4.215452088999882,
+        "model": {
+          "bool_vars": 1,
+          "dag_nodes": 467,
+          "n": 4,
+          "real_vars": 17
+        },
+        "n": 4,
+        "results": {
+          "EXACT": "proved",
+          "POST_breaker": "proved",
+          "POST_cap": "proved",
+          "POST_cash": "proved",
+          "POST_gross": "proved",
+          "POST_net": "proved",
+          "POST_short": "proved",
+          "SHRINK": "proved"
+        },
+        "seconds": {
+          "EXACT": 0.4358717920003983,
+          "POST_breaker": 0.7288567639989196,
+          "POST_cap": 1.0507520320006734,
+          "POST_cash": 0.4025675910015707,
+          "POST_gross": 0.5289545010000438,
+          "POST_net": 1.191912776999743,
+          "POST_short": 0.6148973580002348,
+          "SHRINK": 4.215452088999882
+        },
+        "total_seconds": 9.169264904001466
+      },
+      {
+        "max_seconds": 10.105174996000642,
+        "model": {
+          "bool_vars": 1,
+          "dag_nodes": 563,
+          "n": 5,
+          "real_vars": 20
+        },
+        "n": 5,
+        "results": {
+          "EXACT": "proved",
+          "POST_breaker": "proved",
+          "POST_cap": "proved",
+          "POST_cash": "proved",
+          "POST_gross": "proved",
+          "POST_net": "proved",
+          "POST_short": "proved",
+          "SHRINK": "unknown"
+        },
+        "seconds": {
+          "EXACT": 7.938307203001386,
+          "POST_breaker": 9.374732166001195,
+          "POST_cap": 8.787942652999845,
+          "POST_cash": 2.925998869999603,
+          "POST_gross": 2.6360422330017172,
+          "POST_net": 5.907440820001284,
+          "POST_short": 8.568164526001055,
+          "SHRINK": 10.105174996000642
+        },
+        "total_seconds": 56.24380346700673
+      }
+    ],
+    "timeout_ms": 60000,
+    "unmutated_hypothesis_hunt": {
+      "caught": false,
+      "examples_run": 600,
+      "max_examples": 600,
+      "n_caught": 0,
+      "n_seeds": 3,
+      "runs": [
+        {
+          "caught": false,
+          "examples_run": 600,
+          "seed": 11
+        },
+        {
+          "caught": false,
+          "examples_run": 600,
+          "seed": 22
+        },
+        {
+          "caught": false,
+          "examples_run": 600,
+          "seed": 33
+        }
+      ],
+      "seconds": 8.841814494000573
+    },
+    "z3_version": "5.4.1"
+  },
+  "name": "p5rg_smt",
+  "provenance": {
+    "note": "proofs cover the exact-arithmetic linear core only; VaR scaling and floating point are tested, not proven",
+    "seed": 0,
+    "source": "Z3 SMT proofs + hypothesis property tests (no market data)",
+    "synthetic": true
+  },
+  "run_id": "080a269f5949"
+}

@@ -1,0 +1,71 @@
+{
+  "code_version": "6c0c7b01e90a629b01dc53c92bd7cf30d5f0ca60",
+  "config": {
+    "label": "r1 (next-20d vol above its past 80th pct)",
+    "seeds": [
+      0,
+      1,
+      2,
+      3,
+      4
+    ],
+    "simulator": "axiom.decide.tasks.simulate_regime_market (normal + ood: 2x vol, Student-t(3))",
+    "start": 800,
+    "step": 5,
+    "synthetic": true
+  },
+  "created_utc": "2026-11-24T04:41:40+00:00",
+  "environment": {
+    "numpy": "2.5.5",
+    "platform": "Linux-6.18.44-fc-v819-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "scipy": "1.18.1"
+  },
+  "metrics": {
+    "per_seed": [
+      {
+        "label_rate": 0.24157303370786518,
+        "n_heavy_tail_2x_vol": 356,
+        "n_normal": 356,
+        "n_rows": 712,
+        "seed": 0
+      },
+      {
+        "label_rate": 0.1853932584269663,
+        "n_heavy_tail_2x_vol": 356,
+        "n_normal": 356,
+        "n_rows": 712,
+        "seed": 1
+      },
+      {
+        "label_rate": 0.18820224719101122,
+        "n_heavy_tail_2x_vol": 356,
+        "n_normal": 356,
+        "n_rows": 712,
+        "seed": 2
+      },
+      {
+        "label_rate": 0.17696629213483145,
+        "n_heavy_tail_2x_vol": 356,
+        "n_normal": 356,
+        "n_rows": 712,
+        "seed": 3
+      },
+      {
+        "label_rate": 0.2907303370786517,
+        "n_heavy_tail_2x_vol": 356,
+        "n_normal": 356,
+        "n_rows": 712,
+        "seed": 4
+      }
+    ]
+  },
+  "name": "decision_pipeline_sim_rows",
+  "provenance": {
+    "note": "simulated rows only; never evaluated as market data",
+    "seed": 0,
+    "source": "AXIOM simulate_regime_market + evidence builder",
+    "synthetic": true
+  },
+  "run_id": "e87a88165e76"
+}

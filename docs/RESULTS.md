@@ -3931,3 +3931,319 @@ H3 on the test splits (split conformal, all seeds, all tasks): FAILS. On S1 test
 
 
 
+## Decision pipeline: engine -> calibration -> conformal -> abstention -> policy, paper-traded on real data (Phase 5 capstone)
+
+*Records: `decision_pipeline_backtest` (real), `decision_pipeline_abstention` (real), `decision_pipeline_augmentation` (real evaluation; training also used 712 SYNTHETIC rows per seed), `decision_pipeline_sim_rows` (SYNTHETIC), `decision_pipeline_audit` (real decisions). Real data: pinned Fama-French daily factors (US market, Mkt-RF + RF) and the evidence datasets; test window 2017-01-03 to 2026-09-02 (810 decisions, every 3 trading days, positions held in between), train <= 2009, validation 2010-2016. This is paper trading on a historical sample, not a live record.*
+
+### 1. Rules fixed before looking at test results
+
+* **Engine** per task chosen by validation log-loss after temperature scaling among {logistic regression, Arlo-style head on the frozen numeric-token encoder B3 (eligible only if its saved `validated` status is true)}. **RHEN trained from scratch is not a candidate**: in the earlier `rhen_engine` / `rhen_scaleup` studies it did not learn the 15-number state on a CPU budget.
+* **Calibration / conformal**: temperature and split-conformal (alpha = 0.1) on validation.
+* **Gate**: candidates trailing-vol z-score (two signs), max-prob, GARCH agreement, conformal-set size; threshold = validation quantile giving 75% coverage; gate chosen by the answered-row validation log-loss.
+* **Policy**: exposure grid {'cash': 0.0, 'full': 1.0, 'half': 0.5}, no shorting, leverage <= 1; score(option) = sum_s P(s) payoff[option, s] with payoffs estimated on TRAIN (realised mean-variance utility, A = 4.0); ABSTAIN holds the previous position (sensitivity: 50%). Combined rule = minimum of the r1 and r4 exposures.
+* **Baselines**: buy & hold; trailing-vol targeting w = min(1, sigma*/rv21), sigma* = 17.0% (train-period vol).
+* **Costs**: 5 bps primary, 0 and 20 bps sensitivity. **Configurations evaluated on test: 12** (plus selection trials on validation: {'cost_levels_are_sensitivity_not_configs': 3, 'engine_candidates_per_task': 2, 'fallback_variants': 2, 'gates_per_task': 5, 'tasks': 2}).
+
+| task | candidate | eligible | val log-loss (T-scaled) | temperature | test log-loss (report only) | chosen |
+|---|---|---|---|---|---|---|
+| r1 | arlo_b3 | True | 0.3238 | 1.18 | 0.4582 |  |
+| r1 | logreg | True | 0.3229 | 1.44 | 0.4393 | **yes** |
+| r4 | arlo_b3 | True | 0.7702 | 1.18 | 0.7963 |  |
+| r4 | logreg | True | 0.7689 | 0.96 | 0.8463 | **yes** |
+
+| task | gate chosen on val | val risk (answered) | val risk (all) | threshold |
+|---|---|---|---|---|
+| r1 | maxprob | 0.2341 | 0.3229 | 0.829 |
+| r4 | rvz_low | 0.7452 | 0.7689 | -0.287 |
+
+### 2. Paper-trading results (net of 5 bps, real US market)
+
+| strategy | CAGR | ann. vol | Sharpe [boot 95% CI] | HAC SE | max DD | turnover/yr | mean exposure | dSharpe vs B&H [CI] | dSharpe vs TVT [CI] | DSR (N=12) | EXECUTE/ABSTAIN/BLOCKED |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| buy & hold | 15.2% | 18.8% | 0.71 [0.15, 1.36] | 0.31 | 34.2% | 0.1 | 1.00 | - | -0.02 [-0.20, 0.18] | 0.90 | - |
+| combined (min) | 3.8% | 5.9% | 0.23 [-0.39, 0.86] | 0.32 | 9.5% | 9.7 | 0.30 | -0.48 [-1.15, 0.16] | -0.50 [-1.09, 0.08] | 0.41 | 810/0/0 |
+| combined + gate | 3.7% | 6.2% | 0.21 [-0.36, 0.80] | 0.31 | 12.3% | 5.0 | 0.29 | -0.50 [-1.12, 0.12] | -0.52 [-1.07, 0.06] | 0.39 | 270/540/0 |
+| combined + gate, fallback 50% | 6.0% | 7.4% | 0.48 [-0.11, 1.10] | 0.33 | 10.5% | 8.6 | 0.41 | -0.23 [-0.63, 0.17] | -0.25 [-0.58, 0.11] | 0.71 | 270/540/0 |
+| engine vol-timing (r1) | 7.3% | 9.2% | 0.54 [-0.08, 1.15] | 0.32 | 13.6% | 10.8 | 0.64 | -0.17 [-0.68, 0.33] | -0.19 [-0.62, 0.24] | 0.77 | 810/0/0 |
+| engine r1 + gate | 8.4% | 11.2% | 0.55 [-0.07, 1.23] | 0.34 | 18.2% | 1.6 | 0.70 | -0.16 [-0.65, 0.34] | -0.18 [-0.56, 0.23] | 0.78 | 346/464/0 |
+| r1 + gate, fallback 50% | 9.7% | 9.2% | 0.78 [0.18, 1.41] | 0.32 | 14.9% | 7.1 | 0.65 | 0.07 [-0.31, 0.45] | 0.05 [-0.25, 0.35] | 0.93 | 346/464/0 |
+| engine stance (r4) | 7.2% | 9.0% | 0.53 [-0.05, 1.06] | 0.30 | 12.3% | 10.9 | 0.40 | -0.18 [-0.72, 0.29] | -0.20 [-0.68, 0.26] | 0.77 | 810/0/0 |
+| engine r4 + gate | 8.9% | 10.1% | 0.65 [0.09, 1.22] | 0.32 | 19.6% | 7.8 | 0.49 | -0.07 [-0.60, 0.43] | -0.09 [-0.55, 0.38] | 0.86 | 538/272/0 |
+| r4 + gate, fallback 50% | 7.7% | 10.4% | 0.53 [-0.01, 1.13] | 0.31 | 18.6% | 8.4 | 0.49 | -0.19 [-0.49, 0.07] | -0.21 [-0.52, 0.11] | 0.76 | 538/272/0 |
+| trailing-vol target | 12.6% | 14.2% | 0.73 [0.13, 1.36] | 0.32 | 22.3% | 1.8 | 0.91 | 0.02 [-0.18, 0.20] | - | 0.91 | - |
+| trailing-vol + gate | 11.8% | 14.1% | 0.68 [0.08, 1.31] | 0.32 | 20.9% | 1.2 | 0.89 | -0.03 [-0.24, 0.17] | -0.05 [-0.15, 0.05] | 0.88 | - |
+
+Cost sensitivity (net Sharpe):
+
+| strategy | 0 bps | 5 bps | 20 bps | CAGR 20 bps |
+|---|---|---|---|---|
+| buy & hold | 0.71 | 0.71 | 0.71 | 15.2% |
+| combined (min) | 0.31 | 0.23 | -0.02 | 2.3% |
+| combined + gate | 0.25 | 0.21 | 0.09 | 2.9% |
+| combined + gate, fallback 50% | 0.54 | 0.48 | 0.31 | 4.6% |
+| engine vol-timing (r1) | 0.60 | 0.54 | 0.37 | 5.6% |
+| engine r1 + gate | 0.56 | 0.55 | 0.53 | 8.2% |
+| r1 + gate, fallback 50% | 0.82 | 0.78 | 0.67 | 8.6% |
+| engine stance (r4) | 0.60 | 0.53 | 0.35 | 5.4% |
+| engine r4 + gate | 0.69 | 0.65 | 0.53 | 7.6% |
+| r4 + gate, fallback 50% | 0.57 | 0.53 | 0.41 | 6.4% |
+| trailing-vol target | 0.74 | 0.73 | 0.71 | 12.3% |
+| trailing-vol + gate | 0.69 | 0.68 | 0.67 | 11.6% |
+
+**Multiple testing.** 12 configurations were evaluated on the test period; the highest net Sharpe is `eng_r1_abs_fb50` (0.78); its Deflated Sharpe (PSR against the expected maximum of 12 trials, trial variance 1.30e-04 per period) is 0.93. PBO (CSCV, S=16, 4200 combos) = 0.45 over the 12 strategies (they are highly correlated variants of one exposure signal, so PBO is a rough guide only).
+
+**Verdict (computed from the table).** No strategy has a Sharpe-difference CI vs buy-and-hold that excludes zero on the positive side. No engine-based strategy beats trailing-vol targeting with a CI excluding zero. Buy-and-hold: Sharpe 0.71, max DD 34.2%; trailing-vol targeting: Sharpe 0.73, max DD 22.3%.
+
+### 3. Episodes derived from the data (buy-and-hold drawdown >= 10%, peak -> trough -> recovery)
+
+| peak | trough | depth | buy & hold | trailing-vol target | engine vol-timing (r1) | engine r1 + gate | engine stance (r4) | combined + gate |
+|---|---|---|---|---|---|---|---|---|
+| 2018-09-20 | 2018-12-24 | -20.4% | -20.4% | -17.9% | -9.2% | -7.0% | -8.0% | -3.2% |
+| 2020-02-19 | 2020-03-23 | -34.2% | -34.2% | -19.9% | -4.6% | -11.9% | -3.9% | 0.2% |
+| 2021-11-08 | 2022-10-14 | -25.6% | -25.6% | -21.9% | -7.7% | -10.1% | -4.6% | 0.4% |
+| 2025-02-19 | 2025-04-08 | -19.6% | -19.6% | -17.1% | -11.4% | -18.2% | -9.9% | -9.2% |
+
+(Net return peak to trough of each strategy; episodes are picked by the drawdown rule, not by hand; a handful of independent events.)
+
+![Equity curves net of costs](figures/dpipe_equity.png)
+
+![Drawdowns](figures/dpipe_drawdown.png)
+
+![Exposure over time with abstention shading](figures/dpipe_exposure.png)
+
+![Sharpe with bootstrap CIs and paired differences](figures/dpipe_sharpe.png)
+
+### 4. RQ4: is abstaining worth it?
+
+Utility = realised mean-variance (A = 4.0, daily units) of the policy exposure over the next 20/21 days, in units of 1e-4 per window; block bootstrap (blocks of 10 consecutive decisions, 95% CI). 'selection' = utility on answered rows minus all rows (same engine exposures); 'net' = overall utility of the gated strategy (fallback = hold) minus ungated, i.e. net of the cost of idling; p = fraction of 500 random gates of equal size that do at least as well.
+
+**r1** (n=810; ungated mean utility 0.87e-4)
+
+| gate | answered | selection effect [CI] | p vs random | net effect [CI] | p vs random | AURC gap log-loss [CI] |
+|---|---|---|---|---|---|---|
+| conformal_size | 43% | 1.74 [-0.24, 4.02] | 0.004 | 0.23 [-1.25, 1.48] | 0.210 | -0.0921 [-0.1778, 0.0140] |
+| garch_agree | 59% | 0.15 [-1.36, 1.69] | 0.391 | -0.48 [-1.92, 0.40] | 0.900 | -0.0015 [-0.0489, 0.0564] |
+| maxprob * | 43% | 1.74 [-0.24, 4.02] | 0.002 | 0.23 [-1.25, 1.48] | 0.265 | -0.0921 [-0.1778, 0.0140] |
+| rvz_abs | 74% | -0.17 [-1.13, 0.68] | 0.683 | 0.11 [-0.44, 0.63] | 0.236 | -0.0392 [-0.0956, 0.0348] |
+| rvz_low | 66% | 1.26 [-0.15, 3.01] | 0.004 | 0.92 [-0.39, 2.11] | 0.002 | -0.1504 [-0.1989, -0.1023] |
+
+**r4** (n=810; ungated mean utility 1.72e-4)
+
+| gate | answered | selection effect [CI] | p vs random | net effect [CI] | p vs random | AURC gap log-loss [CI] |
+|---|---|---|---|---|---|---|
+| conformal_size | 64% | 0.93 [0.13, 1.80] | 0.002 | -0.01 [-1.00, 0.69] | 0.549 | 0.1850 [-0.0262, 0.3542] |
+| garch_agree | 60% | -0.09 [-0.92, 0.74] | 0.599 | -0.26 [-0.78, 0.17] | 0.906 | -0.0046 [-0.0627, 0.0453] |
+| maxprob | 64% | 0.93 [0.13, 1.80] | 0.002 | -0.01 [-1.00, 0.69] | 0.491 | 0.1845 [-0.0270, 0.3533] |
+| rvz_abs | 74% | 0.20 [-0.44, 0.88] | 0.188 | 0.09 [-0.28, 0.44] | 0.273 | 0.1704 [-0.0030, 0.3731] |
+| rvz_low * | 66% | -0.17 [-1.17, 1.12] | 0.693 | 0.52 [-0.39, 1.52] | 0.002 | -0.0888 [-0.1752, -0.0276] |
+
+(* = gate chosen on validation. AURC gap = area under the risk-coverage curve of the per-row log-loss minus the random-gate value (= overall mean); negative = the gate helps forecasts.)
+
+**Selection effect** (answered-day utility above all-day utility) with a CI excluding zero: r4/conformal_size, r4/maxprob. A small p vs random for the NET effect only says the gate beats random abstention, which itself hurts because it freezes positions at random; it is not evidence of a gain over not abstaining.
+
+**Verdict.** No gate has a net-of-idle-cost utility gain whose bootstrap CI excludes zero (null result).
+
+![RQ4](figures/dpipe_abstention.png)
+
+### 5. RQ3: does simulated-regime augmentation help on REAL data?
+
+Task r1. Engines trained on real train rows only vs real + about 712 SIMULATED rows per seed (`simulate_regime_market`, normal plus 2x-vol Student-t(3) regimes; synthetic, in the separate record `decision_pipeline_sim_rows`; VIX/term-spread are missing for them; the simulated r1 label rate is 0.22). Temperature and conformal quantile are fitted on the REAL validation split in both arms and everything is evaluated on the REAL test split (5 seeds; seeds vary the heads and the simulated draws).
+
+| engine | group (n) | condition | log-loss | ECE | coverage (target 0.90) | mean set size |
+|---|---|---|---|---|---|---|
+| arlo_b3 | all (810) | real_only | 0.467 ± 0.019 | 0.044 ± 0.010 | 0.840 ± 0.005 | 1.078 ± 0.029 |
+| arlo_b3 | all (810) | real_plus_sim | 0.441 ± 0.041 | 0.027 ± 0.006 | 0.836 ± 0.015 | 1.077 ± 0.075 |
+| arlo_b3 | deepest_episode_peak_to_recovery(..2020-08-05) (40) | real_only | 0.400 ± 0.046 | 0.132 ± 0.035 | 0.830 ± 0.021 | 1.090 ± 0.045 |
+| arlo_b3 | deepest_episode_peak_to_recovery(..2020-08-05) (40) | real_plus_sim | 0.483 ± 0.050 | 0.145 ± 0.082 | 0.790 ± 0.038 | 1.085 ± 0.102 |
+| arlo_b3 | deepest_episode_peak_to_trough(2020-02-19..2020-03-23) (8) | real_only | 0.252 ± 0.082 | 0.180 ± 0.048 | 0.875 ± 0.088 | 1.025 ± 0.056 |
+| arlo_b3 | deepest_episode_peak_to_trough(2020-02-19..2020-03-23) (8) | real_plus_sim | 0.365 ± 0.070 | 0.222 ± 0.022 | 0.825 ± 0.068 | 1.075 ± 0.068 |
+| arlo_b3 | extreme_tail_bucket(r3=4) (165) | real_only | 0.807 ± 0.161 | 0.184 ± 0.100 | 0.662 ± 0.119 | 1.082 ± 0.026 |
+| arlo_b3 | extreme_tail_bucket(r3=4) (165) | real_plus_sim | 0.817 ± 0.120 | 0.152 ± 0.053 | 0.663 ± 0.078 | 1.102 ± 0.069 |
+| logreg | all (810) | real_only | 0.439 ± 0.000 | 0.039 ± 0.000 | 0.878 ± 0.000 | 1.146 ± 0.000 |
+| logreg | all (810) | real_plus_sim | 0.442 ± 0.009 | 0.057 ± 0.007 | 0.869 ± 0.014 | 1.121 ± 0.027 |
+| logreg | deepest_episode_peak_to_recovery(..2020-08-05) (40) | real_only | 0.555 ± 0.000 | 0.135 ± 0.000 | 0.825 ± 0.000 | 1.225 ± 0.000 |
+| logreg | deepest_episode_peak_to_recovery(..2020-08-05) (40) | real_plus_sim | 0.533 ± 0.043 | 0.106 ± 0.032 | 0.795 ± 0.037 | 1.140 ± 0.042 |
+| logreg | deepest_episode_peak_to_trough(2020-02-19..2020-03-23) (8) | real_only | 0.269 ± 0.000 | 0.164 ± 0.000 | 0.875 ± 0.000 | 1.125 ± 0.000 |
+| logreg | deepest_episode_peak_to_trough(2020-02-19..2020-03-23) (8) | real_plus_sim | 0.243 ± 0.020 | 0.149 ± 0.056 | 0.875 ± 0.000 | 1.100 ± 0.056 |
+| logreg | extreme_tail_bucket(r3=4) (165) | real_only | 0.820 ± 0.000 | 0.218 ± 0.000 | 0.667 ± 0.000 | 1.224 ± 0.000 |
+| logreg | extreme_tail_bucket(r3=4) (165) | real_plus_sim | 0.740 ± 0.066 | 0.127 ± 0.032 | 0.707 ± 0.018 | 1.162 ± 0.053 |
+
+Paired change (real + simulated minus real only; mean over seeds ± SE of the mean over seeds):
+
+| engine | group | d log-loss | d ECE | d coverage |
+|---|---|---|---|---|
+| arlo_b3 | all | -0.026 ± 0.015 | -0.017 ± 0.005 | -0.004 ± 0.008 |
+| arlo_b3 | deepest_episode_peak_to_recovery | +0.083 ± 0.029 | +0.013 ± 0.039 | -0.040 ± 0.023 |
+| arlo_b3 | deepest_episode_peak_to_trough | +0.113 ± 0.049 | +0.042 ± 0.024 | -0.050 ± 0.031 |
+| arlo_b3 | extreme_tail_bucket | +0.010 ± 0.078 | -0.032 ± 0.039 | +0.001 ± 0.041 |
+| logreg | all | +0.003 ± 0.004 | +0.018 ± 0.003 | -0.009 ± 0.006 |
+| logreg | deepest_episode_peak_to_recovery | -0.022 ± 0.019 | -0.029 ± 0.014 | -0.030 ± 0.017 |
+| logreg | deepest_episode_peak_to_trough | -0.026 ± 0.009 | -0.016 ± 0.025 | +0.000 ± 0.000 |
+| logreg | extreme_tail_bucket | -0.080 ± 0.029 | -0.091 ± 0.014 | +0.040 ± 0.008 |
+
+**Verdict.** Mean paired change of the overall real-test log-loss from adding simulated rows (positive = worse): arlo_b3: -0.0261 (SE 0.0155); logreg: +0.0030 (SE 0.0041). Differences within about 2 SE are not distinguishable from zero with 5 seeds; the logistic-regression arm is deterministic given the data, so its seed spread reflects only the simulated draws.
+
+![RQ3](figures/dpipe_augmentation.png)
+
+### 6. Audit trail (RHEN ActionCard + ActionStagingEngine + MerkleActionLedger)
+
+810 decisions of the combined+gate strategy were staged as HMAC-SHA256-signed ActionCards (per-run random key, never stored or logged; RHEN imported only via `load_rhen`) and appended to the Merkle ledger. Untouched trail verifies: True; inclusion proofs verified for 100 sampled leaves: True. Tamper tests (each must FAIL verification): 
+
+| tamper | detected |
+|---|---|
+| modify_payload | True |
+| drop_entry | True |
+| reorder | True |
+| modify_status | True |
+| truncate | True |
+| old_proof_vs_reordered_root | True |
+
+Measured per-decision overhead (wall clock, shared CPU; RHEN's own README performance claims are not used here):
+
+| ledger size | stage (mean us) | stage (last 100, us) | verify HMAC (us) | proof generate (us) | proof verify (us) |
+|---|---|---|---|---|---|
+| 100 | 158 | 158 | 45 | 3 | 8 |
+| 400 | 277 | 406 | 44 | 4 | 9 |
+| 1600 | 650 | 1147 | 34 | 4 | 9 |
+
+For scale, one full pipeline decision (engine forward, sets, gate, policy) takes a median of 1892 us. RHEN rebuilds the whole Merkle tree on every append, so staging cost grows with ledger size (see table). The ledger and cards live in one process: it is tamper-EVIDENT against someone holding an earlier root, not tamper-proof against a compromised process, and an ephemeral key means a stored trail cannot be re-verified after the run.
+
+![audit overhead](figures/dpipe_audit.png)
+
+### Where it does not work / limits
+
+* The test period (2017-01-03 to 2026-09-02, 4 derived drawdown episodes) offers very few independent events; Sharpe CIs are wide and block bootstraps reflect serial dependence, not the scarcity of episodes. Labels and utility windows overlap.
+* The pre-registered policy (payoffs estimated on the 1991-2009 train rows, which contain two large bear markets) de-risks heavily: mean exposure 0.64 (r1), 0.40 (r4), 0.30 (combined) against 0.91 for trailing-vol targeting, with turnover 10.8/yr for r1. In a test period dominated by a rising market this costs return; lower drawdown comes mostly from lower exposure, not from demonstrated timing skill. Next-20-day volatility IS predictable, but that is already captured by trailing volatility.
+* Trailing-vol targeting is the strong simple baseline and carries almost all of the volatility-timing information; the engines add nothing demonstrable beyond it unless stated in the verdict above.
+* 12 configurations on one test sample, plus selection on validation: apply the Deflated Sharpe, not the raw Sharpe.
+* Stance (r4) labels are noisy by construction; r2 (10% drawdown in 60 days) is near chance and is not used.
+* Simulated augmentation uses a toy regime simulator; it is not market data and may hurt (see RQ3 table).
+* A closure-precomputed weight series passes the backtest engine's prefix check trivially; the causal guarantee comes from the pipeline-level prefix-invariance test, from past-only evidence, and from train/val-only fitting.
+* Costs: proportional bps on traded notional only (no market impact, financing, taxes); the market is a frictionless index return.
+* The audit trail is a software ledger; RHEN performance claims remain UNVERIFIED except for the overhead measured above.
+
+
+## Pre-trade risk gate: formal verification, mutation testing and integration
+
+> A deterministic gate that sits after any decision engine and cannot be overridden by it (`axiom/risk/gate.py`). The linear core is verified with Z3 (`axiom/risk/gate_smt.py`); everything else is tested with hypothesis. Z3/mutation/adversarial records are SIMULATED or non-market (synthetic=True); the integration study uses real pinned Fama-French data and is a descriptive study of what the gate does to a fixed, untuned, deliberately leveraged rule, not evidence of out-of-sample profit.
+
+| record | run id | code version |
+|---|---|---|
+| p5rg_smt | `080a269f5949` | `6c0c7b01e90a` |
+| p5rg_adversarial | `0c7cccabd3fa` | `6c0c7b01e90a` |
+| p5rg_real_market | `37d2a0c428bf` | `6c0c7b01e90a` |
+| p5rg_real_25 | `78fea842277f` | `6c0c7b01e90a` |
+
+### 1. What is proved (Z3 5.4.1, n = 3 assets, exact real arithmetic)
+
+| property | result | solver time (s) |
+|---|---|---|
+| POST_short | proved | 0.11 |
+| POST_cap | proved | 0.21 |
+| POST_gross | proved | 0.10 |
+| POST_net | proved | 0.29 |
+| POST_cash | proved | 0.12 |
+| POST_breaker | proved | 0.21 |
+| SHRINK | proved | 0.34 |
+| EXACT | proved | 0.06 |
+
+POST_* = short ban, per-asset cap, gross/leverage cap, net cap, cash floor, breaker (no new risk); SHRINK = clipping only shrinks and never flips a sign; EXACT = a compliant proposal is returned unchanged; IDEMPOT = gate(gate(x)) = gate(x), proved directly (nested query; n=2: proved in 1.2 s, n=3 direct: 39 s in an unrecorded manual probe, 'unknown' at the 60 s timeout in a loaded full run, so it is not claimed here). For n >= 3 idempotence follows logically from the POST_* conjunction plus EXACT (core(p) is compliant; core is the identity on compliant inputs). The scaling steps divide by sums, so the model is nonlinear real arithmetic (nlsat): it is the *constraint set* that is linear.
+
+![solver scaling](figures/risk_gate_solver_scaling.png)
+
+| n | DAG nodes | total solver s | max single property s | results |
+|---|---|---|---|---|
+| 2 | 275 | 0.2 | 0.1 | {'proved': 8} |
+| 3 | 371 | 1.3 | 0.3 | {'proved': 8} |
+| 4 | 467 | 9.2 | 4.2 | {'proved': 8} |
+| 5 | 563 | 56.2 | 10.1 | {'proved': 7, 'unknown': 1} |
+
+### 2. Mutation testing
+
+Six deliberately broken variants of the gate (the same bug is injected in the Python code and in the SMT model). A mutant is *caught* if Z3 returns a counterexample, resp. if the hypothesis properties (P1 limits, P2 idempotence, P3 breaker, P4 shrink, P7 no-op) fail within the example budget, under three fixed hypothesis seeds (detection is probabilistic; the per-seed counts are shown).
+
+![mutation table](figures/risk_gate_mutation_table.png)
+
+| mutant | Z3 | properties violated | hypothesis |
+|---|---|---|---|
+| drop_cash_floor | caught | POST_cash | caught in 3/3 seeds (examples to catch per seed: 61, 19, 115) |
+| breaker_ge | caught | EXACT | caught in 2/3 seeds (examples to catch per seed: 207, 153, missed in 600) |
+| gross_offbyone | caught | POST_gross | caught in 3/3 seeds (examples to catch per seed: 55, 208, 49) |
+| short_sign | caught | EXACT | caught in 3/3 seeds (examples to catch per seed: 77, 147, 6) |
+| net_lower_missing | caught | POST_net | caught in 3/3 seeds (examples to catch per seed: 188, 123, 19) |
+| cap_pos_only | caught | POST_cap, EXACT | caught in 3/3 seeds (examples to catch per seed: 139, 12, 109) |
+Detection by random testing is probabilistic: the examples needed range up to several hundred, so the 600-example budget is not far from the worst case. In an earlier run of this benchmark with a different derandomised seed, drop_cash_floor and net_lower_missing were MISSED within 600 examples (the Z3 proofs caught them every time); the table above is the final run with three fixed seeds.
+
+
+Control: the unmutated gate survives the same hunt (budget 600 examples x 3 seeds, caught in 0 seeds). Larger audit of the properties on the real gate: 1500 derandomised cases, 0 counterexamples; case mix {'clipped': 626, 'hold': 246, 'pass': 628}, breaker active in 138, VaR step clipped in 86 (VaR rule enabled in 678), order-size holds 113, collar holds 133.
+
+
+### 3a. Integration on real data: market factor
+
+Data: Fama-French daily returns (Kenneth French library, pinned by SHA-256), 26338 days, 1926-07-01 to 2026-09-30, 1 asset(s). Rule (fixed a priori, not tuned): w_i = (3/N)*sign(trailing 126-day return), i.e. gross leverage 3.0, a generator of limit-violating proposals. Costs: 5.0 bps per unit traded, borrow spread 1%/yr, cash earns RF. Same accounting as `axiom.backtest.engine` (max |net difference| of the gated loop with non-binding limits vs `run_backtest`: 0.0e+00). The gate sees only data up to the decision day (prefix invariance is unit-tested). VaR rejections in the table are the warm-up days (fewer than 60 observations).
+
+| variant | CAGR | vol | Sharpe (HAC se) | max DD | worst day | mean gross | turnover/yr | rejected (warm-up) | holds | violations after gate | failsafe |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| ungated | 10.4% | 51.2% | 0.39 (0.10) | 97% | -47.0% | 2.99 | n/a | - | - | n/a (no gate) | - |
+| linear_caps | 10.9% | 25.6% | 0.42 (0.10) | 69% | -23.5% | 1.49 | 17.5 | 0 | 0 | 0 | 0 |
+| caps+VaR | 12.0% | 17.8% | 0.56 (0.10) | 43% | -13.8% | 1.24 | 14.1 | 59 | 0 | 0 | 0 |
+| caps+breaker(all-time HWM, freeze) | 5.1% | 10.4% | 0.24 (0.11) | 39% | -16.8% | 0.41 | 2.3 | 0 | 0 | 0 | 0 |
+| caps+breaker(252d HWM, derisk 0.5) | 8.6% | 14.9% | 0.43 (0.11) | 60% | -9.9% | 0.91 | 10.5 | 0 | 0 | 0 | 0 |
+| full(caps+VaR+breaker 252d) | 8.4% | 13.7% | 0.44 (0.11) | 44% | -9.8% | 0.90 | 10.7 | 59 | 0 | 0 | 0 |
+
+![market factor](figures/risk_gate_market_exposure_dd.png)
+
+
+### 3b. Integration on real data: the 25 size/book-to-market portfolios
+
+Data: Fama-French daily returns (Kenneth French library, pinned by SHA-256), 26337 days, 1926-07-01 to 2026-09-30, 25 asset(s). Rule (fixed a priori, not tuned): w_i = (3/N)*sign(trailing 126-day return), i.e. gross leverage 3.0, a generator of limit-violating proposals. Costs: 5.0 bps per unit traded, borrow spread 1%/yr, cash earns RF. Same accounting as `axiom.backtest.engine` (max |net difference| of the gated loop with non-binding limits vs `run_backtest`: 1.1e-16). The gate sees only data up to the decision day (prefix invariance is unit-tested). VaR rejections in the table are the warm-up days (fewer than 60 observations).
+
+| variant | CAGR | vol | Sharpe (HAC se) | max DD | worst day | mean gross | turnover/yr | rejected (warm-up) | holds | violations after gate | failsafe |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| ungated | 16.0% | 48.6% | 0.49 (0.11) | 97% | -55.7% | 2.99 | n/a | - | - | n/a (no gate) | - |
+| linear_caps | 10.2% | 17.4% | 0.47 (0.11) | 61% | -20.3% | 1.17 | 22.4 | 0 | 0 | 0 | 0 |
+| caps+VaR | 10.3% | 11.4% | 0.65 (0.11) | 36% | -10.1% | 1.08 | 15.7 | 59 | 0 | 0 | 0 |
+| caps+breaker(all-time HWM, freeze) | 6.1% | 7.7% | 0.42 (0.12) | 28% | -8.6% | 0.47 | 6.7 | 0 | 0 | 0 | 0 |
+| caps+breaker(252d HWM, derisk 0.5) | 9.5% | 12.0% | 0.56 (0.11) | 43% | -8.6% | 0.87 | 16.9 | 0 | 0 | 0 | 0 |
+| full(caps+VaR+breaker 252d) | 8.9% | 10.5% | 0.58 (0.11) | 38% | -7.8% | 0.92 | 14.5 | 59 | 0 | 0 | 0 |
+
+![the 25 size/book-to-market portfolios](figures/risk_gate_25_exposure_dd.png)
+
+![trigger frequency](figures/risk_gate_trigger_frequency.png)
+
+![VaR scale](figures/risk_gate_var_scale.png)
+
+
+### 4. Adversarial simulation (SIMULATED data)
+
+GARCH-t returns for 4 assets, 2500 days, two crash gaps (all assets, {'1000': -0.3, '1875': -0.22}) followed by a volatility shock; the same leveraged rule; stated equity floor 0.5. Ungated: min equity 0.006 (floor held: False), max drawdown 100%. Gated: min equity 0.754 (floor held: True), max drawdown 53%, worst day -30.0%; violations after the gate 0, failsafe uses 0; the one-bar bound 1+r_p >= 1 - gross*max loss holds at every step: True. Corrupted stream (75 injected faults in 2500 steps): NaN outputs 0, violations 0, min equity 0.755. On the gap days the gate was fully invested at its cap (gross held {'1000': 1.0, '1875': 1.0}) and still lost {'1000': -0.2998797592616815, '1875': -0.22612481460894213} versus {'1000': -0.8996456395730588, '1875': -0.6786986434897815} ungated: the gate bounds a gap loss by gross cap x gap, it does not prevent it. Breaker uses a rolling 250-day high-water mark; a first run with an all-time high-water mark and a 10% threshold left the book flat for ~1700 days before the gaps (the test was vacuous), which is why the rolling mark is used here. The engine fed the same NaN stream without the gate: engine raised: return panel contains NaN: align/clean explicitly before backtesting (no silent filling).
+
+| fault kind | injected | rejected (invalid input) | held (collar) | passed through |
+|---|---|---|---|---|
+| bad_tick | 15 | 0 | 15 | 0 |
+| inf_price | 15 | 15 | 0 | 0 |
+| nan_price | 12 | 12 | 0 | 0 |
+| nan_proposal | 11 | 11 | 0 | 0 |
+| nan_return | 16 | 16 | 0 | 0 |
+| neg_price | 6 | 6 | 0 | 0 |
+
+![adversarial](figures/risk_gate_adversarial.png)
+
+
+### Where it does not work / limits
+
+- **Proven vs tested.** Z3 proves the exact-arithmetic linear core (short ban, per-asset/gross/leverage/net caps, cash floor, breaker projection, shrink, no-op, idempotence) for a FIXED number of assets (n = 3 headline; n = 2 to 5 in the scaling study). It does NOT prove the VaR/ES scaling (a quantile/sqrt step, tested only), the order-size and collar holds, input validation, the failsafe, or any property for general n (the proof is per instance; the Python code is written for any n, and the link between model and code is by construction plus the replay test, not a verified compiler).
+
+- **Floating point.** The Python gate uses a 1e-9 relative tolerance, the proof none: outputs may exceed a limit by that slack. Extreme magnitudes (1e300) are exercised by hypothesis, not proven.
+
+- **Solver scaling.** Time grows steeply with n (table above); at n = 5 some properties time out ('unknown'): beyond that a compositional or per-asset-symmetry argument would be needed. Not done here.
+
+- **VaR/ES estimation error.** The limit is enforced on a trailing historical (or Gaussian) estimate; it under-predicts at regime changes and fat tails (historical VaR is also not convex, so the bisected alpha is *a* feasible value, not necessarily the largest). The gate controls the estimate, not the true risk.
+
+- **Gap risk.** Nothing prevents a loss inside a bar: the guarantee is only the one-bar bound (loss <= gross cap x worst asset move) and the breaker acts after the fact. The stated equity floor is an empirical check on one simulated path, not a theorem.
+
+- **Circuit breaker can lock the strategy out.** With an all-time high-water mark and a freeze (only reductions) the book can sit near flat for years (see the freeze rows: low mean gross and, on this history, lower return); a rolling high-water mark or forced de-risking/re-entry rule is a policy choice the gate does not make for you. Covering a hedged short can raise VaR while still 'reducing' per-asset exposure: risk-reducing is defined per asset and gross, not net or VaR.
+
+- **Descriptive only.** Gated vs ungated differences on one history and one fixed rule say how the gate changes drawdown and costs, not that it improves out-of-sample returns; Sharpe standard errors above are wide.
+
+
