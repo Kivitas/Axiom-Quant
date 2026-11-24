@@ -1,0 +1,11 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 7e960f7f255e8ba32abe1d9bfda6bcc702160bd595982fcaf786bfd858cc26fd # shrinks to cmds = [Limit { id: 1, side: Buy, price: 0, qty: 0, tif: Gtc, post_only: false }]
+cc 9e7f1da155140678450bb608356d7e7fba2bc72a77757b219e89cb10e0de22e2 # shrinks to cmds = [Limit { id: 1, side: Sell, price: 136, qty: 1, tif: Gtc, post_only: false }, Limit { id: 2, side: Sell, price: 136, qty: 1, tif: Gtc, post_only: false }]
+cc 98387e347f7a920db6159bf591b481a138c29f68e1cd6b6b43b7c941e2a8c9e1 # shrinks to cmds = [Limit { id: 1, side: Buy, price: 120, qty: 1, tif: Gtc, post_only: false }, Limit { id: 1, side: Buy, price: 120, qty: 1, tif: Gtc, post_only: false }, Limit { id: 1, side: Buy, price: 120, qty: 1, tif: Gtc, post_only: false }, Limit { id: 1, side: Buy, price: 120, qty: 1, tif: Gtc, post_only: false }, Limit { id: 2, side: Sell, price: 128, qty: 1, tif: Gtc, post_only: false }, Limit { id: 7, side: Sell, price: 120, qty: 2, tif: Gtc, post_only: false }, Replace { id: 7, price: 128, qty: 1 }]
+cc 8d2e0871d9b713c4dd4e6d1ce19f65b770fbbd1caa53bb416b7e6809996c71c8 # shrinks to cmds = [Limit { id: 6, side: Buy, price: 128, qty: 1, tif: Gtc, post_only: false }, Limit { id: 1, side: Buy, price: 120, qty: 1, tif: Gtc, post_only: false }, Replace { id: 6, price: 128, qty: 2 }]
+cc 77ca3c75efd2b5989e8ea98900a73915d75b3c60c82c1d50d42b80a3da4a2035 # shrinks to cmds = [Limit { id: 1, side: Buy, price: 129, qty: 4, tif: Gtc, post_only: false }, Limit { id: 11, side: Sell, price: 120, qty: 7, tif: Gtc, post_only: false }, Limit { id: 10, side: Sell, price: 135, qty: 23, tif: Gtc, post_only: false }, Market { id: 12, side: Buy, qty: 10 }, Replace { id: 10, price: 135, qty: 17 }]

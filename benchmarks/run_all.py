@@ -35,6 +35,7 @@ PHASE_MODULES = [
     ("phase5", "decide_data"), ("phase5", "execution"), ("phase5", "portfolio"),
     ("phase5", "arlo_head"), ("phase5", "rhen_engine"), ("phase5", "rhen_scaleup"),
     ("phase5", "decision_pipeline"), ("phase5", "risk_gate"),
+    ("phase6", "lob_engine"), ("phase6", "lob_formal"),
 ]
 
 PROV = lambda seed, note="": Provenance(synthetic=True, source="AXIOM simulators (numpy/scipy)", seed=seed, note=note)  # noqa: E731

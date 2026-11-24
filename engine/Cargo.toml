@@ -1,0 +1,48 @@
+[package]
+name = "axiom_engine"
+version = "0.1.0"
+edition = "2021"
+description = "AXIOM limit-order-book matching engine, lock-free queues and SIMD kernels (simulation research code)"
+publish = false
+
+[lib]
+name = "axiom_engine"
+path = "src/lib.rs"
+
+[[bin]]
+name = "axiom_engine"
+path = "src/bin/axiom_engine.rs"
+
+[[bin]]
+name = "axiom_bench"
+path = "src/bin/axiom_bench.rs"
+
+[features]
+# Deliberate bugs, used ONLY by the mutation check (never enable in normal builds).
+mutant_fifo = []   # new orders join the HEAD of their level (LIFO instead of FIFO)
+mutant_lock = []   # matching uses a strict price comparison, so locked/crossed books can rest
+mutant_ioc = []    # IOC remainder rests on the book instead of being cancelled
+mutant_prio = []   # replace keeps time priority even when the size is increased
+mutant_price = []  # fills execute at the taker limit price instead of the maker price
+
+[dependencies]
+hdrhistogram = { version = "7", default-features = false }
+libc = "0.2"
+
+[target.'cfg(loom)'.dependencies]
+loom = "0.7"
+
+[dev-dependencies]
+proptest = "1"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(loom)'] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+debug = false
+
+[profile.bench]
+inherits = "release"
