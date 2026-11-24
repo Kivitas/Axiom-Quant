@@ -1,0 +1,230 @@
+{
+  "code_version": "6e4f6014ae5f8512abc055e6273d82b55c1169fa",
+  "config": {
+    "batch": 8,
+    "deviations": "batch 8 (not 16); frontier 150 steps (not 1500); long run 300 steps (not 500/1500/4000), 1 seed (not 2); forced by ~0.04-0.12 s per training example-pass and the ~25 min cap",
+    "quick": false,
+    "rhen_commit": "db66a9d30a80bdf1a9f5823908bca66d30d2432f",
+    "threads": 2,
+    "wall_cap_seconds": 1500,
+    "wall_seconds": 1098.0374228954315
+  },
+  "created_utc": "2026-11-24T03:49:18+00:00",
+  "environment": {
+    "numpy": "2.5.5",
+    "platform": "Linux-6.18.44-fc-v819-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "scipy": "1.18.1"
+  },
+  "metrics": {
+    "r1": {
+      "baselines": {
+        "logreg": {
+          "accuracy": {
+            "hi": 0.88,
+            "lo": 0.748625,
+            "value": 0.82
+          },
+          "auroc": {
+            "hi": 0.8800834467055911,
+            "lo": 0.637649031275778,
+            "value": 0.7876868096166342
+          },
+          "brier": {
+            "hi": 0.18357310692229525,
+            "lo": 0.09115150451398901,
+            "value": 0.13544734077475323
+          },
+          "ece": {
+            "hi": 0.12872514340936667,
+            "lo": 0.03843105059917502,
+            "value": 0.05514267069772534
+          },
+          "log_loss": {
+            "hi": 0.6269517215482213,
+            "lo": 0.32443229589045347,
+            "value": 0.4624807235102483
+          }
+        },
+        "majority": {
+          "accuracy": {
+            "hi": 0.889125,
+            "lo": 0.6986249999999999,
+            "value": 0.81
+          },
+          "auroc": {
+            "hi": 0.5,
+            "lo": 0.5,
+            "value": 0.5
+          },
+          "brier": {
+            "hi": 0.2105862050551798,
+            "lo": 0.13726167675329298,
+            "value": 0.16771733713065146
+          },
+          "ece": {
+            "hi": 0.1966721698113209,
+            "lo": 0.016172169811320778,
+            "value": 0.11754716981132084
+          },
+          "log_loss": {
+            "hi": 0.6121146186809056,
+            "lo": 0.45750259988019815,
+            "value": 0.5217213714686809
+          }
+        },
+        "rvz_logit": {
+          "accuracy": {
+            "hi": 0.895,
+            "lo": 0.738625,
+            "value": 0.82
+          },
+          "auroc": {
+            "hi": 0.8910778632855758,
+            "lo": 0.7042995657922353,
+            "value": 0.8109974009096816
+          },
+          "brier": {
+            "hi": 0.17218134886756659,
+            "lo": 0.08594569703579123,
+            "value": 0.12698711257926282
+          },
+          "ece": {
+            "hi": 0.10337811291534119,
+            "lo": 0.0302169838778233,
+            "value": 0.0511356929331257
+          },
+          "log_loss": {
+            "hi": 0.5161647657362951,
+            "lo": 0.29955522867974826,
+            "value": 0.4050992335476603
+          }
+        }
+      },
+      "batch": 8,
+      "best_lr": 0.003,
+      "cause_single_feature": {
+        "curve": [
+          {
+            "step": 50,
+            "train_loss": 0.7159515131544322,
+            "val_ll": 0.5797878744297692
+          },
+          {
+            "step": 100,
+            "train_loss": 0.628638875533361,
+            "val_ll": 0.48148199725266905
+          },
+          {
+            "step": 150,
+            "train_loss": 0.768312893024413,
+            "val_ll": 0.4321041106577355
+          }
+        ],
+        "feature": "rv21_z",
+        "steps": 150,
+        "test": {
+          "accuracy": 0.825,
+          "auroc": 0.797514619883041,
+          "balanced_accuracy": 0.6905458089668616,
+          "brier": 0.12630563540402154,
+          "ece": 0.053777381181716884,
+          "f1_yes": 0.5070422535211268,
+          "log_loss": 0.39636928377931413
+        },
+        "train_seconds": 55.027248041998064
+      },
+      "learned_beyond_majority": false,
+      "long": {
+        "best_step": 225,
+        "curve": [
+          {
+            "step": 75,
+            "train_loss": 0.7393360253050923,
+            "val_ll": 0.4959605325237909
+          },
+          {
+            "step": 150,
+            "train_loss": 0.7659038583189249,
+            "val_ll": 0.6187725071551096
+          },
+          {
+            "step": 225,
+            "train_loss": 0.7275171502307057,
+            "val_ll": 0.48941246379269215
+          },
+          {
+            "step": 300,
+            "train_loss": 0.7383588048815727,
+            "val_ll": 0.5752003436346018
+          }
+        ],
+        "metrics": {
+          "test": {
+            "accuracy": 0.81,
+            "auroc": 0.5102339181286549,
+            "balanced_accuracy": 0.5,
+            "brier": 0.165975473994375,
+            "ece": 0.07502914547920227,
+            "f1_yes": 0.0,
+            "log_loss": 0.5164455947502473
+          }
+        },
+        "n_params": 3911066,
+        "n_test": 200,
+        "pred_class_rates": [
+          200,
+          0
+        ],
+        "train_seconds": 210.60645289000786
+      },
+      "long_steps": 300,
+      "pilot_steps": 100,
+      "pilots": [
+        {
+          "best_val_ll": 0.4873667075072793,
+          "curve": [
+            {
+              "step": 50,
+              "train_loss": 0.7234512636996806,
+              "val_ll": 0.4873667075072793
+            },
+            {
+              "step": 100,
+              "train_loss": 0.7150969845801591,
+              "val_ll": 0.4894558125053431
+            }
+          ],
+          "lr": 0.001,
+          "train_seconds": 72.31386667100378
+        },
+        {
+          "best_val_ll": 0.4615307286362147,
+          "curve": [
+            {
+              "step": 50,
+              "train_loss": 0.7413552549853921,
+              "val_ll": 0.47764436715643244
+            },
+            {
+              "step": 100,
+              "train_loss": 0.6800182895734906,
+              "val_ll": 0.4615307286362147
+            }
+          ],
+          "lr": 0.003,
+          "train_seconds": 67.17218225299621
+        }
+      ],
+      "task": "r1_vol_high_next_20d"
+    }
+  },
+  "name": "rhen_scaleup_real",
+  "provenance": {
+    "note": "RHEN tiny scale-up on R1, single seed, 300 steps; research only. | french_F-F_Research_Data_Factors_daily.zip@96c23b88e651, french_25_Portfolios_5x5_Daily.zip@820936bd3087, fred_VIXCLS.csv@5fdb14015c8f, fred_T10Y2Y.csv@00aeefcd36ff, fred_BAMLH0A0HYM2.csv@bc168c032a4e",
+    "seed": null,
+    "source": "french_F-F_Research_Data_Factors_daily.zip; french_25_Portfolios_5x5_Daily.zip; fred_VIXCLS.csv; fred_T10Y2Y.csv; fred_BAMLH0A0HYM2.csv",
+    "synthetic": false
+  },
+  "run_id": "0c9c9e2ac262"
+}

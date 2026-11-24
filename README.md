@@ -2,7 +2,7 @@
 
 **A reproducible, physics-informed quantitative research platform.** Stochastic calculus, PDEs, quasi-Monte Carlo, Malliavin/likelihood-ratio Greeks, random matrix theory and rough volatility, each validated against a known answer and benchmarked with its failures reported.
 
-> **Status: v0.5-alpha (Phases 1-4 complete; Phase 5 in progress).** Phases 1-2 run on simulated data; Phase 3 adds real public data (FRED/ALFRED, Fama-French) pinned by SHA-256 in `data/MANIFEST.json`, kept strictly separate from simulations in every record. Nothing here is financial advice. See [LIMITATIONS.md](LIMITATIONS.md) and the full [roadmap](docs/PLAN.md).
+> **Status: v0.5-alpha (Phases 1-4 complete; Phase 5: engines done, decision pipeline in progress).** Phases 1-2 run on simulated data; Phase 3 adds real public data (FRED/ALFRED, Fama-French) pinned by SHA-256 in `data/MANIFEST.json`, kept strictly separate from simulations in every record. Nothing here is financial advice. See [LIMITATIONS.md](LIMITATIONS.md) and the full [roadmap](docs/PLAN.md).
 
 ## What is implemented in v0.1
 
@@ -35,6 +35,7 @@
 | Decision tasks (inputs to the decision engine) | past-only evidence builder (no look-ahead, tested), five typed task families (one simulated with known regimes and an out-of-distribution split, four on real data), hardened classification metrics, classical baselines and volatility-based abstention gates | metrics match scikit-learn; prefix-invariance of evidence; **the informative task is next-20-day volatility; a 10% drawdown within 60 days is near chance for every model; every learned model loses to the majority class on the noisy "stance" label** |
 | Optimal execution | Almgren-Chriss (discrete and continuous, linear and nonlinear impact), Obizhaeva-Wang transient impact, Avellaneda-Stoikov HJB market making, a mean-field execution game | closed forms vs numerical optimisation and Monte Carlo of the stated price process; **simulated only (no real order-book data available), the Avellaneda-Stoikov closed-form skew overstates the exact HJB solution, and the MFG fixed point diverges without damping** |
 | Portfolio construction | mean-variance, min-variance, risk parity, CVaR LP, Kelly, HRP/HERC, Black-Litterman, vol targeting, regime allocation; a real out-of-sample study with the true number of configurations counted | KKT/closed forms, LP duality, prefix invariance; **nothing robustly and materially beats 1/N after costs and multiple-testing correction** |
+| Decision engines (RHEN, Arlo-style head) | RHEN pinned as a git submodule (MIT, unmodified) with a typed wrapper; a standalone MIT port of the Arlo latent-slot head on frozen encoders (a small text encoder and a numeric-token encoder), a hybrid with temperature scaling, conformal sets, free-energy out-of-distribution scoring and a `validated` status saved with the checkpoint | pre-registered hypotheses with failures reported: **RHEN trained from scratch on a CPU budget shows no skill on the full 15-number state (the likeliest cause is the length of the rendered state; RHEN at scale or pretrained is untested); the Arlo-style head matches logistic regression on the informative volatility task (AUROC 0.80 vs 0.79, within wide intervals) at about 1 ms per decision; option-set attention and eight slots did not reliably help; free-energy scoring detects the simulated distribution shift (AUROC 0.85 vs 0.52 for max-softmax)** |
 | Provenance | run registry, `synthetic` flag, code version in every record and figure | tests; figures are built only from recorded JSON |
 
 **Results** (figures and tables, generated from recorded runs): [docs/RESULTS.md](docs/RESULTS.md)
@@ -43,7 +44,7 @@
 
 ## Not implemented yet (see the roadmap)
 
-the RHEN + Arlo decision engine, the Rust matching engine, quantum algorithms (QAE/QAOA), game theory, and the automated paper builder. These are planned, not claimed. Halton sequences and Dupire local-vol calibration are also not in this release.
+the end-to-end decision pipeline and risk gate, the Rust matching engine, quantum algorithms (QAE/QAOA), game theory, and the automated paper builder. These are planned, not claimed. Halton sequences and Dupire local-vol calibration are also not in this release.
 
 ## Quickstart
 

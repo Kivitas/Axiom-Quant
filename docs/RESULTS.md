@@ -3470,3 +3470,464 @@ Cost sensitivity (net Sharpe at 0 / 5 / 20 bps) and sub-periods (net 5 bps Sharp
 - Algorithm descriptions (HRP/HERC/BL/GP) are from memory of the literature and are UNVERIFIED against the papers; the HERC variant is simplified.
 
 
+## Arlo decision head on frozen encoders + RHEN calibration (Phase 5, wave B)
+
+> Records `arlo_head_synthetic` (run `9ba12c6a6dd0`, SIMULATED S1: says nothing about real markets) and `arlo_head_real` (run `3b4275fcd55d`, REAL US data, test 2017+). **Counted configurations:** 66 head trainings (= task x encoder x rendering x K x option-attention x seed) and 6 B3 pretrainings; seeds [0, 1, 2]. Budget: head <= 30 epochs with early stopping (patience 8), B3 pretraining 1200 steps per (domain, seed), 2 CPU threads. Seeds are the only source of spread: the data splits are fixed and there are few independent market episodes. Every model outputs canonical-order probabilities and is scored with `baselines.eval_stat` / `conformal_eval` / `risk_coverage_ci`-style functions on the same splits as the recorded classical baselines.
+
+The head is a standalone MIT port of Arlo's Choice/Noul (`axiom/decide/arlo_head.py`, provenance in `NOTICE.md`; the relicensing statement is UNVERIFIED by the assistant). The backbone runs once; hidden states are cached (fix of ARLO-02). Backbones: **B2** `google/bert_uncased_L-2_H-128_A-2` @ `30b0a37ccaaa` (4,385,920 frozen parameters, reads a text rendering of the evidence) and **B3** an own numeric-token transformer pretrained by masked-value prediction on TRAIN states only. R3 is not run: r3_tail_risk_level (score primitive not implemented by the head).
+
+### Pre-registered hypotheses: outcome
+
+| id | claim (criterion pre-registered in `arlo_head.py`) | outcome | evidence |
+|---|---|---|---|
+| H6 | r1: head within 0.03 AUROC and 0.05 log-loss of logreg at <= 5 ms/decision | **HOLDS** | logreg AUROC 0.794, log-loss 0.449; B3: AUROC 0.800, log-loss 0.436, latency 1.2 ms; B2: AUROC 0.534, log-loss 0.505, latency 3.8 ms |
+| H7 | option-set attention beats independent scoring on s1 AND r4 (>= 2 SE) | **FAILS** | s1: +0.0005 (SE 0.0013); r4: +0.0027 (SE 0.0008) (log-loss, independent minus attention) |
+| H8 | K=8 beats K=1 on a majority of s1, r1, r4 (>= 2 SE) | **FAILS** | s1: +0.0284 (SE 0.0167); r1: +0.0525 (SE 0.0202); r4: -0.0114 (SE 0.0063) |
+| H2a | free energy beats max-softmax for the S1 shift (CI of the AUROC difference excludes 0) | **HOLDS** | B3 numeric tokens: energy 0.850 vs msp 0.524, diff +0.327 [+0.261, +0.376]; B2 tiny BERT (text): energy 0.686 vs msp 0.580, diff +0.105 [+0.023, +0.180]; logreg msp 0.392 |
+| H2b | split conformal covers on S1 test, loses coverage on test_ood; adaptive closer to 0.90 on test_ood | **FAILS** | B3 numeric tokens: split 0.917 -> 0.266, adaptive 0.905 -> 0.818; B2 tiny BERT (text): split 0.879 -> 0.611, adaptive 0.896 -> 0.885 |
+| H3 | hybrid abstention has lower selective error than the best volatility gate at its own coverage (r1) | **FAILS** | B3 numeric tokens: hybrid 0.171 vs best vol gate 0.173 at coverage 1.00; B2 tiny BERT (text): hybrid 0.204 vs best vol gate 0.204 at coverage 1.00 |
+
+SE = standard error of the mean of the per-seed paired differences (3 seeds, so these tests have little power; a FAIL means 'criterion not met', not 'proven equal').
+
+### Head quality vs the classical baselines (test, 95% block-bootstrap CIs for baselines; seed mean ± sd for heads)
+
+**S1 (simulated 4-class regime)**
+
+| model | accuracy | log_loss | brier | ece | macro_f1 | auroc_ovr |
+|---|---|---|---|---|---|---|
+| majority (recorded baseline, CI) | 0.338 [0.244, 0.426] | 1.266 [1.216, 1.335] | 0.702 [0.683, 0.727] | 0.003 [0.004, 0.102] | 0.126 [0.098, 0.149] | 0.500 [0.500, 0.500] |
+| logreg (recorded baseline, CI) | 0.782 [0.746, 0.820] | 0.595 [0.515, 0.662] | 0.327 [0.284, 0.362] | 0.049 [0.032, 0.083] | 0.770 [0.726, 0.808] | 0.930 [0.917, 0.946] |
+| hgb (recorded baseline, CI) | 0.777 [0.742, 0.812] | 0.597 [0.519, 0.671] | 0.331 [0.286, 0.371] | 0.021 [0.017, 0.050] | 0.754 [0.710, 0.788] | 0.925 [0.908, 0.941] |
+| rv21_logit (recorded baseline, CI) | 0.731 [0.701, 0.772] | 0.741 [0.658, 0.808] | 0.409 [0.360, 0.442] | 0.059 [0.042, 0.099] | 0.714 [0.665, 0.755] | 0.893 [0.875, 0.913] |
+| relative_logit (recorded baseline, CI) | 0.688 [0.647, 0.738] | 0.768 [0.681, 0.829] | 0.439 [0.388, 0.477] | 0.054 [0.038, 0.096] | 0.687 [0.641, 0.730] | 0.886 [0.866, 0.909] |
+| **head B3 numeric tokens, T-scaled** (seed mean ± sd, n=3) | 0.764 ± 0.013 | 0.613 ± 0.016 | 0.343 ± 0.013 | 0.032 ± 0.020 | 0.757 ± 0.007 | 0.926 ± 0.003 |
+| **head B2 tiny BERT (text), T-scaled** (seed mean ± sd, n=3) | 0.689 ± 0.010 | 0.747 ± 0.009 | 0.422 ± 0.009 | 0.054 ± 0.005 | 0.674 ± 0.016 | 0.888 ± 0.002 |
+
+![S1 comparison](figures/arlo_cmp_synth.png)
+
+
+**r1_vol_high_next_20d** (train n=1590)
+
+| model | accuracy | log_loss | brier | ece | auroc | balanced_accuracy |
+|---|---|---|---|---|---|---|
+| majority (recorded baseline, CI) | 0.798 [0.690, 0.871] | 0.532 [0.472, 0.619] | 0.173 [0.144, 0.214] | 0.105 [0.009, 0.179] | 0.500 [0.500, 0.500] | 0.500 [0.500, 0.500] |
+| logreg (recorded baseline, CI) | 0.825 [0.771, 0.874] | 0.449 [0.340, 0.573] | 0.136 [0.102, 0.173] | 0.034 [0.023, 0.085] | 0.794 [0.662, 0.884] | 0.722 [0.650, 0.787] |
+| hgb (recorded baseline, CI) | 0.815 [0.748, 0.872] | 0.453 [0.350, 0.582] | 0.139 [0.105, 0.180] | 0.043 [0.025, 0.090] | 0.797 [0.698, 0.876] | 0.716 [0.629, 0.792] |
+| rv21_logit (recorded baseline, CI) | 0.811 [0.736, 0.880] | 0.455 [0.373, 0.547] | 0.142 [0.109, 0.178] | 0.072 [0.043, 0.128] | 0.772 [0.648, 0.870] | 0.704 [0.613, 0.792] |
+| relative_logit (recorded baseline, CI) | 0.796 [0.720, 0.861] | 0.426 [0.327, 0.538] | 0.134 [0.100, 0.174] | 0.046 [0.031, 0.090] | 0.792 [0.696, 0.879] | 0.681 [0.599, 0.762] |
+| **head B3 numeric tokens, T-scaled** (seed mean ± sd, n=3) | 0.827 ± 0.026 | 0.436 ± 0.021 | 0.136 ± 0.011 | 0.040 ± 0.008 | 0.800 ± 0.016 | 0.744 ± 0.021 |
+| **head B2 tiny BERT (text), T-scaled** (seed mean ± sd, n=3) | 0.796 ± 0.003 | 0.505 ± 0.017 | 0.159 ± 0.009 | 0.054 ± 0.002 | 0.534 ± 0.144 | 0.533 ± 0.057 |
+
+**r2_drawdown_10pct_next_60d** (train n=1577)
+
+| model | accuracy | log_loss | brier | ece | auroc | balanced_accuracy |
+|---|---|---|---|---|---|---|
+| majority (recorded baseline, CI) | 0.813 [0.691, 0.898] | 0.482 [0.360, 0.657] | 0.152 [0.100, 0.227] | 0.006 [0.002, 0.119] | 0.500 [0.500, 0.500] | 0.500 [0.500, 0.500] |
+| logreg (recorded baseline, CI) | 0.754 [0.642, 0.845] | 0.603 [0.418, 0.853] | 0.189 [0.125, 0.269] | 0.091 [0.043, 0.192] | 0.596 [0.450, 0.727] | 0.541 [0.468, 0.634] |
+| hgb (recorded baseline, CI) | 0.735 [0.606, 0.829] | 0.694 [0.426, 1.078] | 0.190 [0.127, 0.271] | 0.119 [0.056, 0.229] | 0.569 [0.422, 0.718] | 0.530 [0.439, 0.635] |
+| rv21_logit (recorded baseline, CI) | 0.769 [0.655, 0.865] | 0.538 [0.348, 0.768] | 0.163 [0.101, 0.239] | 0.065 [0.033, 0.172] | 0.620 [0.463, 0.784] | 0.517 [0.466, 0.579] |
+| relative_logit (recorded baseline, CI) | 0.808 [0.712, 0.877] | 0.485 [0.321, 0.677] | 0.142 [0.095, 0.202] | 0.049 [0.035, 0.119] | 0.666 [0.500, 0.820] | 0.595 [0.498, 0.702] |
+| **head B3 numeric tokens, T-scaled** (seed mean ± sd, n=3) | 0.770 ± 0.053 | 0.532 ± 0.041 | 0.172 ± 0.017 | 0.079 ± 0.030 | 0.574 ± 0.014 | 0.525 ± 0.023 |
+| **head B2 tiny BERT (text), T-scaled** (seed mean ± sd, n=3) | 0.813 ± 0.000 | 0.489 ± 0.011 | 0.154 ± 0.002 | 0.031 ± 0.011 | 0.511 ± 0.035 | 0.500 ± 0.000 |
+
+**r4_stance** (train n=1590)
+
+| model | accuracy | log_loss | brier | ece | macro_f1 | auroc_ovr |
+|---|---|---|---|---|---|---|
+| majority (recorded baseline, CI) | 0.638 [0.567, 0.705] | 0.761 [0.728, 0.798] | 0.490 [0.469, 0.516] | 0.079 [0.012, 0.146] | 0.260 [0.241, 0.276] | 0.500 [0.500, 0.500] |
+| logreg (recorded baseline, CI) | 0.552 [0.483, 0.609] | 0.844 [0.766, 0.982] | 0.546 [0.502, 0.610] | 0.048 [0.037, 0.131] | 0.314 [0.275, 0.351] | 0.530 [0.464, 0.598] |
+| hgb (recorded baseline, CI) | 0.519 [0.456, 0.582] | 0.832 [0.780, 0.899] | 0.552 [0.512, 0.602] | 0.091 [0.048, 0.160] | 0.318 [0.274, 0.356] | 0.516 [0.452, 0.568] |
+| rv21_logit (recorded baseline, CI) | 0.617 [0.542, 0.684] | 0.763 [0.725, 0.803] | 0.492 [0.467, 0.519] | 0.063 [0.019, 0.132] | 0.257 [0.236, 0.274] | 0.543 [0.462, 0.614] |
+| relative_logit (recorded baseline, CI) | 0.623 [0.556, 0.682] | 0.762 [0.722, 0.807] | 0.491 [0.461, 0.522] | 0.048 [0.017, 0.114] | 0.345 [0.294, 0.393] | 0.548 [0.473, 0.615] |
+| **head B3 numeric tokens, T-scaled** (seed mean ± sd, n=3) | 0.607 ± 0.021 | 0.772 ± 0.021 | 0.500 ± 0.017 | 0.046 ± 0.009 | 0.271 ± 0.016 | 0.511 ± 0.033 |
+| **head B2 tiny BERT (text), T-scaled** (seed mean ± sd, n=3) | 0.638 ± 0.000 | 0.753 ± 0.002 | 0.484 ± 0.001 | 0.048 ± 0.007 | 0.260 ± 0.000 | 0.524 ± 0.019 |
+
+![real comparison](figures/arlo_cmp_real.png)
+
+### Learning curves
+
+![S1](figures/arlo_lc_synth.png)
+
+![real](figures/arlo_lc_real.png)
+
+B3 pretraining (masked-value prediction on train states, MSE in probit-rank units; 1.0 = predicting the marginal):
+
+| domain | seed | masked MSE | marginal MSE | train states | seconds |
+|---|---|---|---|---|---|
+| s1 | 0 | 0.226 | 1.001 | 3000 | 20.0 |
+| s1 | 1 | 0.212 | 1.002 | 3000 | 20.4 |
+| s1 | 2 | 0.216 | 1.003 | 3000 | 19.2 |
+| real | 0 | 0.187 | 0.993 | 1590 | 19.7 |
+| real | 1 | 0.169 | 0.988 | 1590 | 19.4 |
+| real | 2 | 0.174 | 1.032 | 1590 | 19.0 |
+
+### Numeric-rendering study (HYPOTHESIS: a text encoder reads numbers poorly)
+
+**s1_regime** (test, T-scaled head, seed mean ± sd; B3 numeric-native for comparison)
+
+| input | accuracy | log loss | ece |
+|---|---|---|---|
+| B2 raw | 0.689 ± 0.010 | 0.747 ± 0.009 | 0.054 ± 0.005 |
+| B2 digits2 | 0.692 ± 0.010 | 0.759 ± 0.018 | 0.036 ± 0.010 |
+| B2 bucket | 0.728 ± 0.006 | 0.660 ± 0.027 | 0.053 ± 0.023 |
+| B2 rank | 0.730 ± 0.032 | 0.701 ± 0.071 | 0.036 ± 0.007 |
+| B3 numeric tokens | 0.764 ± 0.013 | 0.613 ± 0.016 | 0.032 ± 0.020 |
+| logreg (baseline) | 0.782 [0.746, 0.820] | 0.595 [0.515, 0.662] | 0.049 [0.032, 0.083] |
+
+![rendering s1_regime](figures/arlo_render_s1.png)
+
+**r1_vol_high_next_20d** (test, T-scaled head, seed mean ± sd; B3 numeric-native for comparison)
+
+| input | auroc | log loss | ece |
+|---|---|---|---|
+| B2 raw | 0.534 ± 0.144 | 0.505 ± 0.017 | 0.054 ± 0.002 |
+| B2 digits2 | 0.684 ± 0.040 | 0.528 ± 0.031 | 0.040 ± 0.007 |
+| B2 bucket | 0.794 ± 0.012 | 0.406 ± 0.015 | 0.033 ± 0.024 |
+| B2 rank | 0.802 ± 0.003 | 0.410 ± 0.013 | 0.040 ± 0.008 |
+| B3 numeric tokens | 0.800 ± 0.016 | 0.436 ± 0.021 | 0.040 ± 0.008 |
+| logreg (baseline) | 0.794 [0.662, 0.884] | 0.449 [0.340, 0.573] | 0.034 [0.023, 0.085] |
+
+![rendering r1_vol_high_next_20d](figures/arlo_render_r1.png)
+
+### Ablations (K slots, option-set attention)
+
+![synthetic](figures/arlo_abl_synth.png)
+
+![real](figures/arlo_abl_real.png)
+
+| task | ablation | mean diff (test log-loss, ablation - full) | SE | per-seed | criterion met |
+|---|---|---|---|---|---|
+| s1_regime | option_attention_B2 | -0.0187 | 0.0139 | -0.004, -0.006, -0.047 | False |
+| s1_regime | option_attention_B3 | +0.0005 | 0.0013 | +0.003, -0.000, -0.001 | False |
+| s1_regime | slots_K1_vs_K8_B2 | +0.0292 | 0.0285 | -0.003, +0.086, +0.005 | False |
+| s1_regime | slots_K1_vs_K8_B3 | +0.0284 | 0.0167 | +0.032, +0.055, -0.002 | False |
+| r1_vol_high_next_20d | slots_K1_vs_K8_B3 | +0.0525 | 0.0202 | +0.048, +0.089, +0.020 | True |
+| r2_drawdown_10pct_next_60d | slots_K1_vs_K8_B3 | -0.0044 | 0.0345 | -0.070, +0.009, +0.047 | False |
+| r4_stance | option_attention_B3 | +0.0027 | 0.0008 | +0.004, +0.002, +0.002 | True |
+| r4_stance | slots_K1_vs_K8_B3 | -0.0114 | 0.0063 | -0.022, +0.000, -0.013 | False |
+
+### Hybrid: calibration, conformal sets, abstention, `validated` status
+
+Temperature scaling (RHEN `RhenCalibrator`) and the conformal quantile are fitted on val; the status is checked on the second half of val with a first-half fit against pre-set tolerances (ECE <= 0.10, coverage >= 0.90 - 2 binomial SE) and saved in the checkpoint (reload checked: equal status after `ArloHybrid.load`).
+
+| task | encoder | seeds validated | val check ECE (2nd half) | val check coverage | test ECE raw -> T-scaled | reload status equal (seed 0) |
+|---|---|---|---|---|---|---|
+| s1_regime | B3 numeric tokens | 3/3 | 0.026 ± 0.009 | 0.899 ± 0.001 | 0.032 ± 0.011 -> 0.032 ± 0.020 | True |
+| s1_regime | B2 tiny BERT (text) | 1/3 | 0.031 ± 0.001 | 0.866 ± 0.006 | 0.047 ± 0.010 -> 0.054 ± 0.005 | True |
+| r1_vol_high_next_20d | B3 numeric tokens | 2/3 | 0.056 ± 0.003 | 0.874 ± 0.010 | 0.045 ± 0.010 -> 0.040 ± 0.008 | True |
+| r1_vol_high_next_20d | B2 tiny BERT (text) | 2/3 | 0.033 ± 0.050 | 0.896 ± 0.041 | 0.044 ± 0.027 -> 0.054 ± 0.002 | True |
+| r2_drawdown_10pct_next_60d | B3 numeric tokens | 3/3 | 0.069 ± 0.006 | 0.910 ± 0.014 | 0.082 ± 0.019 -> 0.079 ± 0.030 | True |
+| r2_drawdown_10pct_next_60d | B2 tiny BERT (text) | 3/3 | 0.061 ± 0.009 | 0.911 ± 0.007 | 0.033 ± 0.021 -> 0.031 ± 0.011 | True |
+| r4_stance | B3 numeric tokens | 1/3 | 0.061 ± 0.027 | 0.800 ± 0.087 | 0.061 ± 0.020 -> 0.046 ± 0.009 | True |
+| r4_stance | B2 tiny BERT (text) | 0/3 | 0.011 ± 0.007 | 0.813 ± 0.040 | 0.055 ± 0.005 -> 0.048 ± 0.007 | True |
+
+![reliability S1](figures/arlo_rel_synth.png)
+
+![reliability real](figures/arlo_rel_real.png)
+
+**Conformal coverage (alpha = 0.1)**: RHEN split conformal and RHEN adaptive conformal (label delay = horizon/step), seed means. Split sets equal `metrics.split_conformal` exactly in every run: True.
+
+| task | split | encoder | split coverage | split size | adaptive coverage | adaptive size |
+|---|---|---|---|---|---|---|
+| s1_regime | test | B3 numeric tokens | 0.917 ± 0.007 | 1.54 ± 0.01 | 0.905 ± 0.002 | 1.49 ± 0.03 |
+| s1_regime | test_ood | B3 numeric tokens | 0.266 ± 0.037 | 1.60 ± 0.03 | 0.818 ± 0.048 | 2.90 ± 0.07 |
+| s1_regime | test | B2 tiny BERT (text) | 0.879 ± 0.003 | 1.59 ± 0.03 | 0.896 ± 0.001 | 1.70 ± 0.01 |
+| s1_regime | test_ood | B2 tiny BERT (text) | 0.611 ± 0.015 | 1.75 ± 0.04 | 0.885 ± 0.001 | 2.71 ± 0.03 |
+| r1_vol_high_next_20d | test | B3 numeric tokens | 0.850 ± 0.019 | 1.06 ± 0.07 | 0.898 ± 0.005 | 1.23 ± 0.06 |
+| r1_vol_high_next_20d | test | B2 tiny BERT (text) | 0.865 ± 0.028 | 1.31 ± 0.16 | 0.921 ± 0.005 | 1.32 ± 0.02 |
+| r2_drawdown_10pct_next_60d | test | B3 numeric tokens | 0.909 ± 0.010 | 1.45 ± 0.04 | 0.887 ± 0.004 | 1.51 ± 0.02 |
+| r2_drawdown_10pct_next_60d | test | B2 tiny BERT (text) | 0.875 ± 0.014 | 1.30 ± 0.04 | 0.881 ± 0.002 | 1.45 ± 0.05 |
+| r4_stance | test | B3 numeric tokens | 0.885 ± 0.029 | 1.74 ± 0.07 | 0.897 ± 0.001 | 1.79 ± 0.02 |
+| r4_stance | test | B2 tiny BERT (text) | 0.914 ± 0.009 | 1.81 ± 0.04 | 0.898 ± 0.000 | 1.76 ± 0.03 |
+
+![conformal S1](figures/arlo_conf_synth.png)
+
+![conformal real](figures/arlo_conf_real.png)
+
+**OOD detection on S1 (test_ood positive, seed 0 with 95% block-bootstrap CIs)**
+
+| encoder | AUROC free energy | AUROC max-softmax (T-scaled) | AUROC max-softmax (raw) | diff energy - msp [CI] | hybrid abstain rate test -> test_ood |
+|---|---|---|---|---|---|
+| B3 numeric tokens | 0.850 [0.803, 0.900] | 0.524 [0.474, 0.586] | 0.523 | +0.327 [+0.261, +0.376] | 0.09 -> 0.29 |
+| B2 tiny BERT (text) | 0.686 [0.630, 0.737] | 0.580 [0.527, 0.634] | 0.581 | +0.105 [+0.023, +0.180] | 0.06 -> 0.29 |
+
+Reference: logreg max-softmax AUROC 0.392.
+
+![OOD ROC](figures/arlo_ood_roc.png)
+
+**Abstention (test)**: the hybrid's verdict (ANSWER/ABSTAIN from RHEN's `GeometricAbstentionGate`: free energy, empty conformal set, convex-hull distance) against the volatility-based gates of `baselines.py`, all evaluated on the SAME head's errors, at the coverage the hybrid itself keeps. Seed means; the error of answering everything is shown for reference.
+
+| task | encoder | coverage kept | overall error | hybrid risk | abs_rvz | low_vol | garch_agree | maxprob | random |
+|---|---|---|---|---|---|---|---|---|---|
+| r1_vol_high_next_20d | B3 numeric tokens | 1.00 ± 0.01 | 0.173 ± 0.026 | 0.171 ± 0.027 | 0.173 ± 0.026 | 0.173 ± 0.026 | 0.173 ± 0.026 | 0.171 ± 0.027 | 0.173 ± 0.026 |
+| r1_vol_high_next_20d | B2 tiny BERT (text) | 1.00 ± 0.00 | 0.204 ± 0.003 | 0.204 ± 0.003 | 0.204 ± 0.003 | 0.204 ± 0.003 | 0.204 ± 0.003 | 0.204 ± 0.003 | 0.204 ± 0.003 |
+| r2_drawdown_10pct_next_60d | B3 numeric tokens | 1.00 ± 0.00 | 0.230 ± 0.053 | 0.230 ± 0.053 | 0.230 ± 0.053 | 0.230 ± 0.053 | 0.230 ± 0.053 | 0.230 ± 0.053 | 0.230 ± 0.053 |
+| r2_drawdown_10pct_next_60d | B2 tiny BERT (text) | 1.00 ± 0.00 | 0.187 ± 0.000 | 0.187 ± 0.000 | 0.187 ± 0.000 | 0.187 ± 0.000 | 0.187 ± 0.000 | 0.187 ± 0.000 | 0.187 ± 0.000 |
+| r4_stance | B3 numeric tokens | 0.75 ± 0.04 | 0.393 ± 0.021 | 0.379 ± 0.023 | 0.398 ± 0.024 | 0.367 ± 0.028 | 0.397 ± 0.025 | 0.377 ± 0.025 | 0.390 ± 0.021 |
+| r4_stance | B2 tiny BERT (text) | 0.92 ± 0.00 | 0.362 ± 0.000 | 0.363 ± 0.003 | 0.377 ± 0.001 | 0.363 ± 0.001 | 0.372 ± 0.001 | 0.361 ± 0.002 | 0.360 ± 0.005 |
+| s1_regime | B3 numeric tokens | 0.93 ± 0.02 | 0.236 ± 0.013 | 0.233 ± 0.010 | 0.235 ± 0.011 | 0.235 ± 0.016 | 0.249 ± 0.010 | 0.216 ± 0.022 | 0.236 ± 0.014 |
+| s1_regime | B2 tiny BERT (text) | 0.92 ± 0.02 | 0.311 ± 0.010 | 0.301 ± 0.008 | 0.308 ± 0.012 | 0.305 ± 0.005 | 0.329 ± 0.010 | 0.286 ± 0.016 | 0.312 ± 0.015 |
+
+![risk coverage real](figures/arlo_rc_real.png)
+
+![risk coverage S1 OOD](figures/arlo_rc_synth.png)
+
+**AURC (lower is better), test, seed mean ± sd, on the same head's errors**
+
+| task | encoder | maxprob | conformal_size | neg_energy | abs_rvz | low_vol | garch_agree | random |
+|---|---|---|---|---|---|---|---|---|
+| r1_vol_high_next_20d | B3 numeric tokens | 0.097 ± 0.005 | 0.106 ± 0.020 | n/a | 0.195 ± 0.017 | 0.080 ± 0.009 | 0.158 ± 0.028 | 0.174 ± 0.047 |
+| r1_vol_high_next_20d | B2 tiny BERT (text) | 0.194 ± 0.053 | 0.194 ± 0.053 | n/a | 0.286 ± 0.015 | 0.084 ± 0.008 | 0.190 ± 0.010 | 0.197 ± 0.018 |
+| r2_drawdown_10pct_next_60d | B3 numeric tokens | 0.162 ± 0.026 | 0.162 ± 0.026 | n/a | 0.285 ± 0.061 | 0.127 ± 0.015 | 0.236 ± 0.064 | 0.239 ± 0.074 |
+| r2_drawdown_10pct_next_60d | B2 tiny BERT (text) | 0.194 ± 0.018 | 0.194 ± 0.018 | n/a | 0.185 ± 0.000 | 0.119 ± 0.000 | 0.193 ± 0.000 | 0.184 ± 0.004 |
+| r4_stance | B3 numeric tokens | 0.367 ± 0.049 | 0.369 ± 0.047 | 0.391 ± 0.044 | 0.429 ± 0.023 | 0.363 ± 0.034 | 0.390 ± 0.024 | 0.385 ± 0.025 |
+| r4_stance | B2 tiny BERT (text) | 0.349 ± 0.008 | 0.350 ± 0.009 | 0.363 ± 0.008 | 0.338 ± 0.000 | 0.343 ± 0.000 | 0.367 ± 0.000 | 0.354 ± 0.011 |
+| s1_regime | B3 numeric tokens | 0.115 ± 0.009 | 0.116 ± 0.009 | 0.176 ± 0.035 | 0.183 ± 0.005 | 0.150 ± 0.002 | 0.256 ± 0.019 | 0.227 ± 0.021 |
+| s1_regime | B2 tiny BERT (text) | 0.163 ± 0.007 | 0.164 ± 0.006 | 0.236 ± 0.048 | 0.252 ± 0.024 | 0.194 ± 0.016 | 0.357 ± 0.009 | 0.295 ± 0.022 |
+
+### Parameters, training time and latency (batch of 1, 2 CPU threads, median ms)
+
+| task | head | params | train s (mean) | B3 end-to-end | B3 head only | B2 end-to-end | B2 head only | logreg predict | logreg params |
+|---|---|---|---|---|---|---|---|---|---|
+| s1_regime | B3 head / B2 head | 42,181 / 70,725 | 3.7 | 1.28 | 0.40 | 3.39 | 0.50 | 0.27 | 52 |
+| r1_vol_high_next_20d | B3 head / B2 head | 41,925 / 70,725 | 1.1 | 1.22 | 0.27 | 3.79 | 0.31 | 0.31 | 16 |
+| r4_stance | B3 head / B2 head | 42,117 / 70,725 | 1.8 | 1.32 | 0.55 | 3.34 | 0.52 | 0.25 | 48 |
+
+Frozen backbone parameters (not trained): tiny BERT 4,385,920; B3 encoder 84,481. A later comparison with the standalone RHEN worker's numbers is left to the orchestrator.
+
+**ARLO-02 saving (measured, B2, one decision, choice tasks)**: 
+s1_regime: 556 tokens (prefix recomputed for 4 options) vs 136 (prefix once); latency 11.4 ms (N forwards), 6.4 ms (one batch) vs 2.9 ms -> x4.0 / x2.2; r4_stance: 482 tokens (prefix recomputed for 3 options) vs 150 (prefix once); latency 8.9 ms (N forwards), 6.4 ms (one batch) vs 2.4 ms -> x3.8 / x2.7. The option texts here stand in for the original's prefix+option sequences; the tiny BERT is bidirectional so this measures compute, not equal outputs.
+
+![ARLO-02 S1](figures/arlo_latency_synth.png)
+
+![ARLO-02 real](figures/arlo_latency_real.png)
+
+### Where it does not work / limits
+
+- No claim that the head beats the classical numeric baselines is supported. r1: best head (B3) AUROC 0.800 vs logreg 0.794 (H6 HOLDS: it matches, well inside the baselines' wide CIs, on a task whose signal is trailing volatility; B2 with raw numbers is unstable, see the rendering table). S1: B3 accuracy 0.764 vs logreg 0.782. On r2 and r4 (near chance / noisy) there is nothing learnable above the baselines' level and the majority class is hard to beat; what the hybrid adds there is calibrated probabilities, conformal sets and an explicit verdict, not accuracy.
+- H3 is close to vacuous on the binary tasks: the verdict almost never abstains (free energy is undefined for the Noul head and empty conformal sets are rare), so 'hybrid risk' equals the risk of answering everything; the informative comparison is the AURC table below and the risk-coverage curves of the head's own max-probability and conformal-size gates against the volatility gates.
+- Head training overfits fast on the real tasks (validation loss rises after 0-6 epochs, see learning curves); early stopping on the small val split picks the epoch, and several runs are unstable across seeds (large seed sd for B2 raw on r1).
+- A frozen text encoder reads numbers through word-pieces; the rendering study above shows whether any rendering closes the gap to the numeric-native B3 (see the table: differences within seed spread are not evidence). B3 itself is tiny and pretrained on a few thousand states; its masked-value loss only shows it learned the marginal/correlation structure of the 15 evidence numbers.
+- All hypothesis tests use 3 seeds on fixed splits: SEs are of the seed mean only and understate the uncertainty from the few independent market episodes; real-data CIs for the baselines are block-bootstrap CIs and the head's seed spread is not comparable to them.
+- The `validated` status is only as good as the tolerances (pre-set, ECE <= 0.10, binomial coverage) and the small, autocorrelated, time-ordered val split; a PASS is not a guarantee under shift (S1 test_ood shows coverage loss). The free-energy detector is defined only for the choice head (not the binary Noul head); the hull detector uses the head's steered query vs the option vectors and its threshold is a val quantile, so about 5% of in-distribution states are flagged by construction.
+- R3 (5-level score) is not covered (only Choice and Noul are implemented). B2 weights are public (pretrained on text, not on market data); Hugging Face model id and revision are in the record config. S1 is a simulator: its OOD result says nothing about real regime shifts.
+
+## RHEN as a decision engine: first measured evidence (rhen_engine)
+
+> Records `rhen_engine_real` (run `857f44d561f6`, REAL US data) and `rhen_engine_synthetic` (run `62a043eaa683`, SIMULATED S1 market). RHEN (MIT, submodule `third_party/rhen` @ `db66a9d`) ships no weights, so everything here is a TINY config trained FROM SCRATCH with RHEN's own `Trainer` on a THIN budget: 50 optimiser steps x batch 4 (about 200 example-passes, i.e. 0.07 epoch of S1), 3 seeds. This measures an untuned thin-budget RHEN, not RHEN's potential at scale. Research, not investment advice.
+
+**Configurations tried:** 31 training runs in the recorded benchmark (+ 5 unrecorded pilot runs while choosing the learning rate and checking the toy task: toy x>0 100 steps lr 2e-3 (loss falls, acc 1.0); r1 raw 60 steps lr 1e-3; s1 raw 100 steps lr 1e-3; s1 raw 100 steps lr 4e-3; s1 bins 100 steps lr 1e-3). One recipe (lr 0.002, no other tuning) is used everywhere; nothing was tuned on test. Wall time of the recorded benchmark: synthetic 7.1 min + real 12.8 min on 2 shared CPU threads (about twice the 8-10 min target: the model is evaluated one example per forward pass).
+
+### 1. Sanity and cost
+
+* Parameters (tiny preset, vocabulary included): **3,911,066**; training time per run 16.1 ± 1.0 [15.5, 17.3] s (S1); real tasks 17.5 ± 0.5 [17.1, 18.0] s (R1).
+* Toy task (label = sign of one number; 100 steps): RHEN's training loss goes from 0.842 to 0.360, test accuracy 1.000, log-loss 0.140: the training pipeline and the canonical-class mapping work.
+* Determinism: repeated inference max |dP| = 0.0e+00; retraining with the same seed max |dP| = 0.0e+00.
+* **Our measured CPU inference latency** (2 threads, tiny config, not RHEN's unmeasured targets): batch 1, one question: median 31 ms, p95 37 ms; back-to-back 27 ms/call (RHEN's packer has no cross-example batching, so 'batched' means sequential throughput). Joint call with up to 4 questions: median 53 ms.
+
+![latency](figures/rhen_latency.png)
+
+![learning curves](figures/rhen_learning_curves.png)
+
+**Is the thin budget the whole story?** One S1 run with 240 steps (4.8x the benchmark budget, seed 0): best validation step 240, test accuracy 0.347 (log-loss 1.261) versus 0.351 ± 0.008 [0.347, 0.360] at the standard budget.
+
+### 2. Test-split results vs classical baselines (RHEN: mean ± sd [min, max] over seeds)
+
+**R1 vol high 20d** (n = 203 evenly spaced test rows; baselines scored on the same rows, 95% block-bootstrap CI)
+
+| model | accuracy | log_loss | brier | ece | auroc |
+|---|---|---|---|---|---|
+| hgb | 0.803 [0.709, 0.868] | 0.479 [0.373, 0.641] | 0.147 [0.113, 0.200] | 0.043 [0.027, 0.122] | 0.778 [0.663, 0.859] |
+| knn | 0.783 [0.695, 0.847] | 0.787 [0.408, 1.249] | 0.158 [0.121, 0.210] | 0.053 [0.031, 0.116] | 0.778 [0.659, 0.856] |
+| logreg | 0.808 [0.739, 0.857] | 0.458 [0.355, 0.617] | 0.142 [0.109, 0.195] | 0.055 [0.026, 0.124] | 0.788 [0.669, 0.864] |
+| majority | 0.793 [0.669, 0.873] | 0.535 [0.470, 0.636] | 0.174 [0.143, 0.222] | 0.101 [0.003, 0.181] | 0.500 [0.500, 0.500] |
+| relative_logit | 0.803 [0.723, 0.868] | 0.430 [0.321, 0.581] | 0.135 [0.096, 0.185] | 0.069 [0.040, 0.120] | 0.794 [0.694, 0.874] |
+| rv21_logit | 0.823 [0.723, 0.893] | 0.453 [0.380, 0.566] | 0.141 [0.112, 0.186] | 0.083 [0.045, 0.138] | 0.779 [0.664, 0.875] |
+| rvz_logit | 0.823 [0.738, 0.884] | 0.415 [0.328, 0.534] | 0.129 [0.094, 0.175] | 0.063 [0.040, 0.117] | 0.810 [0.720, 0.883] |
+| **RHEN tiny** | 0.793 ± 0.000 [0.793, 0.793] | 0.523 ± 0.018 [0.510, 0.544] | 0.169 ± 0.007 [0.164, 0.178] | 0.056 ± 0.058 [0.002, 0.118] | 0.526 ± 0.146 [0.385, 0.677] |
+| RHEN + temperature (fit on val) | 0.793 ± 0.000 [0.793, 0.793] | 0.519 ± 0.000 [0.519, 0.519] | 0.167 ± 0.000 [0.167, 0.167] | 0.052 ± 0.000 [0.052, 0.052] | 0.526 ± 0.146 [0.385, 0.677] |
+
+**R2 drawdown 60d** (n = 200 evenly spaced test rows; baselines scored on the same rows, 95% block-bootstrap CI)
+
+| model | accuracy | log_loss | brier | ece | auroc |
+|---|---|---|---|---|---|
+| hgb | 0.735 [0.577, 0.835] | 0.675 [0.395, 1.098] | 0.186 [0.124, 0.290] | 0.115 [0.042, 0.225] | 0.572 [0.415, 0.726] |
+| knn | 0.765 [0.612, 0.861] | 2.282 [0.877, 4.617] | 0.182 [0.108, 0.292] | 0.121 [0.062, 0.233] | 0.561 [0.396, 0.711] |
+| logreg | 0.750 [0.610, 0.846] | 0.599 [0.375, 0.904] | 0.186 [0.114, 0.291] | 0.114 [0.055, 0.243] | 0.600 [0.434, 0.741] |
+| majority | 0.815 [0.681, 0.911] | 0.479 [0.341, 0.671] | 0.151 [0.092, 0.233] | 0.008 [0.002, 0.134] | 0.500 [0.500, 0.500] |
+| relative_logit | 0.800 [0.679, 0.895] | 0.498 [0.281, 0.779] | 0.146 [0.077, 0.228] | 0.052 [0.026, 0.135] | 0.647 [0.463, 0.827] |
+| rv21_logit | 0.770 [0.625, 0.881] | 0.532 [0.324, 0.841] | 0.160 [0.090, 0.257] | 0.084 [0.046, 0.200] | 0.610 [0.435, 0.771] |
+| rvz_logit | 0.810 [0.672, 0.910] | 0.466 [0.303, 0.688] | 0.148 [0.083, 0.237] | 0.042 [0.027, 0.156] | 0.637 [0.504, 0.769] |
+| **RHEN tiny** | 0.815 ± 0.000 [0.815, 0.815] | 0.485 ± 0.009 [0.479, 0.496] | 0.153 ± 0.003 [0.151, 0.157] | 0.034 ± 0.039 [0.005, 0.078] | 0.519 ± 0.019 [0.496, 0.532] |
+| RHEN + temperature (fit on val) | 0.815 ± 0.000 [0.815, 0.815] | 0.480 ± 0.000 [0.480, 0.480] | 0.151 ± 0.000 [0.151, 0.151] | 0.017 ± 0.000 [0.016, 0.017] | 0.519 ± 0.019 [0.496, 0.532] |
+
+**R3 tail level** (n = 203 evenly spaced test rows; baselines scored on the same rows, 95% block-bootstrap CI)
+
+| model | accuracy | log_loss | brier | ece | auroc_ovr |
+|---|---|---|---|---|---|
+| hgb | 0.320 [0.229, 0.400] | 1.616 [1.428, 1.840] | 0.806 [0.716, 0.896] | 0.191 [0.128, 0.276] | 0.642 [0.576, 0.708] |
+| knn | 0.350 [0.262, 0.446] | 4.685 [3.381, 6.011] | 0.815 [0.723, 0.905] | 0.215 [0.142, 0.299] | 0.643 [0.582, 0.703] |
+| logreg | 0.320 [0.236, 0.415] | 1.498 [1.351, 1.638] | 0.759 [0.693, 0.823] | 0.173 [0.132, 0.227] | 0.664 [0.593, 0.714] |
+| majority | 0.207 [0.127, 0.331] | 1.690 [1.611, 1.777] | 0.831 [0.798, 0.869] | 0.101 [0.003, 0.181] | 0.500 [0.500, 0.500] |
+| relative_logit | 0.355 [0.271, 0.448] | 1.507 [1.385, 1.643] | 0.761 [0.700, 0.817] | 0.096 [0.064, 0.161] | 0.676 [0.610, 0.721] |
+| rv21_logit | 0.310 [0.202, 0.420] | 1.552 [1.404, 1.710] | 0.775 [0.707, 0.850] | 0.156 [0.091, 0.238] | 0.643 [0.576, 0.698] |
+| rvz_logit | 0.335 [0.236, 0.438] | 1.510 [1.387, 1.640] | 0.766 [0.701, 0.835] | 0.126 [0.082, 0.203] | 0.659 [0.592, 0.711] |
+| **RHEN tiny** | 0.207 ± 0.000 [0.207, 0.207] | 1.613 ± 0.004 [1.609, 1.617] | 0.801 ± 0.001 [0.800, 0.803] | 0.008 ± 0.005 [0.002, 0.013] | 0.562 ± 0.055 [0.498, 0.598] |
+| RHEN + temperature (fit on val) | 0.207 ± 0.000 [0.207, 0.207] | 1.610 ± 0.000 [1.609, 1.610] | 0.800 ± 0.000 [0.800, 0.800] | 0.005 ± 0.002 [0.003, 0.006] | 0.562 ± 0.056 [0.498, 0.599] |
+
+**R4 stance** (n = 203 evenly spaced test rows; baselines scored on the same rows, 95% block-bootstrap CI)
+
+| model | accuracy | log_loss | brier | ece | auroc_ovr |
+|---|---|---|---|---|---|
+| hgb | 0.507 [0.424, 0.576] | 0.829 [0.768, 0.886] | 0.556 [0.516, 0.600] | 0.100 [0.067, 0.186] | 0.525 [0.448, 0.622] |
+| knn | 0.586 [0.478, 0.665] | 0.935 [0.717, 1.359] | 0.519 [0.463, 0.585] | 0.040 [0.040, 0.142] | 0.554 [0.469, 0.643] |
+| logreg | 0.547 [0.463, 0.632] | 0.850 [0.736, 1.019] | 0.549 [0.486, 0.635] | 0.070 [0.031, 0.162] | 0.501 [0.426, 0.578] |
+| majority | 0.635 [0.550, 0.707] | 0.759 [0.710, 0.821] | 0.490 [0.461, 0.525] | 0.076 [0.002, 0.148] | 0.500 [0.500, 0.500] |
+| relative_logit | 0.596 [0.512, 0.666] | 0.772 [0.717, 0.841] | 0.500 [0.468, 0.536] | 0.049 [0.020, 0.120] | 0.488 [0.391, 0.548] |
+| rv21_logit | 0.616 [0.521, 0.701] | 0.761 [0.704, 0.831] | 0.492 [0.458, 0.531] | 0.058 [0.019, 0.141] | 0.543 [0.454, 0.613] |
+| rvz_logit | 0.635 [0.550, 0.707] | 0.758 [0.706, 0.823] | 0.490 [0.459, 0.526] | 0.075 [0.003, 0.144] | 0.550 [0.467, 0.621] |
+| **RHEN tiny** | 0.537 ± 0.171 [0.340, 0.635] | 0.801 ± 0.057 [0.764, 0.866] | 0.498 ± 0.024 [0.483, 0.525] | 0.072 ± 0.077 [0.018, 0.160] | 0.502 ± 0.034 [0.474, 0.540] |
+| RHEN + temperature (fit on val) | 0.537 ± 0.171 [0.340, 0.635] | 0.771 ± 0.018 [0.761, 0.792] | 0.500 ± 0.021 [0.485, 0.524] | 0.086 ± 0.057 [0.040, 0.150] | 0.505 ± 0.032 [0.482, 0.541] |
+
+**S1 regime (synthetic)** (n = 150 evenly spaced test rows; baselines scored on the same rows, 95% block-bootstrap CI)
+
+| model | accuracy | log_loss | brier | ece |
+|---|---|---|---|---|
+| hgb | 0.773 [0.713, 0.840] | 0.680 [0.502, 0.872] | 0.352 [0.268, 0.437] | 0.049 [0.037, 0.137] |
+| knn | 0.740 [0.673, 0.802] | 1.263 [0.548, 1.997] | 0.369 [0.292, 0.449] | 0.055 [0.038, 0.120] |
+| logreg | 0.787 [0.720, 0.840] | 0.631 [0.464, 0.827] | 0.328 [0.255, 0.401] | 0.059 [0.051, 0.132] |
+| majority | 0.347 [0.233, 0.457] | 1.256 [1.199, 1.325] | 0.699 [0.676, 0.723] | 0.005 [0.001, 0.128] |
+| relative_logit | 0.693 [0.605, 0.767] | 0.787 [0.653, 0.944] | 0.432 [0.365, 0.504] | 0.051 [0.032, 0.122] |
+| rv21_logit | 0.740 [0.685, 0.800] | 0.764 [0.588, 0.944] | 0.391 [0.322, 0.459] | 0.062 [0.041, 0.135] |
+| rvz_logit | 0.647 [0.568, 0.720] | 0.810 [0.698, 0.934] | 0.452 [0.386, 0.524] | 0.060 [0.045, 0.140] |
+| **RHEN tiny** | 0.351 ± 0.008 [0.347, 0.360] | 1.259 ± 0.008 [1.253, 1.268] | 0.699 ± 0.003 [0.696, 0.701] | 0.019 ± 0.005 [0.014, 0.024] |
+| RHEN + temperature (fit on val) | 0.351 ± 0.008 [0.347, 0.360] | 1.263 ± 0.002 [1.260, 1.264] | 0.701 ± 0.002 [0.699, 0.702] | 0.035 ± 0.010 [0.024, 0.043] |
+
+**Reading the tables.**
+
+* R1 vol high 20d: RHEN predicts one single class for every test row in 3/3 seeds; auroc 0.526 ± 0.146 [0.385, 0.677] (0.5 = no ranking information).
+* R2 drawdown 60d: RHEN predicts one single class for every test row in 3/3 seeds; auroc 0.519 ± 0.019 [0.496, 0.532] (0.5 = no ranking information).
+* R3 tail level: RHEN predicts one single class for every test row in 3/3 seeds; auroc_ovr 0.562 ± 0.055 [0.498, 0.598] (0.5 = no ranking information).
+* R4 stance: RHEN predicts one single class for every test row in 3/3 seeds; auroc_ovr 0.502 ± 0.034 [0.474, 0.540] (0.5 = no ranking information).
+* S1 regime (synthetic): RHEN predicts one single class for every test row in 2/3 seeds; accuracy 0.351 ± 0.008 [0.347, 0.360] (majority-class accuracy is the floor).
+* Overall 14/15 (task, seed) runs collapse to a constant class prediction. A near-constant predictor has low ECE and a log-loss near the prior's by construction, so those columns are NOT evidence of useful calibration.
+
+![comparison](figures/rhen_comparison.png)
+
+![reliability](figures/rhen_reliability.png)
+
+### 3. Pre-registered hypotheses
+
+**H1 (competitive on selective risk, not on raw accuracy)** FAILS: (a) AURC not above the best baseline's CI on 3/5 tasks; (b) relative AURC gap smaller than relative error gap on 0/5 tasks.
+
+| task | RHEN AURC (seed mean) | best baseline (gate model) AURC [CI] | RHEN error | baseline error | AURC gap | error gap | (a) | (b) |
+|---|---|---|---|---|---|---|---|---|
+| R1 vol high 20d | 0.174 | 0.107 [0.058, 0.200] (logreg) | 0.207 | 0.192 | +62.0% | +7.7% | yes | no |
+| R2 drawdown 60d | 0.168 | 0.188 [0.067, 0.400] (hgb) | 0.185 | 0.265 | -10.2% | -30.2% | yes | no |
+| R3 tail level | 0.720 | 0.488 [0.384, 0.616] (logreg) | 0.793 | 0.680 | +47.7% | +16.7% | no | no |
+| R4 stance | 0.464 | 0.474 [0.380, 0.575] (hgb) | 0.463 | 0.493 | -2.2% | -6.0% | yes | no |
+| S1 regime (synthetic) | 0.586 | 0.104 [0.052, 0.175] (logreg) | 0.653 | 0.213 | +463.3% | +206.2% | no | no |
+
+Risk-coverage curves (seed 0) with RHEN's max-prob and free-energy gates, the trailing-vol gates applied to RHEN's answers, and the logistic baseline:
+
+![risk-coverage](figures/rhen_riskcov.png)
+
+**H2 (free energy beats max-softmax for OOD detection)** free energy: FAILS; geometric hull distance: FAILS. S1 test (in-distribution) vs test_ood (vol x2, Student-t(3)); AUROC of 'flagged as OOD', 95% block-bootstrap CI per seed:
+
+| seed | AUROC free energy | AUROC 1-max-softmax | AUROC hull distance | FE - maxsoftmax (paired CI) | hull - maxsoftmax (paired CI) |
+|---|---|---|---|---|---|
+| 0 | 0.439 [0.367, 0.499] | 0.497 [0.428, 0.556] | 0.437 [0.362, 0.499] | -0.058 [-0.156, 0.013] | -0.060 [-0.140, 0.006] |
+| 1 | 0.416 [0.348, 0.479] | 0.525 [0.471, 0.585] | 0.549 [0.488, 0.611] | -0.109 [-0.183, -0.037] | 0.024 [-0.060, 0.101] |
+| 2 | 0.468 [0.377, 0.528] | 0.503 [0.432, 0.566] | 0.454 [0.388, 0.514] | -0.035 [-0.104, 0.033] | -0.049 [-0.173, 0.079] |
+
+RHEN's `GeometricAbstentionGate` with its DEFAULT thresholds (free-energy > 4.5, hull distance > 0.001), seed 0: free-energy detector abstains on 0.0% of test / 0.0% of test_ood; hull detector on 100.0% / 100.0%. With thresholds set at the 95th percentile of val: free energy 9.3% / 5.3%, hull 4.7% / 2.0% (test / test_ood).
+
+![ood](figures/rhen_ood_roc.png)
+
+**H3 (conformal coverage)** split vs adaptive conformal, alpha = 0.1 (nominal 0.90), calibrated on the val subset; 'seeds ok' = number of seeds whose coverage CI satisfies hi >= 0.90 and lo >= 0.85:
+
+| task | split | RHEN split cov. (size) | seeds ok | RHEN adaptive cov. (size) | seeds ok | logreg split / adaptive cov. |
+|---|---|---|---|---|---|---|
+| R1 vol high 20d | test | 0.887 (1.44) | 0/3 | 0.924 (1.56) | 3/3 | 0.882 / 0.916 |
+| R2 drawdown 60d | test | 0.905 (1.47) | 1/3 | 0.910 (1.59) | 0/3 | 0.965 / 0.915 |
+| R3 tail level | test | 0.926 (4.53) | 2/3 | 0.895 (4.42) | 1/3 | 0.961 / 0.892 |
+| R4 stance | test | 0.923 (1.86) | 3/3 | 0.900 (1.80) | 3/3 | 0.931 / 0.887 |
+| S1 regime (synthetic) | test | 0.909 (2.90) | 1/3 | 0.900 (2.85) | 0/3 | 0.953 / 0.907 |
+| S1 regime (synthetic) | test_ood | 0.916 (2.92) | 3/3 | 0.898 (2.88) | 3/3 | 0.207 / 0.873 |
+
+H3 on the test splits (split conformal, all seeds, all tasks): FAILS. On S1 test_ood: split HOLDS, adaptive HOLDS.
+
+![conformal](figures/rhen_conformal.png)
+
+**H4 (numeric rendering)** raw rounded values vs 2 significant digits vs bucket words vs within-train quantile-rank tokens, two seeds each (raw = the same two seeds):
+
+| task | metric | raw | sig2 | bins | qrank | logreg | best non-raw beats raw by > seed SD | matches logreg (within 0.02) |
+|---|---|---|---|---|---|---|---|---|
+| R1 vol high 20d | auroc | 0.450 (0.385, 0.515) | 0.381 (0.312, 0.449) | 0.480 (0.442, 0.518) | 0.510 (0.546, 0.475) | 0.788 | FAILS (qrank) | FAILS |
+| S1 regime (synthetic) | accuracy | 0.353 (0.347, 0.360) | 0.347 (0.347, 0.347) | 0.297 (0.247, 0.347) | 0.347 (0.347, 0.347) | 0.787 | FAILS (qrank) | FAILS |
+
+![rendering](figures/rhen_rendering.png)
+
+**H5 (joint typed evaluation)** accuracy (mean test log-loss over the four tasks: joint 0.859 vs separate 0.856) FAILS; self-consistency |P_r1(yes) - P_r3(level 4)| (the two questions are nearly the same event: labels agree on 100.0% of test dates): joint 0.097 ± 0.018 [0.084, 0.118] vs separate 0.055 ± 0.054 [0.011, 0.115] FAILS. Joint lines: 1590 train dates, 3.99 questions per line; the joint model gets more label signal per optimiser step than a single-question model.
+
+| task | joint log-loss | separate log-loss | joint accuracy | separate accuracy |
+|---|---|---|---|---|
+| R1 vol high 20d | 0.518 ± 0.013 [0.510, 0.533] | 0.523 ± 0.018 [0.510, 0.544] | 0.793 ± 0.000 [0.793, 0.793] | 0.793 ± 0.000 [0.793, 0.793] |
+| R2 drawdown 60d | 0.486 ± 0.005 [0.482, 0.491] | 0.485 ± 0.009 [0.479, 0.496] | 0.815 ± 0.000 [0.815, 0.815] | 0.815 ± 0.000 [0.815, 0.815] |
+| R3 tail level | 1.667 ± 0.028 [1.645, 1.699] | 1.613 ± 0.004 [1.609, 1.617] | 0.207 ± 0.000 [0.207, 0.207] | 0.207 ± 0.000 [0.207, 0.207] |
+| R4 stance | 0.766 ± 0.014 [0.750, 0.778] | 0.801 ± 0.057 [0.764, 0.866] | 0.635 ± 0.000 [0.635, 0.635] | 0.537 ± 0.171 [0.340, 0.635] |
+
+![joint](figures/rhen_joint.png)
+
+**Option-permutation sensitivity** (choice tasks; the options are re-ordered at random and the probabilities of each option identity compared, total variation; argmax flip rate):
+
+| task | seed | n | mean TV | max TV | argmax flip rate |
+|---|---|---|---|---|---|
+| S1 regime | 0 | 150 | 0.002 | 0.005 | 0.000 |
+| S1 regime | 1 | 150 | 0.004 | 0.009 | 0.200 |
+| S1 regime | 2 | 150 | 0.006 | 0.014 | 0.000 |
+| R4 stance | 0 | 203 | 0.009 | 0.026 | 0.000 |
+| R4 stance | 1 | 203 | 0.014 | 0.042 | 0.000 |
+| R4 stance | 2 | 203 | 0.000 | 0.001 | 0.000 |
+
+### 4. Where it does not work / limits
+
+* **Budget.** The tiny model gets about 200 example-passes per run, evaluated on small evenly spaced subsamples (S1: 150 rows per split; real: about 203 test dates). Confidence intervals are block-bootstrap intervals on autocorrelated, overlapping-label data; the number of independent market episodes is far smaller than n. A negative result here is a result about this budget and this untuned recipe.
+* **Selection / calibration overlap.** The validation subset used for early stopping overlaps the conformal calibration subset, so conformal and temperature calibration are slightly optimistic with respect to exchangeability.
+* **Numbers as text.** RHEN reads the state as JSON text; tiny models see digits as tokens. The rendering study tests this but with 2 seeds and the same thin budget.
+* **Not tested.** Larger presets, pretraining, RHEN's other primitives (range, extract, multichoice), the latent search engine and the full `RhenEngine` pipeline; the hull gate is computed from the deep-layer option and query latents of `forward_rhen` using RHEN's own `GeometricAbstentionGate.convex_hull_distance`, and with 2 options the hull is a segment in 64 dimensions, so its default threshold (1e-3) fires on every example in the measured run (table above).
+* **S1 is synthetic**; its OOD shift (vol x2, heavy tails) is one particular shift. Nothing here is investment advice.
+
+## RHEN scale-up follow-up: budget, pipeline or task? (rhen_scaleup)
+
+> Records `rhen_scaleup_synthetic` (run `5292f5c3227b`, SIMULATED) and `rhen_scaleup_real` (run `0c9c9e2ac262`, REAL). Bounded run (18.3 min wall, 2 threads). DEVIATIONS from the requested design: batch 8 (not 16); frontier 150 steps (not 1500); long run 300 steps (not 500/1500/4000), 1 seed (not 2); forced by ~0.04-0.12 s per training example-pass and the ~25 min cap. RHEN at scale or pretrained remains UNTESTED.
+
+### (a) Capability frontier on synthetic numeric diagnostics
+
+| task | steps x batch | RHEN test acc | majority acc | Bayes acc (expected) | RHEN log-loss | Bayes log-loss |
+|---|---|---|---|---|---|---|
+| sign_x | 150 x 8 | 1.000 | 0.511 | 1.000 | 0.000 | 0.000 |
+| sign_sum2 | 150 x 8 | 0.813 | 0.500 | 1.000 | 0.342 | 0.000 |
+| argmax4 | 150 x 8 | 0.310 | 0.259 | 1.000 | 1.381 | 0.000 |
+| noisy_logit4 | 150 x 8 | 0.633 | 0.505 | 0.782 | 0.616 | 0.448 |
+
+![frontier](figures/rhen_scaleup_frontier.png)
+
+### (b) Learning-rate pilot and long run (1 seed)
+
+| task | pilot val log-loss (lr 1e-3 / 3e-3) | long-run lr, steps | RHEN test acc | RHEN test log-loss | AUROC | majority acc / log-loss | logreg acc / log-loss / AUROC | beats majority? |
+|---|---|---|---|---|---|---|---|---|
+| S1 regime | 1.192 / 1.204 | 0.001, 300 (best val step 225) | 0.345 | 1.272 | n/a | 0.345 / 1.261 | 0.785 / 0.620 / n/a | no |
+| R1 vol high 20d | 0.487 / 0.462 | 0.003, 300 (best val step 225) | 0.810 | 0.516 | 0.510 | 0.810 / 0.522 | 0.820 / 0.462 / 0.788 | no |
+
+![ladder](figures/rhen_scaleup_ladder.png)
+
+### (c) Hypotheses re-run / causes probed
+
+* S1 regime: did NOT beat majority. Probe with a one-number state (`rv21`, 150 steps): test log-loss 1.259, accuracy 0.425 (compare table above). Learning-rate pilot best val log-loss 1.192.
+* R1 vol high 20d: did NOT beat majority. Probe with a one-number state (`rv21_z`, 150 steps): test log-loss 0.396, accuracy 0.825, AUROC 0.798 (compare table above). Learning-rate pilot best val log-loss 0.462.
+
+**What the evidence supports.** Only statements about RHEN tiny trained from scratch on a CPU budget of a few thousand example-passes: see the frontier table for the diagnostic tasks it can and cannot fit at this budget (the toy sign task separates a working pipeline from a budget problem). Nothing here speaks to RHEN at scale or pretrained.
+
+
+
