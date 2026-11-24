@@ -21,6 +21,8 @@ forecast = ["torch>=2.2", "timesfm[torch]>=3.0.2,<4", "huggingface_hub", "thread
 bayes = ["jax>=0.4"]
 # RHEN decision engine (pinned as the git submodule third_party/rhen)
 decide = ["torch>=2.2", "transformers>=4.40,<6"]
+# property-based testing and SMT verification of the risk gate and matching engine
+verify = ["hypothesis>=6", "z3-solver>=4.12"]
 # optimal transport / topology / signature cross-checks (our implementations are validated against these)
 geometry = ["POT", "ripser", "gudhi"]
 # iisignature needs a C++ build: install with `pip install iisignature --no-build-isolation`
