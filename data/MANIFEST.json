@@ -566,6 +566,13 @@
     "sha256": "841c426034c1472e5bb47367679ed4af1c4454a6ebe3f720a4fbc5923ebf2484",
     "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=SWEPROINDMISMEI"
   },
+  "fred_T10Y2Y.csv": {
+    "bytes": 210561,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-23T18:20:16+00:00",
+    "sha256": "00aeefcd36ff7fe6cc989644a4fdacf45318485cffae61c4a30a009d48d61102",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=T10Y2Y"
+  },
   "fred_UNRATE.csv": {
     "bytes": 14226,
     "license_note": "FRED public CSV; check series-specific copyright",

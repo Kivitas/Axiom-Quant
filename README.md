@@ -2,7 +2,7 @@
 
 **A reproducible, physics-informed quantitative research platform.** Stochastic calculus, PDEs, quasi-Monte Carlo, Malliavin/likelihood-ratio Greeks, random matrix theory and rough volatility, each validated against a known answer and benchmarked with its failures reported.
 
-> **Status: v0.4 (Phases 1-4 of a staged plan).** Phases 1-2 run on simulated data; Phase 3 adds real public data (FRED/ALFRED, Fama-French) pinned by SHA-256 in `data/MANIFEST.json`, kept strictly separate from simulations in every record. Nothing here is financial advice. See [LIMITATIONS.md](LIMITATIONS.md) and the full [roadmap](docs/PLAN.md).
+> **Status: v0.5-alpha (Phases 1-4 complete; Phase 5 in progress).** Phases 1-2 run on simulated data; Phase 3 adds real public data (FRED/ALFRED, Fama-French) pinned by SHA-256 in `data/MANIFEST.json`, kept strictly separate from simulations in every record. Nothing here is financial advice. See [LIMITATIONS.md](LIMITATIONS.md) and the full [roadmap](docs/PLAN.md).
 
 ## What is implemented in v0.1
 
@@ -32,6 +32,9 @@
 | Real-data random matrices | rolling spectra, MP and Tracy-Widom edges, absorption ratio, mean correlation on 100 years of 25 portfolios and 48 industries; crisis and out-of-sample portfolio studies | pipeline validated on synthetic factor steps; **eigenvalue statistics coincide with, but do not predict, drawdowns; eigenvalue clipping hurts out of sample on real data** |
 | Topological data analysis | own H0/H1 persistence (cross-checked against ripser and gudhi), landscapes, bottleneck/Wasserstein distances, a Gidea-Katz-style crash study | shapes with known topology, stability theorem tested 240 times; **topological norms are high in calm markets, fall in stress, and add nothing to volatility** |
 | Path signatures | tensor algebra, Chen identity, log-signature (Lyndon basis), lead-lag, signature kernels | exact identities to 1e-12; matched to iisignature to 5e-16; **alone they do not beat trailing volatility on daily real data; the tick-data use case is not tested** |
+| Decision tasks (inputs to the decision engine) | past-only evidence builder (no look-ahead, tested), five typed task families (one simulated with known regimes and an out-of-distribution split, four on real data), hardened classification metrics, classical baselines and volatility-based abstention gates | metrics match scikit-learn; prefix-invariance of evidence; **the informative task is next-20-day volatility; a 10% drawdown within 60 days is near chance for every model; every learned model loses to the majority class on the noisy "stance" label** |
+| Optimal execution | Almgren-Chriss (discrete and continuous, linear and nonlinear impact), Obizhaeva-Wang transient impact, Avellaneda-Stoikov HJB market making, a mean-field execution game | closed forms vs numerical optimisation and Monte Carlo of the stated price process; **simulated only (no real order-book data available), the Avellaneda-Stoikov closed-form skew overstates the exact HJB solution, and the MFG fixed point diverges without damping** |
+| Portfolio construction | mean-variance, min-variance, risk parity, CVaR LP, Kelly, HRP/HERC, Black-Litterman, vol targeting, regime allocation; a real out-of-sample study with the true number of configurations counted | KKT/closed forms, LP duality, prefix invariance; **nothing robustly and materially beats 1/N after costs and multiple-testing correction** |
 | Provenance | run registry, `synthetic` flag, code version in every record and figure | tests; figures are built only from recorded JSON |
 
 **Results** (figures and tables, generated from recorded runs): [docs/RESULTS.md](docs/RESULTS.md)

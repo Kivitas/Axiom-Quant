@@ -2977,3 +2977,496 @@ Four generating models, one-step variance matched to sigma^2=0.04 per year (dail
 - Real-data evaluation: overlapping 20-day labels (handled by embargo and block bootstrap), one market history (1926-2026) with a few crisis clusters dominating the high-vol label, French portfolios are as-published today (look-ahead in portfolio construction/revisions is UNVERIFIED), no transaction-cost or trading evaluation, and a multiplicity-uncorrected search over feature sets.
 
 
+
+# Phase 5
+
+## Decision-engine inputs: typed tasks, evidence, baselines (decide_data)
+
+> Records `decide_data_real` (run `98bc9a6a762d`, REAL US data) and `decide_data_synthetic` (run `54d67f9eb824`, SIMULATED, says nothing about markets). Datasets are JSONL in RHEN's decision format under `data/decisions/`.
+
+| task | split | n | label rate / class counts | SHA-256 |
+|---|---|---|---|---|
+| s1_regime | test | 1000 | [0.34, 0.37, 0.23, 0.07] | `843c937356a5` |
+| s1_regime | test_ood | 1000 | [0.33, 0.31, 0.28, 0.08] | `fedea3d51f16` |
+| s1_regime | train | 3000 | [0.34, 0.30, 0.28, 0.08] | `83af7a9aee4a` |
+| s1_regime | val | 800 | [0.26, 0.33, 0.33, 0.09] | `a02493e5f9c7` |
+| r1_vol_high_next_20d | test | 810 | 0.202 | `18d10bec05fe` |
+| r1_vol_high_next_20d | train | 1590 | 0.308 | `1e2a96ff6ee8` |
+| r1_vol_high_next_20d | val | 581 | 0.150 | `eb1cc53b77bc` |
+| r2_drawdown_10pct_next_60d | test | 797 | 0.187 | `f8b872c3d2ae` |
+| r2_drawdown_10pct_next_60d | train | 1577 | 0.193 | `5a5300d8476e` |
+| r2_drawdown_10pct_next_60d | val | 567 | 0.164 | `7652d049ed7d` |
+| r3_tail_risk_level | test | 810 | [0.19, 0.22, 0.21, 0.18, 0.20] | `c91438336410` |
+| r3_tail_risk_level | train | 1590 | [0.28, 0.13, 0.12, 0.17, 0.31] | `58e605f99d0c` |
+| r3_tail_risk_level | val | 581 | [0.33, 0.25, 0.18, 0.10, 0.15] | `13ce2ba90003` |
+| r4_stance | test | 810 | [0.64, 0.03, 0.34] | `d5e14c7ae243` |
+| r4_stance | train | 1590 | [0.56, 0.04, 0.40] | `ab1889141074` |
+| r4_stance | val | 580 | [0.62, 0.03, 0.35] | `c8aa8f2994e5` |
+
+No-look-ahead check on the real series: all data after 2012-12-31 replaced by noise; evidence at 55 earlier dates changed by at most 0 (NaN pattern identical: True); evidence after the cut did change (True).
+
+### Label rates over time
+
+![label rates](figures/decide_label_rates.png)
+
+### Real tasks: baselines on the time-ordered test split (95% moving-block bootstrap CIs)
+
+**r1_vol_high_next_20d** (train n=1590, test n=810, test class counts [646, 164])
+
+| model | accuracy | log_loss | brier | ece | auroc | balanced_accuracy | f1_yes |
+|---|---|---|---|---|---|---|---|
+| hgb | 0.815 [0.748, 0.872] | 0.453 [0.350, 0.582] | 0.139 [0.105, 0.180] | 0.043 [0.025, 0.090] | 0.797 [0.698, 0.876] | 0.716 [0.629, 0.792] | 0.545 [0.387, 0.681] |
+| knn | 0.786 [0.723, 0.845] | 0.788 [0.447, 1.290] | 0.157 [0.124, 0.195] | 0.047 [0.027, 0.090] | 0.779 [0.683, 0.857] | 0.714 [0.641, 0.779] | 0.529 [0.394, 0.649] |
+| logreg | 0.825 [0.771, 0.874] | 0.449 [0.340, 0.573] | 0.136 [0.102, 0.173] | 0.034 [0.023, 0.085] | 0.794 [0.662, 0.884] | 0.722 [0.650, 0.787] | 0.559 [0.406, 0.682] |
+| majority | 0.798 [0.690, 0.871] | 0.532 [0.472, 0.619] | 0.173 [0.144, 0.214] | 0.105 [0.009, 0.179] | 0.500 [0.500, 0.500] | 0.500 [0.500, 0.500] | 0.000 [0.000, 0.000] |
+| relative_logit | 0.796 [0.720, 0.861] | 0.426 [0.327, 0.538] | 0.134 [0.100, 0.174] | 0.046 [0.031, 0.090] | 0.792 [0.696, 0.879] | 0.681 [0.599, 0.762] | 0.492 [0.339, 0.619] |
+| rv21_logit | 0.811 [0.736, 0.880] | 0.455 [0.373, 0.547] | 0.142 [0.109, 0.178] | 0.072 [0.043, 0.128] | 0.772 [0.648, 0.870] | 0.704 [0.613, 0.792] | 0.529 [0.354, 0.669] |
+| rvz_logit | 0.815 [0.738, 0.882] | 0.414 [0.333, 0.512] | 0.130 [0.097, 0.168] | 0.039 [0.028, 0.091] | 0.807 [0.712, 0.890] | 0.650 [0.556, 0.752] | 0.449 [0.250, 0.634] |
+
+**r2_drawdown_10pct_next_60d** (train n=1577, test n=797, test class counts [648, 149])
+
+| model | accuracy | log_loss | brier | ece | auroc | balanced_accuracy | f1_yes |
+|---|---|---|---|---|---|---|---|
+| hgb | 0.735 [0.606, 0.829] | 0.694 [0.426, 1.078] | 0.190 [0.127, 0.271] | 0.119 [0.056, 0.229] | 0.569 [0.422, 0.718] | 0.530 [0.439, 0.635] | 0.221 [0.063, 0.404] |
+| knn | 0.749 [0.627, 0.844] | 2.218 [0.869, 3.863] | 0.184 [0.119, 0.270] | 0.098 [0.056, 0.210] | 0.561 [0.419, 0.686] | 0.486 [0.447, 0.524] | 0.091 [0.028, 0.159] |
+| logreg | 0.754 [0.642, 0.845] | 0.603 [0.418, 0.853] | 0.189 [0.125, 0.269] | 0.091 [0.043, 0.192] | 0.596 [0.450, 0.727] | 0.541 [0.468, 0.634] | 0.234 [0.072, 0.407] |
+| majority | 0.813 [0.691, 0.898] | 0.482 [0.360, 0.657] | 0.152 [0.100, 0.227] | 0.006 [0.002, 0.119] | 0.500 [0.500, 0.500] | 0.500 [0.500, 0.500] | 0.000 [0.000, 0.000] |
+| relative_logit | 0.808 [0.712, 0.877] | 0.485 [0.321, 0.677] | 0.142 [0.095, 0.202] | 0.049 [0.035, 0.119] | 0.666 [0.500, 0.820] | 0.595 [0.498, 0.702] | 0.332 [0.085, 0.548] |
+| rv21_logit | 0.769 [0.655, 0.865] | 0.538 [0.348, 0.768] | 0.163 [0.101, 0.239] | 0.065 [0.033, 0.172] | 0.620 [0.463, 0.784] | 0.517 [0.466, 0.579] | 0.156 [0.039, 0.304] |
+| rvz_logit | 0.804 [0.679, 0.890] | 0.470 [0.343, 0.653] | 0.150 [0.098, 0.224] | 0.036 [0.024, 0.149] | 0.643 [0.511, 0.768] | 0.500 [0.491, 0.512] | 0.025 [0.000, 0.082] |
+
+**r3_tail_risk_level** (train n=1590, test n=810, test class counts [152, 179, 167, 147, 165])
+
+| model | accuracy | log_loss | brier | ece | macro_f1 | auroc_ovr | mae_levels |
+|---|---|---|---|---|---|---|---|
+| hgb | 0.333 [0.264, 0.418] | 1.578 [1.397, 1.764] | 0.793 [0.707, 0.871] | 0.185 [0.124, 0.254] | 0.296 [0.226, 0.356] | 0.661 [0.608, 0.723] | 1.206 [0.985, 1.378] |
+| knn | 0.352 [0.270, 0.440] | 4.004 [2.943, 5.215] | 0.819 [0.738, 0.890] | 0.180 [0.111, 0.242] | 0.290 [0.229, 0.346] | 0.647 [0.598, 0.700] | 1.209 [0.991, 1.407] |
+| logreg | 0.342 [0.259, 0.426] | 1.473 [1.312, 1.625] | 0.742 [0.667, 0.809] | 0.146 [0.104, 0.199] | 0.300 [0.241, 0.340] | 0.687 [0.625, 0.737] | 1.106 [0.929, 1.265] |
+| majority | 0.204 [0.130, 0.310] | 1.694 [1.610, 1.760] | 0.833 [0.799, 0.859] | 0.104 [0.009, 0.178] | 0.068 [0.046, 0.095] | 0.500 [0.500, 0.500] | 2.007 [1.605, 2.277] |
+| relative_logit | 0.351 [0.273, 0.427] | 1.505 [1.376, 1.636] | 0.758 [0.698, 0.812] | 0.100 [0.060, 0.165] | 0.264 [0.218, 0.302] | 0.682 [0.631, 0.731] | 1.240 [1.032, 1.436] |
+| rv21_logit | 0.305 [0.213, 0.403] | 1.555 [1.404, 1.702] | 0.780 [0.707, 0.848] | 0.163 [0.106, 0.230] | 0.175 [0.129, 0.216] | 0.652 [0.585, 0.713] | 1.474 [1.210, 1.724] |
+| rvz_logit | 0.328 [0.239, 0.426] | 1.514 [1.388, 1.638] | 0.770 [0.707, 0.830] | 0.122 [0.071, 0.197] | 0.190 [0.145, 0.229] | 0.671 [0.614, 0.723] | 1.351 [1.091, 1.567] |
+
+**r4_stance** (train n=1590, test n=810, test class counts [517, 21, 272])
+
+| model | accuracy | log_loss | brier | ece | macro_f1 | auroc_ovr |
+|---|---|---|---|---|---|---|
+| hgb | 0.519 [0.456, 0.582] | 0.832 [0.780, 0.899] | 0.552 [0.512, 0.602] | 0.091 [0.048, 0.160] | 0.318 [0.274, 0.356] | 0.516 [0.452, 0.568] |
+| knn | 0.578 [0.512, 0.630] | 1.099 [0.907, 1.311] | 0.528 [0.487, 0.575] | 0.052 [0.032, 0.112] | 0.313 [0.276, 0.341] | 0.531 [0.468, 0.590] |
+| logreg | 0.552 [0.483, 0.609] | 0.844 [0.766, 0.982] | 0.546 [0.502, 0.610] | 0.048 [0.037, 0.131] | 0.314 [0.275, 0.351] | 0.530 [0.464, 0.598] |
+| majority | 0.638 [0.567, 0.705] | 0.761 [0.728, 0.798] | 0.490 [0.469, 0.516] | 0.079 [0.012, 0.146] | 0.260 [0.241, 0.276] | 0.500 [0.500, 0.500] |
+| relative_logit | 0.623 [0.556, 0.682] | 0.762 [0.722, 0.807] | 0.491 [0.461, 0.522] | 0.048 [0.017, 0.114] | 0.345 [0.294, 0.393] | 0.548 [0.473, 0.615] |
+| rv21_logit | 0.617 [0.542, 0.684] | 0.763 [0.725, 0.803] | 0.492 [0.467, 0.519] | 0.063 [0.019, 0.132] | 0.257 [0.236, 0.274] | 0.543 [0.462, 0.614] |
+| rvz_logit | 0.638 [0.567, 0.705] | 0.760 [0.727, 0.797] | 0.490 [0.468, 0.516] | 0.077 [0.013, 0.144] | 0.260 [0.241, 0.276] | 0.546 [0.463, 0.623] |
+
+![baselines real](figures/decide_baselines_real.png)
+
+### Calibration and conformal sets (real, test)
+
+![reliability real](figures/decide_reliability_real.png)
+
+| task | model | split-conformal coverage (target 0.90) | mean set size | adaptive coverage | adaptive set size |
+|---|---|---|---|---|---|
+| r1_vol_high_next_20d | hgb | 0.854 | 1.08 | 0.895 | 1.47 |
+| r2_drawdown_10pct_next_60d | logreg | 0.949 | 1.72 | 0.897 | 1.57 |
+| r3_tail_risk_level | logreg | 0.957 | 4.01 | 0.900 | 3.58 |
+| r4_stance | logreg | 0.912 | 1.86 | 0.899 | 1.99 |
+
+Split conformal is calibrated on the earlier validation block and applied to a later period, so exchangeability is violated; adaptive conformal (labels revealed after the horizon) tracks the target better at the cost of larger sets.
+
+### Abstention gates: risk-coverage (real, test)
+
+![risk coverage real](figures/decide_riskcov_real.png)
+
+| task | overall error | AURC maxprob | AURC abs_rvz | AURC low_vol | AURC garch_agree | AURC random |
+|---|---|---|---|---|---|---|
+| r1_vol_high_next_20d | 0.185 | 0.107 [0.059, 0.194] | 0.194 [0.116, 0.289] | 0.096 [0.053, 0.160] | 0.172 [0.109, 0.241] | 0.200 [0.126, 0.274] |
+| r2_drawdown_10pct_next_60d | 0.246 | 0.198 [0.093, 0.358] | 0.307 [0.173, 0.462] | 0.129 [0.061, 0.229] | 0.256 [0.158, 0.378] | 0.258 [0.155, 0.384] |
+| r3_tail_risk_level | 0.658 | 0.471 [0.355, 0.602] | 0.551 [0.435, 0.683] | 0.673 [0.555, 0.803] | 0.709 [0.607, 0.785] | 0.670 [0.573, 0.752] |
+| r4_stance | 0.448 | 0.490 [0.358, 0.596] | 0.508 [0.417, 0.607] | 0.425 [0.351, 0.504] | 0.452 [0.379, 0.535] | 0.442 [0.381, 0.518] |
+
+A gate helps only if its AURC CI lies clearly below the random gate's (about the overall error).
+
+### Synthetic S1 (known truth): in-distribution vs shifted test
+
+**test** (n=1000)
+
+| model | accuracy | log_loss | brier | ece | macro_f1 | auroc_ovr |
+|---|---|---|---|---|---|---|
+| hgb | 0.777 [0.742, 0.812] | 0.597 [0.519, 0.671] | 0.331 [0.286, 0.371] | 0.021 [0.017, 0.050] | 0.754 [0.710, 0.788] | 0.925 [0.908, 0.941] |
+| knn | 0.733 [0.701, 0.774] | 1.134 [0.858, 1.409] | 0.387 [0.337, 0.420] | 0.022 [0.016, 0.062] | 0.734 [0.697, 0.773] | 0.898 [0.881, 0.920] |
+| logreg | 0.782 [0.746, 0.820] | 0.595 [0.515, 0.662] | 0.327 [0.284, 0.362] | 0.049 [0.032, 0.083] | 0.770 [0.726, 0.808] | 0.930 [0.917, 0.946] |
+| majority | 0.338 [0.244, 0.426] | 1.266 [1.216, 1.335] | 0.702 [0.683, 0.727] | 0.003 [0.004, 0.102] | 0.126 [0.098, 0.149] | 0.500 [0.500, 0.500] |
+| relative_logit | 0.688 [0.647, 0.738] | 0.768 [0.681, 0.829] | 0.439 [0.388, 0.477] | 0.054 [0.038, 0.096] | 0.687 [0.641, 0.730] | 0.886 [0.866, 0.909] |
+| rv21_logit | 0.731 [0.701, 0.772] | 0.741 [0.658, 0.808] | 0.409 [0.360, 0.442] | 0.059 [0.042, 0.099] | 0.714 [0.665, 0.755] | 0.893 [0.875, 0.913] |
+| rvz_logit | 0.647 [0.597, 0.703] | 0.793 [0.703, 0.858] | 0.458 [0.404, 0.499] | 0.047 [0.030, 0.080] | 0.623 [0.560, 0.680] | 0.873 [0.851, 0.898] |
+
+**test_ood** (n=1000)
+
+| model | accuracy | log_loss | brier | ece | macro_f1 | auroc_ovr |
+|---|---|---|---|---|---|---|
+| hgb | 0.115 [0.068, 0.158] | 3.427 [3.194, 3.671] | 1.421 [1.358, 1.495] | 0.676 [0.637, 0.721] | 0.087 [0.052, 0.116] | 0.579 [0.551, 0.611] |
+| knn | 0.336 [0.284, 0.391] | 5.496 [4.073, 6.815] | 0.890 [0.816, 0.964] | 0.335 [0.282, 0.385] | 0.341 [0.288, 0.390] | 0.673 [0.636, 0.709] |
+| logreg | 0.120 [0.078, 0.158] | 6.469 [5.867, 7.219] | 1.437 [1.370, 1.516] | 0.673 [0.637, 0.716] | 0.092 [0.062, 0.116] | 0.614 [0.582, 0.643] |
+| majority | 0.325 [0.239, 0.419] | 1.291 [1.227, 1.348] | 0.712 [0.689, 0.734] | 0.016 [0.002, 0.103] | 0.123 [0.096, 0.148] | 0.500 [0.500, 0.500] |
+| relative_logit | 0.570 [0.520, 0.628] | 1.106 [0.942, 1.240] | 0.565 [0.502, 0.614] | 0.064 [0.030, 0.108] | 0.544 [0.468, 0.601] | 0.791 [0.752, 0.829] |
+| rv21_logit | 0.344 [0.303, 0.392] | 1.886 [1.603, 2.100] | 0.852 [0.795, 0.904] | 0.319 [0.273, 0.362] | 0.349 [0.295, 0.393] | 0.716 [0.687, 0.746] |
+| rvz_logit | 0.540 [0.496, 0.598] | 1.115 [0.951, 1.236] | 0.584 [0.522, 0.631] | 0.081 [0.040, 0.120] | 0.483 [0.431, 0.547] | 0.778 [0.742, 0.817] |
+
+![baselines synthetic](figures/decide_baselines_synth.png)
+
+![reliability synthetic](figures/decide_reliability_synth.png)
+
+![risk coverage synthetic](figures/decide_riskcov_synth.png)
+
+Conformal for logreg: test: split coverage 0.937 (size 1.63), adaptive 0.900 (size 1.44); test_ood: split coverage 0.185 (size 1.47), adaptive 0.899 (size 3.16).
+
+### Where it does not work / limits
+
+- R1 (vol regime) is informative (best AUROC 0.807 [0.712, 0.890] for trailing-vol z-score alone) and flexible models do not beat the trivial vol logits. R2 (10% drawdown in 60d) is close to chance: AUROC 0.596 [0.450, 0.727] for logreg, and accuracy of every learned model is below the majority baseline's 0.813 [0.691, 0.898]. R4 (stance) is noisy by construction: majority accuracy 0.638 [0.567, 0.705] beats all learned models.
+- Few independent crises: the test block holds a handful of volatility episodes; labels of neighbouring decision dates (3 days apart) overlap by 20-60 days, so effective sample sizes are far below n. Block-bootstrap CIs account for serial dependence but not for the small number of regimes; all CIs are wide.
+- Label leakage risks: evidence is past-only (tested), but label definitions use windows after the decision date; thresholds for R1/R3 use only past data. The embargo equals the label horizon between splits. Selecting the gate model on validation and any tuning on the single test period is not independent evidence.
+- The stance label is the ex-post best of three positions by a realised 21-day mean-variance utility (risk aversion 4): it is dominated by realised mean noise; 'neutral' is rarely best. S1 is a simulator: the regime is the latent state at the decision date, not a forecast, and absolute-level baselines fail badly under the 2x-volatility OOD shift.
+- Only the market return, 25 portfolios, VIX, 10Y-2Y and HY spread are used (HY from late 2023 only, in the state when available but not in the classical vector). TimesFM is not used. kNN with unsmoothed probabilities has large log loss.
+
+## Execution: Almgren-Chriss, transient impact, HJB market making, mean-field execution game
+
+> ALL data in this section are SIMULATED (synthetic). No real limit-order-book or trade data was available (public exchange feeds are blocked in this environment), so NOTHING here is calibrated to, or evidence about, real market impact; parameter values are illustrative and economic readings are model analogies. Records: `exec_ac_validation` `529621228343`, `exec_ac_montecarlo` `660192d73898`, `exec_ac_nonlinear` `975b382f7b2d`, `exec_ow` `fa98c0f9fe70`, `exec_ac_dp` `dcf25a8ce68e`, `exec_hjb_solution` `2a856f7bd273`, `exec_hjb_simulation` `e215c93d0c72`, `exec_mfg_equilibrium` `378867524268`, `exec_mfg_convergence` `f367da6448f2`.
+
+### 1. Almgren-Chriss (linear permanent g=gamma v, temporary h=eta v + fixed cost)
+
+X=1e+06 shares, T=5, N=50, sigma=0.3, gamma=2.5e-07, eta=2.5e-06, eps=0.0625. Optimal path x_j = X sinh(kappa(T-t_j))/sinh(kappa T) with the exact discrete kappa (cosh(kappa tau) = 1 + tau^2 lambda sigma^2/(2 eta_t)).
+
+![AC trajectories and frontier](figures/exec_ac_trajectories_frontier.png)
+
+| lambda | kappa T | max traj. diff vs scipy (/X) | objective gap vs scipy | FOC residual | E formula rel.err | Var formula rel.err | continuous closed form vs quad |
+|---|---|---|---|---|---|---|---|
+| 1e-09 | 0.0301 | 2.64e-14 | 0.0e+00 | 3.3e-15 | 1.7e-16 | 2.3e-13 | 7.5e-14 |
+| 1e-07 | 0.301 | 1.75e-15 | 1.7e-16 | 8.4e-16 | 0.0e+00 | 2.1e-16 | 1.6e-15 |
+| 1e-06 | 0.951 | 9.66e-15 | 0.0e+00 | 5.1e-16 | 1.7e-16 | 7.1e-16 | 2.3e-16 |
+| 2e-06 | 1.34 | 1.74e-14 | -1.2e-16 | 4.6e-16 | 0.0e+00 | 3.9e-16 | 2.5e-16 |
+| 1e-05 | 3.01 | 6.23e-15 | -1.4e-16 | 2.8e-16 | 2.4e-16 | 5.6e-16 | 4.2e-16 |
+| 1e-04 | 9.5 | 3.01e-15 | 0.0e+00 | 2.1e-16 | 1.8e-16 | 5.9e-16 | 1.5e-15 |
+
+Limits: lambda=1e-14 deviates from TWAP by 5.8e-10 (relative to X); lambda=1e6 sells 1.00000000 of X in the first interval (immediate liquidation). All 50 random perturbations of the closed-form path raised the objective at every lambda: True. Discrete-to-continuous gap at N=400: E 4.2e-04, Var 4.7e-03 (first order in tau).
+
+![discrete/continuous and DP convergence](figures/exec_ac_convergence.png)
+
+**Monte Carlo shortfall** (price process simulated step by step, independent of the closed-form algebra):
+
+| lambda | paths | E closed | E MC (se) | z | Var closed | Var MC (se) | z |
+|---|---|---|---|---|---|---|---|
+| 1e-08 | 1000000 | 685001 | 684960 (3.8e+02) | -0.11 | 1.453e+11 | 1.452e+11 (2.1e+08) | -0.84 |
+| 2e-06 | 1000000 | 711410 | 712211 (3.4e+02) | +2.34 | 1.169e+11 | 1.169e+11 (1.7e+08) | +0.27 |
+| 1e-05 | 1000000 | 961052 | 960817 (2.6e+02) | -0.90 | 6.857e+10 | 6.845e+10 (9.7e+07) | -1.23 |
+| 1e-04 | 1000000 | 2.54264e+06 | 2.54275e+06 (1.4e+02) | +0.74 | 1.948e+10 | 1.945e+10 (2.8e+07) | -0.89 |
+
+![MC distributions](figures/exec_ac_mc_distributions.png)
+
+**Nonlinear temporary impact** h(v)=eta_b |v|^beta (eta_b matched to the linear cost at the TWAP rate), direct Newton optimisation:
+
+| lambda | beta | rel. L2 dev. from linear closed form | max dev (/X) | E | Var | scaled gradient | min Hessian eig (scaled) |
+|---|---|---|---|---|---|---|---|
+| 1e-08 | 1 | 2.57e-14 | 2.12e-14 | 6.85e+05 | 1.453e+11 | 3.3e-16 | 0.39 |
+| 1e-08 | 0.5 | 1.20e-03 | 9.78e-04 | 6.85e+05 | 1.45e+11 | 7.8e-14 | 0.15 |
+| 2e-06 | 1 | 2.33e-14 | 1.74e-14 | 7.1141e+05 | 1.169e+11 | 2.8e-16 | 0.46 |
+| 2e-06 | 0.5 | 1.62e-01 | 1.22e-01 | 7.3452e+05 | 8.601e+10 | 2.8e-15 | 0.22 |
+| 2e-05 | 1 | 1.22e-14 | 5.85e-15 | 1.2486e+06 | 4.838e+10 | 2.6e-16 | 1.1 |
+| 2e-05 | 0.5 | 3.78e-01 | 2.67e-01 | 1.1734e+06 | 2.018e+10 | 7.0e-16 | 0.96 |
+
+beta=1 reproduces the closed form to round-off; beta=0.5 front-loads/back-loads differently and the gap grows with risk aversion.
+
+![nonlinear impact](figures/exec_ac_nonlinear.png)
+
+**Obizhaeva-Wang-style transient impact** (exponential decay rate rho, risk neutral): block trades at both ends plus a constant interior rate; discrete closed form checked against direct SLSQP optimisation:
+
+| rho | N | max diff closed vs direct | cost (optimal) | cost (TWAP) | end block (continuum 1/(rho T+2)) | interior rate (continuum) |
+|---|---|---|---|---|---|---|
+| 0.5 | 10 | 1.7e-08 | 0.40002 | 0.42034 | 0.4100 (0.4000) | 0.2000 (0.2000) |
+| 0.5 | 20 | 7.6e-09 | 0.4 | 0.42305 | 0.4050 (0.4000) | 0.2000 (0.2000) |
+| 0.5 | 50 | 9.2e-08 | 0.4 | 0.42485 | 0.4020 (0.4000) | 0.2000 (0.2000) |
+| 0.5 | 100 | 9.2e-07 | 0.4 | 0.42548 | 0.4010 (0.4000) | 0.2000 (0.2000) |
+| 2 | 10 | 3.1e-11 | 0.25042 | 0.27295 | 0.2754 (0.2500) | 0.4992 (0.5000) |
+| 2 | 20 | 9.9e-09 | 0.2501 | 0.27776 | 0.2626 (0.2500) | 0.4998 (0.5000) |
+| 2 | 50 | 2.4e-08 | 0.25002 | 0.28124 | 0.2550 (0.2500) | 0.5000 (0.5000) |
+| 2 | 100 | 7.9e-08 | 0.25 | 0.28251 | 0.2525 (0.2500) | 0.5000 (0.5000) |
+| 10 | 10 | 2.6e-10 | 0.088949 | 0.090753 | 0.1301 (0.0833) | 0.8221 (0.8333) |
+| 10 | 20 | 6.7e-09 | 0.084769 | 0.088331 | 0.1055 (0.0833) | 0.8305 (0.8333) |
+| 10 | 50 | 7.5e-09 | 0.083565 | 0.088786 | 0.0919 (0.0833) | 0.8329 (0.8333) |
+| 10 | 100 | 2.1e-08 | 0.083391 | 0.089298 | 0.0876 (0.0833) | 0.8332 (0.8333) |
+
+![OW profiles](figures/exec_ow_profiles.png)
+
+**Tabular DP check:** DP over a holdings grid reproduces the closed-form objective with relative error 5.0e-01 (M=26), 4.1e-02 (M=51), 1.9e-02 (M=101), 2.9e-03 (M=201), 7.6e-04 (M=401); the DP error decays with the grid but is not monotone.
+
+### 2. HJB market making (Avellaneda-Stoikov, exponential utility, Poisson fills A e^{-k delta})
+
+A=20.0, k=1.5, gamma=0.1, sigma=1.0, T=1.0, |q|<=15. Exact reduction to an ODE system for theta(t,q), integrated with RK4 (1000 steps). **Equation residual** (theta_t by 4th-order differences of the solution, suprema by independent scalar optimisation, 372 (t,q) points): max |res| = 4.44e-08 (relative 4.53e-09). RK4 solution vs a 4000-step reference: 6.4e-11.
+
+![HJB surfaces](figures/exec_hjb_surfaces.png)
+
+**Versus the closed-form AS approximation** at t=0: the HJB reservation offset per unit inventory is 0.62 times the AS value -gamma sigma^2 (T-t) (so the approximation overstates the inventory skew in this unit-size, finite-intensity setting); the interior spread differs from the AS spread by at most 2.8% (relative) at t=0.
+
+![HJB convergence](figures/exec_hjb_convergence.png)
+
+Time-grid errors: RK4 nt=5: unstable, nt=10: unstable, nt=20: 9.2e-04, nt=40: 3.7e-05, nt=80: 1.9e-06; explicit-Euler backward induction nt=25: 7.2e-02, nt=50: 3.6e-02, nt=100: 1.8e-02, nt=200: 8.9e-03, nt=400: 4.4e-03, nt=800: 2.2e-03 (first order). Inventory truncation: theta(0,0) = 8.8326 (Q=3), 9.1500 (Q=5), 9.2208 (Q=8), 9.2248 (Q=12), 9.2249 (Q=15), 9.2249 (Q=25).
+
+**Simulation vs naive symmetric quoting** (30000 paths, same fill model; naive half-spread 0.665 = mean HJB half-spread):
+
+| | HJB | naive |
+|---|---|---|
+| mean PnL | 9.737 +/- 0.019 | 9.786 +/- 0.021 |
+| std PnL | 3.269 +/- 0.013 | 3.676 +/- 0.015 |
+| Sharpe-like (mean/std) | 2.979 +/- 0.013 | 2.662 +/- 0.012 |
+| std terminal inventory | 2.967 +/- 0.012 | 3.829 +/- 0.016 |
+| RMS inventory | 2.092 +/- 0.0062 | 2.697 +/- 0.0092 |
+| certainty equivalent (gamma=0.1) | 9.22 +/- 0.019 | 9.135 +/- 0.021 |
+
+Simulated certainty equivalent of the HJB strategy vs the HJB value theta(0,0) = 9.2249: z = -0.27 (time-step 1e-3 discretisation of the fills; standard errors shown, +/- = 1 s.e.). Mean PnL is statistically similar to naive quoting by construction of the matched spread; the gain is lower variance and inventory risk.
+
+![PnL and inventory](figures/exec_hjb_pnl.png)
+
+### 3. Mean-field game of execution (price impact from the average trading rate)
+
+Cost J = E[int (-a nu^2 + b nubar q - phi q^2) dt - zeta q_T^2], a=1.0, phi=2.0, zeta=5.0, T=1.0, idiosyncratic inventory noise s=0.15, initial inventories N(1.0, 0.2^2). LQ structure gives nu*(t,q) = psi(t)(q - qbar) + nubar with qbar'' + (b/2a) qbar' - (phi/a) qbar = 0, qbar(0)=Q0, qbar'(T) = -(zeta/a) qbar(T) (derived in `axiom/execution/mfg.py`; Riccati closed form vs RK4 max error 1.0e-12). Fixed-point iteration (omega=0.7) on a 200-cell grid, 400 steps, coupled backward upwind HJB and the conservative Fokker-Planck solver.
+
+| b | iterations | max err qbar vs closed form | max err nubar | mass-weighted rms feedback error | mass drift | initial rate (single: -1.511) | t_half | gain vs no-feedback path | min perturbation gap |
+|---|---|---|---|---|---|---|---|---|---|
+| 0 | 19 | 1.0e-02 | 7.6e-03 | 1.9e-02 | 9e-16 | -1.511 | 0.43 | 0 | 2.5e-06 |
+| 1 | 21 | 9.4e-03 | 7.3e-03 | 1.9e-02 | 2e-15 | -1.776 | 0.374 | 0.017 | 2.5e-06 |
+| 2 | 22 | 8.6e-03 | 7.6e-03 | 1.9e-02 | 7e-16 | -2.077 | 0.325 | 0.0681 | 2.5e-06 |
+| 4 | 24 | 6.9e-03 | 8.2e-03 | 2.0e-02 | 7e-16 | -2.775 | 0.247 | 0.266 | 2.5e-06 |
+| 8 | 37 | 4.5e-03 | 1.5e-02 | 2.1e-02 | 7e-16 | -4.453 | 0.156 | 0.943 | 2.5e-06 |
+
+![MFG equilibrium](figures/exec_mfg_equilibrium.png)
+
+**Reduction to Almgren-Chriss** (b=0): the equilibrium mean path equals the AC trajectory with kappa = sqrt(phi/a) as zeta grows: max deviation 1.1e-01 (zeta=5), 1.4e-02 (zeta=50), 7.3e-04 (zeta=1000), 7.3e-09 (zeta=1e+08) (finite zeta is a soft liquidation constraint, hence an O(1/zeta) gap). The identification is a=eta, phi=lambda sigma^2 (running penalty plays the role of AC's variance term).
+
+**Crowding:** as b grows the equilibrium initial rate and the speed of liquidation increase relative to the single-trader (b=0) optimum, from |rate| 1.511 at b=0 to 6.314 at b=12; a trader who ignores the crowd loses value (right panel; non-negative gain is a necessary best-response property that is checked).
+
+![MFG convergence](figures/exec_mfg_convergence.png)
+
+Grid refinement (b=2): max error in qbar 4.9e-02 (50x100), 2.1e-02 (100x200), 8.6e-03 (200x400), 3.5e-03 (400x800) (about first order: upwind HJB); mass conserved to round-off. Fixed-point damping:
+
+| b | omega | iterations (cap 60) | converged to 1e-9 | diverged |
+|---|---|---|---|---|
+| 4 | 1.0 | 20 | True | False |
+| 4 | 0.7 | 24 | True | False |
+| 4 | 0.4 | 50 | True | False |
+| 12 | 1.0 | 60 | False | False |
+| 12 | 0.7 | 60 | False | False |
+| 12 | 0.4 | 60 | False | False |
+| 24 | 1.0 | 5 | False | True |
+| 24 | 0.7 | 7 | False | True |
+| 24 | 0.4 | 60 | False | False |
+
+### Where this does not work / limits
+
+- **Synthetic only.** No real order-book or trade data was used (none is available here). No impact parameter is calibrated; none of these results is a statement about real market impact, costs or market-maker profits.
+- **Linear-quadratic structure.** AC uses deterministic open-loop schedules and linear impact; the MFG's quasi-closed form exists only because the model is LQ with impact linear in the average rate, no common noise, and symmetric players. beta=0.5 and OW are solved numerically in a risk-neutral/convex setting only.
+- **Fill-model assumptions.** The market maker faces exponential-intensity Poisson fills of unit size, constant volatility, no adverse selection, no fees; the naive benchmark is matched on mean half-spread, so the comparison shows risk control, not a free lunch. The AS closed-form approximation visibly mismatches the exact HJB skew here.
+- **Numerics.** RK4 for the HJB ODE is unstable for very coarse steps (nt<=10); the MFG HJB scheme is first order and explicit in the Hamiltonian (restricting the terminal penalty zeta/step size); undamped fixed-point iteration diverges at strong coupling (b=24) and converges slowly at b=12.
+
+
+## Portfolio construction: optimisers, HRP/HERC, Black-Litterman, regime allocation and a real-data out-of-sample study (Phase 5)
+
+> Research code, NOT investment advice. Section 1 is SIMULATED (record `p5pf_synthetic_validation`, synthetic). Sections 2-4 are REAL public data via `axiom.data` (records `p5pf_real_snapshot`, `p5pf_real_oos_25`, `p5pf_real_oos_48`; hashes pinned in `data/MANIFEST.json`): Kenneth French daily 25 size/book-to-market portfolios (1926-07-01 to 2026-09-30; primary) and 48 industry portfolios (1969-07-01 to 2026-09-30, the complete-data window; robustness), value-weighted, and the French RF. Missing-value days dropped from the 25-portfolio panel (the engine forbids NaN, nothing filled): 1933-08-04. Algorithm descriptions of HRP, HERC, Black-Litterman and the Garleanu-Pedersen rule are from memory of the literature (UNVERIFIED); they are validated by properties and identities below.
+
+### 1. Validation against known answers (synthetic)
+
+| check | measured |
+|---|---|
+| risk parity: max |risk contribution - 1/N| for N = 100, 25, 48, 5 | 5.6e-17, 6.2e-15, 1.7e-10, 1.1e-16 |
+| long-only QP vs SLSQP: objective(ours) - objective(SLSQP) | 5.4e-20, 2.2e-19, 2.2e-19 (negative = ours better) |
+| CVaR LP: objective / empirical CVaR of optimum / dual objective / duality gap | 0.012427 / 0.012427 / 0.012427 / 1.2e-17 |
+| CVaR LP vs brute-force grid on the 2-simplex (grid step 0.005) | LP 0.012427 <= grid best 0.012429 |
+| Black-Litterman master vs standard form / vs GLS (max rel. diff) | 1.1e-15 / 3.8e-16 |
+| BL infinite view uncertainty: |mu - prior| rel.; zero uncertainty: max |P mu - Q| | 1.5e-16; 5.4e-20 |
+| Kelly: |growth(f)/growth(1) - f(2-f)| for f = 0.25, 0.5, 1.5 | 0.0e+00, 1.1e-16, 1.1e-16 |
+| Garleanu-Pedersen deterministic rate vs exact finite-horizon solution (max path error, 3 parameter sets) | 1.6e-16, 8.2e-16, 2.2e-16 |
+| HRP: quasi-diagonal order keeps each of 3 correlated blocks contiguous (40 random scrambled block covariances) | 100% |
+| HRP diagonal covariance vs inverse variance (max diff) | 5.6e-17 |
+| regime flags: mismatches between full-sample and truncated-sample flags (past-only check) | 0 |
+
+Unit tests (`tests/test_portfolio.py`) additionally verify KKT conditions, brute-force support enumeration, the Gauss-Hermite log-utility Kelly limit, and that the BL posterior equals a Monte-Carlo conditional expectation. HRP is not label-permutation invariant (the midpoint bisection depends on leaf order); this is a property of the algorithm as described and is not hidden.
+
+Estimation error with a KNOWN covariance (N=25, 120 replications per window; realised variance / oracle long-only minimum variance):
+
+![oracle](figures/p5pf_oracle_ratio.png)
+
+| T | clip_lo | ew | hrp_lw | lw_lo | lw_ls | rp_lw | sample_lo | sample_ls |
+|---|---|---|---|---|---|---|---|---|
+| 125 | 1.07 | 1.94 | 1.52 | 1.05 | 1.21 | 1.69 | 1.05 | 1.26 |
+| 250 | 1.04 | 1.94 | 1.50 | 1.03 | 1.10 | 1.69 | 1.03 | 1.11 |
+| 500 | 1.03 | 1.94 | 1.49 | 1.01 | 1.05 | 1.69 | 1.01 | 1.05 |
+| 1000 | 1.02 | 1.94 | 1.49 | 1.01 | 1.02 | 1.69 | 1.01 | 1.02 |
+| 2500 | 1.01 | 1.94 | 1.49 | 1.00 | 1.01 | 1.69 | 1.00 | 1.01 |
+
+In this one-factor model with N = 25 the estimation penalty is small for the optimisers: at T = 125 the long-only rules are within about 5% of the oracle variance, the unconstrained (long/short) rules 21-26% above their own oracle, and at T >= 1000 all are within 2%. Shrinkage helps the unconstrained rule at short windows (Ledoit-Wolf 1.21 vs sample 1.26 at T = 125) and makes no visible difference to the long-only rules. The rules that do not optimise (1/N, risk parity, HRP) carry a fixed structural variance penalty (1.5-1.9x) that does not shrink with T. This is a model with known truth and a single factor, not market evidence; real covariances are less stable than this.
+
+### 2. In-sample illustration on real data (last 500 days of the 25 portfolios)
+
+Window 2024-10-02 to 2026-09-30. Condition number of the covariance: sample 655, Ledoit-Wolf 386. These figures are IN-SAMPLE (the weights are fitted on the data they are drawn on) and are shown only to illustrate the optimisers.
+
+![frontier](figures/p5pf_frontier.png)
+
+![risk contributions](figures/p5pf_risk_contrib.png)
+
+![HRP](figures/p5pf_hrp.png)
+
+![Black-Litterman](figures/p5pf_bl.png)
+
+### 3. Out-of-sample study
+
+Protocol: monthly rebalance at the close of the first trading day of each month using the previous 500 days; weights held from the next day; `axiom.backtest.engine` accounting. **Cost assumption:** proportional bps of traded notional, no impact, no borrow fee; cash earns French RF; primary 5 bps per unit of traded notional, sensitivity at 0 and 20 bps (a stated assumption, not calibrated to these portfolios, which are themselves value-weighted and rebalance internally). 23 candidate strategies plus 1/N, all fixed in advance (parameters in the record config; nothing tuned). **Configurations tried: 23 strategies per universe (x 3 cost levels = 69; 46 across the two universes)**; the DSR uses N = 23 and the record also stores N = 69 and 46. The plain DSR tests SR > 0 after deflation and is ~1 for every strategy INCLUDING 1/N over this century-long sample, so it does not discriminate; the table therefore also reports the DSR of the active return over 1/N. Trials are strongly correlated (many are variants of one idea), so N overstates the effective number of independent trials; the deflation is conservative in that sense. Leakage: weights at row t use rows <= t (prefix invariance proven in the unit tests for all strategies including path-dependent ones, plus the uncached audit recorded here: max weight difference 0.0e+00); the regime flag uses a trailing 21-day vol against its expanding percentile, risk-off above the 80% level, fixed in advance.
+
+#### 25 portfolios (primary): 1928-03-02 to 2026-09-30 (25837 days, 1183 rebalances)
+
+| strategy | ann. return | vol | net Sharpe (HAC se) | boot 95% CI | max DD | turnover/yr | dSharpe vs 1/N (z) | p / Holm p | DSR (SR>0) | DSR (active vs 1/N) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| ew | 12.4% | 18.7% | 0.50 (0.12) | [0.25, 0.75] | 88% | 0.2 | - | - | - | - |
+| minvar_lo_sample | 12.0% | 14.6% | 0.61 (0.12) | [0.34, 0.88] | 86% | 1.6 | 0.11 (2.66) | 0.008 / 0.116 | 1.000 | 0.000 |
+| minvar_lo_lw | 12.0% | 14.6% | 0.61 (0.13) | [0.34, 0.88] | 86% | 1.5 | 0.11 (2.79) | 0.005 / 0.089 | 1.000 | 0.000 |
+| minvar_lo_clip | 12.0% | 14.6% | 0.62 (0.12) | [0.35, 0.89] | 85% | 1.4 | 0.11 (2.71) | 0.007 / 0.106 | 1.000 | 0.000 |
+| minvar_ls_lw | 8.0% | 6.1% | 0.81 (0.14) | [0.50, 1.14] | 71% | 2.9 | 0.31 (3.21) | 0.001 / 0.025 | 1.000 | 0.000 |
+| maxsharpe_lo_sample | 13.7% | 20.1% | 0.53 (0.11) | [0.31, 0.78] | 87% | 5.4 | 0.03 (0.52) | 0.601 / 1.000 | 1.000 | 0.021 |
+| maxsharpe_lo_lw | 13.7% | 20.2% | 0.53 (0.11) | [0.30, 0.77] | 86% | 5.3 | 0.03 (0.50) | 0.618 / 1.000 | 1.000 | 0.020 |
+| maxsharpe_lo_clip | 13.6% | 20.2% | 0.52 (0.11) | [0.30, 0.77] | 86% | 5.4 | 0.02 (0.43) | 0.670 / 1.000 | 1.000 | 0.018 |
+| mv_lo_lw | 13.8% | 18.6% | 0.58 (0.12) | [0.34, 0.84] | 88% | 5.6 | 0.08 (1.54) | 0.124 / 1.000 | 1.000 | 0.058 |
+| mv_ls_lw | 5.5% | 4.8% | 0.51 (0.12) | [0.28, 0.75] | 34% | 6.9 | 0.01 (0.05) | 0.964 / 1.000 | 1.000 | 0.000 |
+| rp_sample | 12.4% | 18.0% | 0.52 (0.12) | [0.27, 0.77] | 88% | 0.3 | 0.02 (4.21) | 0.000 / 0.001 | 1.000 | 0.002 |
+| rp_lw | 12.4% | 18.0% | 0.52 (0.12) | [0.27, 0.77] | 88% | 0.3 | 0.02 (4.22) | 0.000 / 0.001 | 1.000 | 0.002 |
+| rp_clip | 12.5% | 18.0% | 0.52 (0.12) | [0.27, 0.77] | 88% | 0.3 | 0.02 (4.23) | 0.000 / 0.001 | 1.000 | 0.002 |
+| cvar_lo | 11.5% | 14.8% | 0.58 (0.12) | [0.31, 0.83] | 86% | 2.6 | 0.07 (1.75) | 0.081 / 1.000 | 1.000 | 0.000 |
+| kelly_half_lw | 8.1% | 10.6% | 0.47 (0.11) | [0.25, 0.70] | 51% | 3.0 | -0.03 (-0.36) | 0.717 / 1.000 | 1.000 | 0.000 |
+| voltarget_ew | 8.9% | 10.8% | 0.54 (0.13) | [0.26, 0.81] | 62% | 0.8 | 0.04 (0.69) | 0.490 / 1.000 | 1.000 | 0.000 |
+| gp_mv_lw | 13.1% | 18.5% | 0.55 (0.12) | [0.29, 0.80] | 89% | 2.3 | 0.04 (1.10) | 0.272 / 1.000 | 1.000 | 0.012 |
+| hrp_sample | 12.3% | 17.5% | 0.53 (0.12) | [0.27, 0.78] | 88% | 2.4 | 0.03 (3.17) | 0.002 / 0.028 | 1.000 | 0.000 |
+| hrp_lw | 12.4% | 17.5% | 0.53 (0.12) | [0.28, 0.78] | 88% | 2.3 | 0.03 (3.28) | 0.001 / 0.021 | 1.000 | 0.000 |
+| herc_sample | 12.1% | 18.1% | 0.50 (0.12) | [0.25, 0.76] | 90% | 2.0 | -0.00 (-0.05) | 0.959 / 1.000 | 1.000 | 0.000 |
+| herc_lw | 12.0% | 18.1% | 0.50 (0.12) | [0.24, 0.75] | 89% | 2.0 | -0.01 (-0.49) | 0.623 / 1.000 | 1.000 | 0.000 |
+| bl_lw | 13.2% | 17.7% | 0.57 (0.12) | [0.32, 0.83] | 87% | 6.3 | 0.07 (2.66) | 0.008 / 0.116 | 1.000 | 0.066 |
+| regime_cash | 11.0% | 15.0% | 0.54 (0.13) | [0.26, 0.80] | 81% | 1.0 | 0.03 (0.90) | 0.370 / 1.000 | 1.000 | 0.000 |
+| regime_minvar | 12.0% | 16.9% | 0.53 (0.12) | [0.27, 0.79] | 87% | 3.1 | 0.03 (1.30) | 0.193 / 1.000 | 1.000 | 0.000 |
+
+1/N net Sharpe 0.50. Candidates with a higher point-estimate Sharpe than 1/N: 20 of 23 (minvar_lo_sample, minvar_lo_lw, minvar_lo_clip, minvar_ls_lw, maxsharpe_lo_sample, maxsharpe_lo_lw, maxsharpe_lo_clip, mv_lo_lw, mv_ls_lw, rp_sample, rp_lw, rp_clip, cvar_lo, voltarget_ew, gp_mv_lw, hrp_sample, hrp_lw, bl_lw, regime_cash, regime_minvar). Significant versus 1/N after Holm correction (5%): 6 (minvar_ls_lw, rp_sample, rp_lw, rp_clip, hrp_sample, hrp_lw), of which positive: 6. Candidates whose ACTIVE-return DSR (vs 1/N, N trials) exceeds 0.95: 0. Best candidate by net Sharpe: minvar_ls_lw (0.81, plain DSR 1.000, active DSR 0.000, with N=69: 0.000). PBO (CSCV, S=16, 2657 splits): 0.133 across all 24 strategies, 0.140 across the 23 candidates only. Regime signal: risk-off 17% of days; mean realised vol over the following 21 days 26.2% (risk-off) versus 12.8% (risk-on), annualised.
+
+![cum](figures/p5pf_cumulative_25.png)
+
+![sharpe](figures/p5pf_sharpe_dsr_25.png)
+
+![cost](figures/p5pf_cost_turnover_25.png)
+
+![dd](figures/p5pf_drawdowns_25.png)
+
+Cost sensitivity (net Sharpe at 0 / 5 / 20 bps) and sub-periods (net 5 bps Sharpe; z of the Sharpe difference to 1/N in brackets):
+
+| strategy | 0 bps | 5 bps | 20 bps | full (1928-2026) | post1990 (1990-2026) | post2000 (2000-2026) | pre1990 (1928-1989) |
+|---|---|---|---|---|---|---|---|
+| ew | 0.50 | 0.50 | 0.50 | 0.50 | 0.52 | 0.47 | 0.49 |
+| minvar_lo_sample | 0.62 | 0.61 | 0.60 | 0.61 (2.7) | 0.71 (2.8) | 0.63 (2.2) | 0.55 (1.2) |
+| minvar_lo_lw | 0.62 | 0.61 | 0.60 | 0.61 (2.8) | 0.71 (2.9) | 0.63 (2.2) | 0.56 (1.3) |
+| minvar_lo_clip | 0.62 | 0.62 | 0.60 | 0.62 (2.7) | 0.73 (3.0) | 0.66 (2.5) | 0.55 (1.1) |
+| minvar_ls_lw | 0.84 | 0.81 | 0.74 | 0.81 (3.2) | 1.24 (4.6) | 1.07 (3.6) | 0.67 (1.5) |
+| maxsharpe_lo_sample | 0.54 | 0.53 | 0.49 | 0.53 (0.5) | 0.67 (1.7) | 0.61 (1.4) | 0.46 (-0.4) |
+| maxsharpe_lo_lw | 0.54 | 0.53 | 0.49 | 0.53 (0.5) | 0.67 (1.7) | 0.60 (1.4) | 0.46 (-0.4) |
+| maxsharpe_lo_clip | 0.54 | 0.52 | 0.48 | 0.52 (0.4) | 0.65 (1.4) | 0.58 (1.1) | 0.46 (-0.4) |
+| mv_lo_lw | 0.59 | 0.58 | 0.53 | 0.58 (1.5) | 0.63 (1.2) | 0.57 (1.0) | 0.55 (1.0) |
+| mv_ls_lw | 0.58 | 0.51 | 0.29 | 0.51 (0.0) | 0.62 (0.3) | 0.53 (0.2) | 0.49 (-0.0) |
+| rp_sample | 0.52 | 0.52 | 0.52 | 0.52 (4.2) | 0.55 (3.6) | 0.49 (3.2) | 0.51 (2.8) |
+| rp_lw | 0.52 | 0.52 | 0.52 | 0.52 (4.2) | 0.55 (3.6) | 0.49 (3.2) | 0.51 (2.8) |
+| rp_clip | 0.52 | 0.52 | 0.52 | 0.52 (4.2) | 0.55 (3.7) | 0.49 (3.4) | 0.51 (2.9) |
+| cvar_lo | 0.58 | 0.58 | 0.55 | 0.58 (1.7) | 0.67 (2.3) | 0.59 (1.6) | 0.52 (0.5) |
+| kelly_half_lw | 0.49 | 0.47 | 0.43 | 0.47 (-0.4) | 0.55 (0.2) | 0.47 (-0.0) | 0.44 (-0.5) |
+| voltarget_ew | 0.55 | 0.54 | 0.53 | 0.54 (0.7) | 0.50 (-0.4) | 0.38 (-1.2) | 0.57 (1.0) |
+| gp_mv_lw | 0.55 | 0.55 | 0.53 | 0.55 (1.1) | 0.60 (1.0) | 0.55 (1.0) | 0.52 (0.6) |
+| hrp_sample | 0.54 | 0.53 | 0.51 | 0.53 (3.2) | 0.57 (3.7) | 0.51 (3.1) | 0.51 (1.7) |
+| hrp_lw | 0.54 | 0.53 | 0.52 | 0.53 (3.3) | 0.56 (3.4) | 0.51 (3.2) | 0.52 (2.0) |
+| herc_sample | 0.51 | 0.50 | 0.49 | 0.50 (-0.1) | 0.57 (2.1) | 0.51 (1.9) | 0.46 (-1.2) |
+| herc_lw | 0.50 | 0.50 | 0.48 | 0.50 (-0.5) | 0.56 (1.8) | 0.51 (1.7) | 0.46 (-1.6) |
+| bl_lw | 0.59 | 0.57 | 0.52 | 0.57 (2.7) | 0.59 (1.4) | 0.55 (1.7) | 0.57 (2.3) |
+| regime_cash | 0.54 | 0.54 | 0.53 | 0.54 (0.9) | 0.53 (0.1) | 0.44 (-0.5) | 0.54 (1.1) |
+| regime_minvar | 0.54 | 0.53 | 0.51 | 0.53 (1.3) | 0.55 (0.6) | 0.49 (0.5) | 0.52 (1.3) |
+
+#### 48 industry portfolios (robustness): 1971-07-02 to 2026-09-30 (13928 days, 663 rebalances)
+
+| strategy | ann. return | vol | net Sharpe (HAC se) | boot 95% CI | max DD | turnover/yr | dSharpe vs 1/N (z) | p / Holm p | DSR (SR>0) | DSR (active vs 1/N) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| ew | 12.2% | 16.6% | 0.48 (0.15) | [0.19, 0.78] | 57% | 0.4 | - | - | - | - |
+| minvar_lo_sample | 10.8% | 11.7% | 0.56 (0.15) | [0.26, 0.88] | 41% | 1.4 | 0.08 (0.94) | 0.348 / 1.000 | 1.000 | 0.000 |
+| minvar_lo_lw | 10.7% | 11.7% | 0.55 (0.15) | [0.24, 0.87] | 41% | 1.4 | 0.07 (0.85) | 0.396 / 1.000 | 0.999 | 0.000 |
+| minvar_lo_clip | 10.7% | 11.7% | 0.55 (0.15) | [0.25, 0.87] | 40% | 1.3 | 0.07 (0.82) | 0.415 / 1.000 | 0.999 | 0.000 |
+| minvar_ls_lw | 7.1% | 7.2% | 0.39 (0.16) | [0.09, 0.73] | 25% | 3.9 | -0.08 (-0.66) | 0.511 / 1.000 | 0.983 | 0.000 |
+| maxsharpe_lo_sample | 15.0% | 20.0% | 0.54 (0.14) | [0.26, 0.80] | 56% | 5.5 | 0.06 (0.56) | 0.572 / 1.000 | 0.999 | 0.058 |
+| maxsharpe_lo_lw | 15.0% | 20.0% | 0.54 (0.14) | [0.27, 0.81] | 56% | 5.4 | 0.06 (0.58) | 0.559 / 1.000 | 0.999 | 0.060 |
+| maxsharpe_lo_clip | 15.2% | 20.4% | 0.53 (0.14) | [0.26, 0.81] | 56% | 5.5 | 0.06 (0.55) | 0.581 / 1.000 | 0.999 | 0.067 |
+| mv_lo_lw | 15.3% | 22.6% | 0.49 (0.14) | [0.23, 0.75] | 52% | 6.0 | 0.01 (0.09) | 0.926 / 1.000 | 0.998 | 0.050 |
+| mv_ls_lw | 6.8% | 5.6% | 0.45 (0.16) | [0.10, 0.79] | 29% | 8.3 | -0.03 (-0.12) | 0.908 / 1.000 | 0.995 | 0.000 |
+| rp_sample | 12.0% | 15.4% | 0.50 (0.15) | [0.22, 0.81] | 55% | 0.4 | 0.03 (1.74) | 0.081 / 1.000 | 0.998 | 0.000 |
+| rp_lw | 12.0% | 15.4% | 0.50 (0.15) | [0.22, 0.81] | 55% | 0.4 | 0.03 (1.74) | 0.081 / 1.000 | 0.998 | 0.000 |
+| rp_clip | 12.1% | 15.5% | 0.51 (0.15) | [0.22, 0.82] | 55% | 0.4 | 0.03 (1.81) | 0.070 / 1.000 | 0.998 | 0.000 |
+| cvar_lo | 11.0% | 12.0% | 0.56 (0.15) | [0.26, 0.87] | 43% | 2.5 | 0.08 (0.84) | 0.400 / 1.000 | 1.000 | 0.000 |
+| kelly_half_lw | 10.9% | 15.0% | 0.44 (0.13) | [0.19, 0.69] | 30% | 3.0 | -0.04 (-0.29) | 0.770 / 1.000 | 0.994 | 0.000 |
+| voltarget_ew | 8.7% | 10.8% | 0.41 (0.15) | [0.11, 0.73] | 39% | 0.9 | -0.06 (-1.14) | 0.253 / 1.000 | 0.988 | 0.000 |
+| gp_mv_lw | 13.9% | 22.0% | 0.44 (0.14) | [0.16, 0.70] | 53% | 2.3 | -0.04 (-0.38) | 0.706 / 1.000 | 0.994 | 0.016 |
+| hrp_sample | 11.7% | 14.7% | 0.50 (0.15) | [0.21, 0.82] | 53% | 2.6 | 0.02 (1.11) | 0.268 / 1.000 | 0.998 | 0.000 |
+| hrp_lw | 11.6% | 14.7% | 0.50 (0.15) | [0.21, 0.81] | 53% | 2.5 | 0.02 (0.90) | 0.368 / 1.000 | 0.998 | 0.000 |
+| herc_sample | 11.4% | 14.5% | 0.49 (0.15) | [0.20, 0.80] | 49% | 3.1 | 0.01 (0.29) | 0.769 / 1.000 | 0.998 | 0.000 |
+| herc_lw | 11.3% | 14.5% | 0.49 (0.15) | [0.19, 0.79] | 51% | 3.1 | 0.01 (0.20) | 0.839 / 1.000 | 0.997 | 0.000 |
+| bl_lw | 14.0% | 15.7% | 0.62 (0.15) | [0.33, 0.93] | 49% | 5.4 | 0.14 (3.08) | 0.002 / 0.048 | 1.000 | 0.327 |
+| regime_cash | 10.0% | 13.0% | 0.44 (0.15) | [0.15, 0.75] | 38% | 1.5 | -0.03 (-0.71) | 0.476 / 1.000 | 0.993 | 0.000 |
+| regime_minvar | 11.0% | 14.2% | 0.47 (0.15) | [0.19, 0.78] | 43% | 4.6 | -0.01 (-0.14) | 0.892 / 1.000 | 0.996 | 0.000 |
+
+1/N net Sharpe 0.48. Candidates with a higher point-estimate Sharpe than 1/N: 16 of 23 (minvar_lo_sample, minvar_lo_lw, minvar_lo_clip, maxsharpe_lo_sample, maxsharpe_lo_lw, maxsharpe_lo_clip, mv_lo_lw, rp_sample, rp_lw, rp_clip, cvar_lo, hrp_sample, hrp_lw, herc_sample, herc_lw, bl_lw). Significant versus 1/N after Holm correction (5%): 1 (bl_lw), of which positive: 1. Candidates whose ACTIVE-return DSR (vs 1/N, N trials) exceeds 0.95: 0. Best candidate by net Sharpe: bl_lw (0.62, plain DSR 1.000, active DSR 0.327, with N=69: 0.131). PBO (CSCV, S=16, 2657 splits): 0.469 across all 24 strategies, 0.484 across the 23 candidates only. Regime signal: risk-off 25% of days; mean realised vol over the following 21 days 20.9% (risk-off) versus 12.0% (risk-on), annualised.
+
+![cum](figures/p5pf_cumulative_48.png)
+
+![sharpe](figures/p5pf_sharpe_dsr_48.png)
+
+![cost](figures/p5pf_cost_turnover_48.png)
+
+![dd](figures/p5pf_drawdowns_48.png)
+
+Cost sensitivity (net Sharpe at 0 / 5 / 20 bps) and sub-periods (net 5 bps Sharpe; z of the Sharpe difference to 1/N in brackets):
+
+| strategy | 0 bps | 5 bps | 20 bps | full (1971-2026) | post1990 (1990-2026) | post2000 (2000-2026) | pre1990 (1971-1989) |
+|---|---|---|---|---|---|---|---|
+| ew | 0.48 | 0.48 | 0.47 | 0.48 | 0.53 | 0.50 | 0.36 |
+| minvar_lo_sample | 0.57 | 0.56 | 0.54 | 0.56 (0.9) | 0.56 (0.3) | 0.66 (1.4) | 0.56 (1.2) |
+| minvar_lo_lw | 0.56 | 0.55 | 0.53 | 0.55 (0.8) | 0.55 (0.2) | 0.64 (1.3) | 0.56 (1.2) |
+| minvar_lo_clip | 0.56 | 0.55 | 0.53 | 0.55 (0.8) | 0.53 (0.0) | 0.63 (1.2) | 0.60 (1.4) |
+| minvar_ls_lw | 0.42 | 0.39 | 0.31 | 0.39 (-0.7) | 0.36 (-1.2) | 0.42 (-0.5) | 0.53 (0.7) |
+| maxsharpe_lo_sample | 0.55 | 0.54 | 0.49 | 0.54 (0.6) | 0.54 (0.1) | 0.48 (-0.2) | 0.53 (0.9) |
+| maxsharpe_lo_lw | 0.55 | 0.54 | 0.50 | 0.54 (0.6) | 0.54 (0.1) | 0.48 (-0.1) | 0.53 (0.9) |
+| maxsharpe_lo_clip | 0.55 | 0.53 | 0.49 | 0.53 (0.6) | 0.54 (0.1) | 0.47 (-0.2) | 0.52 (0.8) |
+| mv_lo_lw | 0.50 | 0.49 | 0.45 | 0.49 (0.1) | 0.50 (-0.2) | 0.43 (-0.5) | 0.47 (0.6) |
+| mv_ls_lw | 0.53 | 0.45 | 0.23 | 0.45 (-0.1) | 0.32 (-0.8) | 0.17 (-1.1) | 0.85 (1.1) |
+| rp_sample | 0.51 | 0.50 | 0.50 | 0.50 (1.7) | 0.54 (0.4) | 0.53 (1.7) | 0.43 (2.6) |
+| rp_lw | 0.51 | 0.50 | 0.50 | 0.50 (1.7) | 0.54 (0.4) | 0.53 (1.7) | 0.43 (2.6) |
+| rp_clip | 0.51 | 0.51 | 0.50 | 0.51 (1.8) | 0.54 (0.4) | 0.53 (1.6) | 0.43 (2.5) |
+| cvar_lo | 0.57 | 0.56 | 0.53 | 0.56 (0.8) | 0.55 (0.2) | 0.63 (1.1) | 0.59 (1.3) |
+| kelly_half_lw | 0.45 | 0.44 | 0.41 | 0.44 (-0.3) | 0.45 (-0.5) | 0.43 (-0.4) | 0.41 (0.2) |
+| voltarget_ew | 0.42 | 0.41 | 0.40 | 0.41 (-1.1) | 0.51 (-0.3) | 0.46 (-0.5) | 0.23 (-1.7) |
+| gp_mv_lw | 0.45 | 0.44 | 0.43 | 0.44 (-0.4) | 0.46 (-0.6) | 0.36 (-1.0) | 0.40 (0.3) |
+| hrp_sample | 0.51 | 0.50 | 0.47 | 0.50 (1.1) | 0.53 (0.0) | 0.53 (1.0) | 0.44 (2.5) |
+| hrp_lw | 0.51 | 0.50 | 0.47 | 0.50 (0.9) | 0.53 (-0.1) | 0.53 (0.9) | 0.43 (2.2) |
+| herc_sample | 0.50 | 0.49 | 0.46 | 0.49 (0.3) | 0.50 (-0.8) | 0.53 (0.7) | 0.48 (1.7) |
+| herc_lw | 0.50 | 0.49 | 0.45 | 0.49 (0.2) | 0.49 (-0.9) | 0.53 (0.5) | 0.47 (1.6) |
+| bl_lw | 0.64 | 0.62 | 0.57 | 0.62 (3.1) | 0.63 (1.9) | 0.56 (1.0) | 0.61 (2.7) |
+| regime_cash | 0.45 | 0.44 | 0.43 | 0.44 (-0.7) | 0.50 (-0.5) | 0.47 (-0.4) | 0.32 (-0.5) |
+| regime_minvar | 0.49 | 0.47 | 0.42 | 0.47 (-0.1) | 0.48 (-0.8) | 0.48 (-0.3) | 0.46 (1.2) |
+
+### 4. Honest outcome
+
+25 portfolios: 6 of 23 candidates beat 1/N with a Holm-adjusted p < 5%; 0 have active-return DSR > 0.95; PBO 0.13. 48 industries: 1 beat 1/N with Holm p < 5%; 0 have active-return DSR > 0.95; PBO 0.47. Read these counts as the result: where it is zero, nothing robustly beats 1/N after costs and multiple-testing correction in this design; where a strategy is listed it is a single historical path with the caveats below, not a forecast.
+
+### Where it does not work / limits
+
+- Estimation error: expected returns estimated from 500 days are dominated by noise (see the oracle simulation); mean-based strategies (max Sharpe, Kelly, MV, BL with sample inputs) inherit it. Minimum-variance style strategies need only covariances and are the ones with a theoretical reason to help, but their gains show up in volatility/drawdown, not necessarily in Sharpe.
+- Few independent regimes: the sample is about a century of one economy, with a handful of crises; sub-period Sharpe differences have wide intervals and the overlapping monthly decisions are not independent. HAC and bootstrap intervals assume stationarity of the dependence structure.
+- Multiple testing: the DSR deflates for the number of configurations counted here, but the design choices (window, rebalance frequency, cost level, regime threshold, universe) were made by me and the wider research programme has looked at these data before; the effective number of trials is larger than counted. The 48-industry study is not independent of the 25-portfolio study (same period, same factor structure).
+- Survivorship and construction: the French portfolios are value-weighted, rebalanced by the data provider, and formed from stocks that existed historically; survivorship and look-ahead in portfolio formation is UNVERIFIED here. Costs are a flat proportional assumption: no impact, no borrowing fee for shorts, no taxes; trading these portfolios in practice is not what the data represents.
+- Long/short and overlay strategies use leverage limited by a gross cap of 2 at rebalance; the engine charges no financing beyond RF on cash. The GP rule is a partial-adjustment heuristic with a fixed rate (0.25), not the stochastic-alpha optimum; the CVaR LP uses a 500-scenario empirical distribution.
+- Algorithm descriptions (HRP/HERC/BL/GP) are from memory of the literature and are UNVERIFIED against the papers; the HERC variant is simplified.
+
+
