@@ -765,3 +765,14 @@ Read from the sources below by fetching the pages. Anything not listed here is *
 - Third-party commentary (launch coverage, GitHub community repos, arXiv 2609.26758) was seen only as search-result snippets and is **not** relied on.
 
 *Recheck all of the above on the day the integration is written; vendors change details quickly.*
+
+
+---
+
+# ADDENDUM (2026-11-24): app data policy
+
+The dashboard/app must show **no phantom or made-up data**. Data enters only from (a) a provider API with the user's own key, or
+(b) a file the user uploads for analysis. Empty state by default; no bundled samples, placeholders, fallbacks or simulated series
+presented as data. Simulations (if kept) are an explicit opt-in, watermarked lab, never mixed with real data. See
+`docs/APP_DATA_POLICY.md` for the rules and the tests that enforce them. This supersedes any plan text that implies demo or
+pre-loaded data in the app.

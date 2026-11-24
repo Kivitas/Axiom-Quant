@@ -45,3 +45,8 @@ public file). Never read data from anywhere else and never type data in by hand.
   telling the orchestrator (do NOT edit pyproject.toml yourself).
 - Shared-CPU etiquette: 4 cores are shared by several workers; keep full benchmarks to ~3-4 minutes and avoid thread oversubscription
   (set `OMP_NUM_THREADS=1` for numpy-heavy loops where it helps).
+
+## App data policy (owner requirement, 2026-11-24): READ docs/APP_DATA_POLICY.md
+The app (dashboard, API, any user-facing surface) may display ONLY data that came from a provider API with the user's own key or from
+a file the user uploaded. No demo data, placeholders, bundled samples or simulated series. Empty state by default; failures raise and
+are shown, never replaced by stand-ins. Research benchmarks may keep using pinned public datasets, but they are not app content.
