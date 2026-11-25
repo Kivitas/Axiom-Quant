@@ -8,7 +8,9 @@ from axiom.quantum import tnet_pde as P
 
 def _lowrank_tensor(shape, rank, seed):
     rng = np.random.default_rng(seed)
-    cores = [rng.standard_normal((1 if k == 0 else rank, n, 1 if k == len(shape) - 1 else rank)) for k, n in enumerate(shape)]
+    cores = [
+        rng.standard_normal((1 if k == 0 else rank, n, 1 if k == len(shape) - 1 else rank)) for k, n in enumerate(shape)
+    ]
     return cores, T.tt_full(cores)
 
 
@@ -58,7 +60,9 @@ def test_qtt_smooth_vs_random():
     L = 12
     x = (np.arange(2**L) + 0.5) / 2**L
     cores, _ = T.qtt_from_vector(np.exp(-((x - 0.5) ** 2) / 0.02), eps=1e-8)
-    assert max(T.tt_ranks(cores)) <= 14 and T.tt_nparams(cores) < 2**L / 5  # smooth: measured ~530 params for 4096 entries
+    assert (
+        max(T.tt_ranks(cores)) <= 14 and T.tt_nparams(cores) < 2**L / 5
+    )  # smooth: measured ~530 params for 4096 entries
     cores_r, _ = T.qtt_from_vector(np.random.default_rng(0).standard_normal(2**L), eps=1e-8)
     assert T.tt_nparams(cores_r) > 2**L  # noise: QTT is worse than storing the vector
     kink, _ = T.qtt_from_vector(np.maximum(x - 0.37, 0), eps=1e-10)
@@ -170,7 +174,9 @@ def test_free_fermion_energy_matches_ed():
     for n in (1, 2, 5, 9):
         for h in (0.3, 1.0, 2.0):
             assert M.exact_energy_free_fermion(n, 1.0, h) == pytest.approx(M.exact_energy_ed(n, 1.0, h), abs=1e-10)
-    assert M.exact_energy_ed(2, 1.0, 0.7) == pytest.approx(-np.sqrt(4 * 0.49 + 1.0), abs=1e-12)  # hand-derived 2-site result
+    assert M.exact_energy_ed(2, 1.0, 0.7) == pytest.approx(
+        -np.sqrt(4 * 0.49 + 1.0), abs=1e-12
+    )  # hand-derived 2-site result
 
 
 @pytest.mark.parametrize("h", [0.5, 1.0, 1.7])

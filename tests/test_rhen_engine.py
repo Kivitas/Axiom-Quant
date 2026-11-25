@@ -20,9 +20,18 @@ def _toy(n, seed):
     out = []
     for i in range(n):
         x = round(float(r.choice([-1, 1]) * r.uniform(0.3, 1)), 1)
-        out.append({"state": {"x": x}, "task": TASK, "split": "train", "id": f"t{i}", "date": f"2000-01-{i % 28 + 1:02d}",
-                    "questions": [{"question": "Is x positive?", "options": ["Yes", "No"], "primitive": "noul",
-                                   "label": bool(x > 0)}]})
+        out.append(
+            {
+                "state": {"x": x},
+                "task": TASK,
+                "split": "train",
+                "id": f"t{i}",
+                "date": f"2000-01-{i % 28 + 1:02d}",
+                "questions": [
+                    {"question": "Is x positive?", "options": ["Yes", "No"], "primitive": "noul", "label": bool(x > 0)}
+                ],
+            }
+        )
     return out
 
 
@@ -45,7 +54,11 @@ def test_renderer_known_answers():
     assert sig({"a": 123.456, "b": 0.012345})["a"] == 120.0 and sig({"a": 123.456, "b": 0.012345})["b"] == 0.012
     q = W.StateRenderer.fit("qrank", states)
     assert q({"a": -5.0})["a"] == 0 and q({"a": 1e9})["a"] == 99  # outside the train range clips to the ends
-    assert [q({"a": float(v)})["a"] for v in (10, 50, 89)] == [11, 51, 90]  # 100 equally spaced train values: floor(100 * F)
+    assert [q({"a": float(v)})["a"] for v in (10, 50, 89)] == [
+        11,
+        51,
+        90,
+    ]  # 100 equally spaced train values: floor(100 * F)
     b = W.StateRenderer.fit("bins", states)
     words = [b({"a": float(v)})["a"] for v in (0, 25, 50, 75, 99)]
     assert words == list(W.BIN_WORDS)
@@ -61,7 +74,13 @@ def test_canonical_mapping_known_answers():
     out = W.to_canonical([0.1, 0.2, 0.3, 0.4], {"options": opts}, "s1_regime")
     assert out.tolist() == [0.2, 0.4, 0.3, 0.1]  # canonical order calm, transition, stressed, crisis
     # score: identity
-    assert W.to_canonical([0.1, 0.2, 0.3, 0.2, 0.2], {"options": []}, "r3_tail_risk_level").tolist() == [0.1, 0.2, 0.3, 0.2, 0.2]
+    assert W.to_canonical([0.1, 0.2, 0.3, 0.2, 0.2], {"options": []}, "r3_tail_risk_level").tolist() == [
+        0.1,
+        0.2,
+        0.3,
+        0.2,
+        0.2,
+    ]
     q = {"options": opts, "label": 1, "primitive": "choice"}
     assert W.canonical_label(q, "s1_regime") == 0  # label index 1 is 'calm' = canonical class 0
 
@@ -75,7 +94,9 @@ def test_train_predict_determinism_and_hygiene():
     assert np.array_equal(p1.P, p1b.P)  # repeated inference identical
     m2 = W.train(tr, va, cfg)
     assert np.array_equal(p1.P, W.predict(m2, te)[TASK].P)  # same seed -> identical model
-    other = W.train(tr, va, W.RhenRunConfig(seed=4, max_steps=3, eval_every=3, val_select_n=8, batch_size=2, warmup_steps=1))
+    other = W.train(
+        tr, va, W.RhenRunConfig(seed=4, max_steps=3, eval_every=3, val_select_n=8, batch_size=2, warmup_steps=1)
+    )
     assert not np.array_equal(p1.P, W.predict(other, te)[TASK].P)  # different seed -> different model
     assert p1.P.shape == (8, 2) and np.allclose(p1.P.sum(1), 1.0, atol=1e-5)
     assert np.all(np.isfinite(p1.free_energy)) and np.all(np.isfinite(p1b.hull))
@@ -91,8 +112,15 @@ def test_choice_permutation_check_runs():
     lines = []
     for i in range(10):
         o = list(r.permutation(opts))
-        lines.append({"state": {"v": round(float(r.normal()), 2)}, "task": "s1_regime", "split": "train", "id": f"s{i}",
-                      "questions": [{"question": "regime?", "options": o, "primitive": "choice", "label": o.index("calm")}]})
+        lines.append(
+            {
+                "state": {"v": round(float(r.normal()), 2)},
+                "task": "s1_regime",
+                "split": "train",
+                "id": f"s{i}",
+                "questions": [{"question": "regime?", "options": o, "primitive": "choice", "label": o.index("calm")}],
+            }
+        )
     cfg = W.RhenRunConfig(seed=0, max_steps=2, eval_every=2, val_select_n=4, batch_size=2, warmup_steps=1)
     m = W.train(lines[:6], lines[6:8], cfg)
     p = W.predict(m, lines[8:], order_check=True)["s1_regime"]
@@ -117,8 +145,12 @@ def test_build_joint_joins_on_date():
     from benchmarks.phase5_rhen_engine import REAL, build_joint
 
     def ln(t, d, st):
-        return {"state": st, "task": t, "date": d, "questions": [{"question": "q", "options": ["Yes", "No"],
-                                                                   "primitive": "noul", "label": True}]}
+        return {
+            "state": st,
+            "task": t,
+            "date": d,
+            "questions": [{"question": "q", "options": ["Yes", "No"], "primitive": "noul", "label": True}],
+        }
 
     per = {t: [] for t in REAL}
     per[REAL[0]] = [ln(REAL[0], "2020-01-01", {"x": 1}), ln(REAL[0], "2020-01-04", {"x": 2})]

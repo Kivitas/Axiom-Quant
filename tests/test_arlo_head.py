@@ -141,9 +141,18 @@ def test_param_count_and_determinism():
     n = count_params(dec)
     c = cfg()
     d, r = c.hidden_size, c.dim
-    expect = (c.slots * r + r * r + 2 * d * r + (2 * r * r + r) + r * d + d  # slots, q/k/v, gate, out_proj, out_norm
-              + c.heads * (2 * d * c.pointer_rank + 2 * c.pointer_rank) + c.heads  # pointer heads, norms, head weights
-              + d + 1)  # binary head
+    expect = (
+        c.slots * r
+        + r * r
+        + 2 * d * r
+        + (2 * r * r + r)
+        + r * d
+        + d  # slots, q/k/v, gate, out_proj, out_norm
+        + c.heads * (2 * d * c.pointer_rank + 2 * c.pointer_rank)
+        + c.heads  # pointer heads, norms, head weights
+        + d
+        + 1
+    )  # binary head
     assert n == expect, (n, expect)
     f, y, _ = toy(150)
     outs = []

@@ -60,7 +60,7 @@ def _exact_ot(a, b, C):
     n, m = C.shape
     A = np.zeros((n + m, n * m))
     for i in range(n):
-        A[i, i * m:(i + 1) * m] = 1
+        A[i, i * m : (i + 1) * m] = 1
     for j in range(m):
         A[n + j, j::m] = 1
     r = so.linprog(C.ravel(), A_eq=A, b_eq=np.concatenate([a, b]), bounds=(0, None), method="highs")
@@ -96,7 +96,9 @@ def test_sinkhorn_small_eps_log_stable_naive_fails():
     x, y = rng.normal(size=(20, 2)), rng.normal(size=(20, 2)) + 2
     a = b = np.full(20, 0.05)
     C = W.sq_cost(x, y)
-    r = W.sinkhorn_log(a, b, C, 0.02, max_iter=3000, tol=1e-9, eps_scaling=0.5)  # not converged to 1e-9: slow at tiny eps
+    r = W.sinkhorn_log(
+        a, b, C, 0.02, max_iter=3000, tol=1e-9, eps_scaling=0.5
+    )  # not converged to 1e-9: slow at tiny eps
     assert np.all(np.isfinite(r["plan"])) and r["err"][-1] < 1e-3
     ex, _ = _exact_ot(a, b, C)
     assert r["cost"] == pytest.approx(ex, rel=0.03)
@@ -250,5 +252,8 @@ def test_sliced_permutation_null_calibrated_2d():
     se = np.sqrt(alpha * (1 - alpha) / R)
     assert abs(rej / R - alpha) < 4 * se
     # the (wrong) per-projection independent permutations would be anti-conservative: spread of the null is smaller
-    ind = np.mean([W.block_permutation_null((Z @ dirs.T)[100:, k], (Z @ dirs.T)[:100, k], B=300, rng=prng) for k in range(8)], axis=0)
+    ind = np.mean(
+        [W.block_permutation_null((Z @ dirs.T)[100:, k], (Z @ dirs.T)[:100, k], B=300, rng=prng) for k in range(8)],
+        axis=0,
+    )
     assert ind.std() < W.sliced_permutation_null(Z[100:], Z[:100], dirs, B=300, rng=prng).std()

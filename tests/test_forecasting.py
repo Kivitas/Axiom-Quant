@@ -24,7 +24,14 @@ def test_common_output_object_and_median_is_point():
     rng = np.random.default_rng(0)
     y = np.cumsum(rng.standard_normal(200))
     models = [
-        B.Naive(), B.NaiveEmpQ(), B.SeasonalNaive(12), B.Drift(), B.EmpiricalIID(), B.AR(), B.ETS(), B.ARIMA((1, 1, 1))
+        B.Naive(),
+        B.NaiveEmpQ(),
+        B.SeasonalNaive(12),
+        B.Drift(),
+        B.EmpiricalIID(),
+        B.AR(),
+        B.ETS(),
+        B.ARIMA((1, 1, 1)),
     ]
     for m in models:
         f = m.forecast(y, 7)

@@ -30,12 +30,17 @@ def _has(eqs, x, y, atol=1e-7):
 def test_nash_named_games_known_answers():
     mp_a = np.array([[1, -1], [-1, 1.0]])
     se = G.support_enumeration(mp_a, -mp_a)
-    assert len(se) == 1 and _has(se, [.5, .5], [.5, .5])
+    assert len(se) == 1 and _has(se, [0.5, 0.5], [0.5, 0.5])
     pd = np.array([[3, 0], [5, 1.0]])
     se = G.support_enumeration(pd, pd.T)
     assert len(se) == 1 and _has(se, [0, 1], [0, 1])
     se = G.support_enumeration(*BOS)
-    assert len(se) == 3 and _has(se, [2 / 3, 1 / 3], [1 / 3, 2 / 3]) and _has(se, [1, 0], [1, 0]) and _has(se, [0, 1], [0, 1])
+    assert (
+        len(se) == 3
+        and _has(se, [2 / 3, 1 / 3], [1 / 3, 2 / 3])
+        and _has(se, [1, 0], [1, 0])
+        and _has(se, [0, 1], [0, 1])
+    )
     rps = np.array([[0, -1, 1], [1, 0, -1], [-1, 1, 0.0]])
     se = G.support_enumeration(rps, -rps)
     assert len(se) == 1 and _has(se, [1 / 3] * 3, [1 / 3] * 3)
@@ -49,7 +54,9 @@ def test_lemke_howson_agrees_with_support_enumeration_on_random_games():
         m, n = rng.integers(2, 5, 2)
         A, B = rng.standard_normal((m, n)), rng.standard_normal((m, n))
         se = G.support_enumeration(A, B)
-        assert len(se) % 2 == 1  # nondegenerate games have an odd number of equilibria (Wilson 1971; checked here, not assumed)
+        assert (
+            len(se) % 2 == 1
+        )  # nondegenerate games have an odd number of equilibria (Wilson 1971; checked here, not assumed)
         for k in range(m + n):
             x, y = G.lemke_howson(A, B, k)
             assert G.best_response_gap(A, B, x, y) < 1e-8
@@ -109,8 +116,10 @@ def test_kyle_simulation_matches_closed_forms():
     assert abs(s["lam_hat"] - cf["lam"]) < 4 * s["lam_se"]
     assert abs(s["post_var_hat"] - cf["post_var"]) < 4 * s["post_var_se"]
     assert abs(s["informed_profit_hat"] - cf["informed_profit"]) < 4 * s["informed_profit_se"]
-    assert abs(s["mm_profit_hat"]) < 4 * s["mm_profit_se"]                      # market maker breaks even
-    assert abs(s["informed_profit_hat"] - s["noise_loss_hat"]) < 4 * (s["informed_profit_se"] + s["noise_loss_se"])  # informed gain = noise loss
+    assert abs(s["mm_profit_hat"]) < 4 * s["mm_profit_se"]  # market maker breaks even
+    assert abs(s["informed_profit_hat"] - s["noise_loss_hat"]) < 4 * (
+        s["informed_profit_se"] + s["noise_loss_se"]
+    )  # informed gain = noise loss
     # informed best response over a +-70% beta grid: the closed-form beta is within 6 grid steps (the profit curve is flat at its maximum)
     assert abs(s["beta_best_response"] - cf["beta"]) < 6 * s["beta_grid_step"]
     prof = np.array(s["profit_grid"])
@@ -120,7 +129,7 @@ def test_kyle_simulation_matches_closed_forms():
 # --------------------------------------------------------------------------------------------------------- Glosten-Milgrom
 def test_gm_quotes_bayes_and_spread():
     bid, ask = G.gm_quotes(0.5, 0.2, 90.0, 110.0)
-    assert ask - bid == pytest.approx(20.0 * 0.2)               # spread = (vh - vl) mu at theta = 1/2
+    assert ask - bid == pytest.approx(20.0 * 0.2)  # spread = (vh - vl) mu at theta = 1/2
     assert (ask + bid) / 2 == pytest.approx(100.0)
     b0, a0 = G.gm_quotes(0.5, 0.0, 90.0, 110.0)
     assert b0 == pytest.approx(100.0) and a0 == pytest.approx(100.0)  # no informed traders: no spread
@@ -133,11 +142,13 @@ def test_gm_simulation_zero_profit_martingale_and_learning():
     s = G.gm_simulate(30_000, 40, 0.5, 0.2, 90.0, 110.0, seed=5)
     assert abs(s["mm_profit_on_buys"]) < 4 * s["mm_profit_on_buys_se"]
     assert abs(s["mm_profit_on_sells"]) < 4 * s["mm_profit_on_sells_se"]
-    assert abs(s["price_increment_mean"]) < 4 * s["price_increment_se"]          # quote midpoint-in-belief is a martingale
-    assert s["belief_path_high"][0] == pytest.approx(0.5) and s["belief_path_high"][-1] > 0.8   # measured 0.855 after 40 trades at mu = 0.2
+    assert abs(s["price_increment_mean"]) < 4 * s["price_increment_se"]  # quote midpoint-in-belief is a martingale
+    assert (
+        s["belief_path_high"][0] == pytest.approx(0.5) and s["belief_path_high"][-1] > 0.8
+    )  # measured 0.855 after 40 trades at mu = 0.2
     assert s["belief_path_low"][-1] < 0.2
     long = G.gm_simulate(5_000, 300, 0.5, 0.2, 90.0, 110.0, seed=6)
-    assert long["belief_mean_high"] > 0.99 and long["belief_mean_low"] < 0.01          # learns the true value eventually
+    assert long["belief_mean_high"] > 0.99 and long["belief_mean_low"] < 0.01  # learns the true value eventually
 
 
 # --------------------------------------------------------------------------------------------------------- auctions
@@ -172,7 +183,7 @@ def test_zi_lob_invariants_determinism_and_information_incorporation():
     cfg = G.ZIConfig(n_events=15_000, seed=3)
     r1, r2 = G.simulate_zi_lob(cfg), G.simulate_zi_lob(cfg)
     assert np.array_equal(r1["mid"], r2["mid"])
-    assert (r1["spread"] >= 1).all()                       # never crossed
+    assert (r1["spread"] >= 1).all()  # never crossed
     assert set(np.unique(r1["flow"])) <= {-1.0, 0.0, 1.0}
     err_noise, err_inf = [], []
     for s in range(4):
@@ -180,7 +191,9 @@ def test_zi_lob_invariants_determinism_and_information_incorporation():
         b = G.simulate_zi_lob(G.ZIConfig(n_events=30_000, seed=s, informed_frac=0.1))
         err_noise.append(np.sqrt(np.mean((a["mid"] - a["fundamental"]) ** 2)))
         err_inf.append(np.sqrt(np.mean((b["mid"] - b["fundamental"]) ** 2)))
-    assert np.mean(err_inf) < np.mean(err_noise)           # informed flow moves the price toward the fundamental (measured, not assumed)
+    assert np.mean(err_inf) < np.mean(
+        err_noise
+    )  # informed flow moves the price toward the fundamental (measured, not assumed)
     sf = G.stylized_facts(r1["mid"], r1["flow"])
     assert len(sf["acf_ret"]) == 20 and np.isfinite(sf["excess_kurtosis"])
 
@@ -221,21 +234,25 @@ def test_ewl_max_entanglement_qq_is_cc_and_nash_below_threshold_it_is_not():
     assert Q.payoffs(g, Q.D_, Q.Q_) == pytest.approx((0.0, 5.0), abs=1e-12)
     assert Q.payoffs(g, Q.D_, Q.D_) == pytest.approx((1.0, 1.0), abs=1e-12)
     best, _ = Q.best_deviation_gain(g, Q.Q_, 81, 41)
-    assert best <= 3.0 + 1e-9                                           # Q x Q is Nash on the (theta, phi) grid
+    assert best <= 3.0 + 1e-9  # Q x Q is Nash on the (theta, phi) grid
     best_b, _ = Q.best_deviation_gain(g, Q.Q_, 81, 41, player="B")
     assert best_b <= 3.0 + 1e-9
-    assert Q.best_deviation_gain(0.3, Q.Q_, 81, 41)[0] > 3.0 + 0.1   # below the threshold D beats Q
-    gc = np.arcsin(np.sqrt(0.4))                                         # sin^2 g = (t - r)/(t - s) = 2/5
+    assert Q.best_deviation_gain(0.3, Q.Q_, 81, 41)[0] > 3.0 + 0.1  # below the threshold D beats Q
+    gc = np.arcsin(np.sqrt(0.4))  # sin^2 g = (t - r)/(t - s) = 2/5
     assert Q.best_deviation_gain(gc - 0.02, Q.Q_, 81, 41)[0] > 3.0 + 1e-6
     assert Q.best_deviation_gain(gc + 0.02, Q.Q_, 81, 41)[0] <= 3.0 + 1e-9
 
 
 def test_ewl_full_su2_removes_the_qq_equilibrium():
     from scipy.optimize import minimize
+
     uq = Q.U(*Q.Q_)
     rng = np.random.default_rng(0)
-    best = max(-minimize(lambda v: -Q.payoff_unitary(np.pi / 2, Q.su2_from_params(*v), uq), rng.uniform(-3, 3, 3)).fun for _ in range(6))
-    assert best > 3.5   # measured 5.0: with unrestricted SU(2) the Q x Q "resolution" is not an equilibrium
+    best = max(
+        -minimize(lambda v: -Q.payoff_unitary(np.pi / 2, Q.su2_from_params(*v), uq), rng.uniform(-3, 3, 3)).fun
+        for _ in range(6)
+    )
+    assert best > 3.5  # measured 5.0: with unrestricted SU(2) the Q x Q "resolution" is not an equilibrium
 
 
 def test_ewl_induced_classical_game_has_unique_qq_equilibrium():
@@ -262,16 +279,16 @@ def test_model_probabilities_normalised_and_quantum_satisfies_qq_and_has_order_e
     assert np.allclose(P.sum(-1), 1.0)
     d = C.disagree_by_order(P)
     assert np.abs(d[:, 0] - d[:, 1]).max() < 1e-12
-    assert np.abs(P[:, 0, 0] - P[:, 1, 0]).max() > 1e-2       # but the joint probability of (yes, yes) depends on the order
+    assert np.abs(P[:, 0, 0] - P[:, 1, 0]).max() > 1e-2  # but the joint probability of (yes, yes) depends on the order
     j, k = C.random_anchor_params(10, rng, 0.0)
     Pc = C.anchor_probs(j, k)
     assert np.allclose(Pc.sum(-1), 1.0)
-    assert np.abs(Pc[:, 0] - C.swap_order_outcomes(Pc[:, 1])).max() < 1e-12    # kappa = 0: no order effect
+    assert np.abs(Pc[:, 0] - C.swap_order_outcomes(Pc[:, 1])).max() < 1e-12  # kappa = 0: no order effect
     j, k = C.random_anchor_params(10, rng, 1.2)
     Pc = C.anchor_probs(j, k)
     assert np.allclose(Pc.sum(-1), 1.0)
     dc = C.disagree_by_order(Pc)
-    assert np.abs(dc[:, 0] - dc[:, 1]).max() > 1e-3             # anchoring generally violates QQ
+    assert np.abs(dc[:, 0] - dc[:, 1]).max() > 1e-3  # anchoring generally violates QQ
 
 
 def test_qq_test_is_calibrated_under_the_quantum_generator():
@@ -296,7 +313,7 @@ def test_fits_recover_truth_and_likelihood_ordering():
     _, lln, _ = C.fit_noorder(counts)
     _, lla, ka = C.fit_anchor(counts)
     assert lls >= llq - 1e-6 and lls >= lla - 1e-6 and lls >= lln - 1e-6 and ks == 30 and ka == 20
-    assert lla >= lln - 1e-3                                    # anchor nests noorder (kappa = 0)
+    assert lla >= lln - 1e-3  # anchor nests noorder (kappa = 0)
     j, k = C.random_anchor_params(5, rng, 1.2)
     Pa = C.anchor_probs(j, k)
     counts = C.draw_counts(Pa, 20_000, rng)

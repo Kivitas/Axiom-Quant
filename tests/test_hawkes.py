@@ -175,7 +175,9 @@ def test_hill_recovers_pareto_index_and_kurtosis_of_student_t():
     est = sf.hill_tail_index(x, k=k)  # sample-mean centring is negligible for the extreme order statistics
     assert est == pytest.approx(alpha, abs=5 * alpha / np.sqrt(k) + 0.1)
     t = rng.standard_t(8, 400_000)  # excess kurtosis 6/(nu-4) = 1.5
-    assert sf.excess_kurtosis(t) == pytest.approx(1.5, abs=0.25)  # sample kurtosis converges slowly; generous but finite
+    assert sf.excess_kurtosis(t) == pytest.approx(
+        1.5, abs=0.25
+    )  # sample kurtosis converges slowly; generous but finite
 
 
 def test_gaussian_random_walk_fails_clustering_tails_leverage_aggregation():

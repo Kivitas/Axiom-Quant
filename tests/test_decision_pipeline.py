@@ -202,7 +202,13 @@ def test_pipeline_prefix_invariance():
     X2[k + 1 :] = _toy(300 - k - 1, 77)[0] * 3.0 + 5.0  # alter everything after row k
     alt = pr.run(X2, PL.state_dicts(X2), True)
     for a, b in zip(base[: k + 1], alt[: k + 1], strict=True):
-        assert (a.outcome, a.option, a.target, a.scores, a.reasons) == (b.outcome, b.option, b.target, b.scores, b.reasons)
+        assert (a.outcome, a.option, a.target, a.scores, a.reasons) == (
+            b.outcome,
+            b.option,
+            b.target,
+            b.scores,
+            b.reasons,
+        )
     assert any(a.target != b.target or a.outcome != b.outcome for a, b in zip(base[k + 1 :], alt[k + 1 :], strict=True))
     # truncation also leaves the prefix unchanged
     trunc = pr.run(X[: k + 1], st[: k + 1], True)
@@ -237,7 +243,12 @@ def _trail(n=40):
     a = A.DecisionAudit()
     for k in range(n):
         out = ("EXECUTE", "ABSTAIN", "BLOCKED")[k % 3]
-        a.log({"outcome": out, "target": 0.5 * (k % 3), "date": f"2020-01-{k % 28 + 1:02d}"}, f"d{k}", 0.6, {"rv21": float(k)})
+        a.log(
+            {"outcome": out, "target": 0.5 * (k % 3), "date": f"2020-01-{k % 28 + 1:02d}"},
+            f"d{k}",
+            0.6,
+            {"rv21": float(k)},
+        )
     return a
 
 
@@ -247,7 +258,11 @@ def test_audit_trail_verifies_and_inclusion_proofs():
     assert n == 40 and A.verify_trail(a.engine, a.ledger, root, n)["ok"]
     assert A.verify_inclusion_sample(a, [0, 1, 17, 39])["all_verified"]
     assert all(c.signature and c.status == "staged" for c in a.cards)
-    assert a.cards[0].action_type == "execute" and a.cards[1].action_type == "escalate" and a.cards[2].action_type == "notify"
+    assert (
+        a.cards[0].action_type == "execute"
+        and a.cards[1].action_type == "escalate"
+        and a.cards[2].action_type == "notify"
+    )
 
 
 def test_audit_tamper_tests_all_detected():
@@ -265,7 +280,9 @@ def test_audit_key_is_never_exposed_and_foreign_engine_cannot_verify():
     a, b = _trail(5), _trail(5)
     key = a.engine.secret_key
     assert "ephemeral" in a.key_note and key.hex() not in a.key_note
-    assert not all(b.engine.verify_action_digest(c) for c in a.cards)  # a different run's key does not verify these cards
+    assert not all(
+        b.engine.verify_action_digest(c) for c in a.cards
+    )  # a different run's key does not verify these cards
     assert a.engine.secret_key != b.engine.secret_key
 
 

@@ -186,7 +186,9 @@ def _market(n=1800, seed=0, with_panel=True):
     idx = pd.bdate_range("2005-01-03", periods=n)
     vol = 0.007 * np.exp(0.5 * np.sin(np.arange(n) / 150))
     f = vol * rng.standard_normal(n)
-    panel = pd.DataFrame(f[:, None] * np.linspace(0.6, 1.4, 8)[None, :] + 0.008 * rng.standard_normal((n, 8)), index=idx)
+    panel = pd.DataFrame(
+        f[:, None] * np.linspace(0.6, 1.4, 8)[None, :] + 0.008 * rng.standard_normal((n, 8)), index=idx
+    )
     vix = pd.Series(15 + 5 * np.abs(rng.standard_normal(n)), index=idx)
     spread = pd.Series(rng.normal(1, 0.3, n), index=idx)
     return E.MarketInputs(pd.Series(f, index=idx), panel if with_panel else None, vix, spread, spread * 3)
@@ -217,7 +219,9 @@ def test_evidence_prefix_invariance_all_features():
 
 def test_fred_alignment_uses_one_day_lag_and_staleness():
     idx = pd.bdate_range("2020-01-06", periods=12)  # Mon..
-    s = pd.Series([1.0, 2.0, np.nan, 4.0], index=pd.to_datetime(["2020-01-06", "2020-01-07", "2020-01-08", "2020-01-09"]))
+    s = pd.Series(
+        [1.0, 2.0, np.nan, 4.0], index=pd.to_datetime(["2020-01-06", "2020-01-07", "2020-01-08", "2020-01-09"])
+    )
     a = E.align_lagged(s, idx)
     assert np.isnan(a.iloc[0])  # Monday's own value is not yet available on Monday
     assert a.iloc[1] == 1.0 and a.iloc[2] == 2.0  # Tuesday sees Monday, Wednesday sees Tuesday
@@ -383,7 +387,7 @@ def test_fit_predict_shapes_and_missing_columns():
     X[:5, 2] = np.nan
     y = (X[:, 1] + 0.3 * rng.normal(size=120) > 0).astype(int)
     for name in BL.MODELS:
-        P, = BL.fit_predict(name, X, y, [X[:30]], 2)
+        (P,) = BL.fit_predict(name, X, y, [X[:30]], 2)
         assert P.shape == (30, 2) and np.allclose(P.sum(1), 1) and np.all(np.isfinite(P))
 
 

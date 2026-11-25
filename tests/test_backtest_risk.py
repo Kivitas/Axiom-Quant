@@ -18,7 +18,9 @@ from axiom.risk import var_es as V
 
 def _panel(T=600, N=3, seed=0, mu=0.0004, sd=0.01):
     rng = np.random.default_rng(seed)
-    return pd.DataFrame(rng.normal(mu, sd, (T, N)), index=pd.bdate_range("2010-01-01", periods=T), columns=list("ABC")[:N])
+    return pd.DataFrame(
+        rng.normal(mu, sd, (T, N)), index=pd.bdate_range("2010-01-01", periods=T), columns=list("ABC")[:N]
+    )
 
 
 # ------------------------------------------------------------------------------------------------ engine
@@ -50,7 +52,9 @@ def test_drift_and_turnover_analytic_two_assets():
 
 def test_costs_reduce_return_by_exactly_turnover_times_cost():
     R = _panel(N=1)
-    fn = lambda p: pd.DataFrame(np.where(np.arange(len(p)) % 2 == 0, 1.0, -0.5)[:, None], index=p.index, columns=p.columns)  # noqa: E731
+    fn = lambda p: pd.DataFrame(
+        np.where(np.arange(len(p)) % 2 == 0, 1.0, -0.5)[:, None], index=p.index, columns=p.columns
+    )  # noqa: E731
     free = E.run_backtest(R, fn)
     paid = E.run_backtest(R, fn, costs=E.CostModel(cost_bps=7.0))
     np.testing.assert_allclose(free.net, paid.gross, atol=1e-15)
@@ -162,7 +166,9 @@ def test_cpcv_counts_and_paths():
     assert len(splits) == comb(N, k)
     for tr, te, _combo in splits:
         assert len(np.intersect1d(tr, te)) == 0
-        overlap = (te[None, :] <= t1[tr][:, None]) & (t1[te][None, :] >= tr[:, None])  # train label intersects a test label
+        overlap = (te[None, :] <= t1[tr][:, None]) & (
+            t1[te][None, :] >= tr[:, None]
+        )  # train label intersects a test label
         assert not overlap.any()
     paths = BV.cpcv_paths(N, k)
     assert len(paths) == comb(N - 1, k - 1)
@@ -181,7 +187,9 @@ def _leak_r2(seed, n=3000, H=20, K=100):
     rng = np.random.default_rng(seed)
     W = np.cumsum(rng.standard_normal(n + H))
     y = W[H : H + n] - W[:n]  # label spans [i, i+H]; pure noise w.r.t. any feature known at i
-    x = np.arange(n, dtype=float)  # deliberately "leaky" slowly-varying feature (lets a flexible model memorise the label)
+    x = np.arange(
+        n, dtype=float
+    )  # deliberately "leaky" slowly-varying feature (lets a flexible model memorise the label)
     t1 = np.minimum(np.arange(n) + H, n - 1)
     out = {}
     for name, tt, emb in [("naive", np.arange(n), 0), ("purged_embargo", t1, H)]:
@@ -208,7 +216,9 @@ def test_expected_max_sharpe_vs_monte_carlo():
     rng = np.random.default_rng(11)
     T, reps = 500, 300
     for N in (10, 100, 1000):
-        mx = np.array([(lambda X: (X.mean(0) / X.std(0, ddof=1)).max())(rng.standard_normal((T, N))) for _ in range(reps)])
+        mx = np.array(
+            [(lambda X: (X.mean(0) / X.std(0, ddof=1)).max())(rng.standard_normal((T, N))) for _ in range(reps)]
+        )
         se = mx.std(ddof=1) / np.sqrt(reps)
         formula = BV.expected_max_sharpe(N, 1.0 / T)
         # measured agreement of the extreme-value formula with MC is within ~1.5% for N >= 10; allow 4 MC se + 3% approximation slack
@@ -227,8 +237,10 @@ def test_psr_calibration_null_rejection_rate():
     rng = np.random.default_rng(5)
     R, T, alpha = 3000, 500, 0.05
     # normal returns
-    rej = sum(BV.psr(**{"sr_hat": m["sr"], "n": T, "skew": m["skew"], "kurt": m["kurt"], "sr_star": 0.0}) > 1 - alpha
-              for m in (BV.sharpe_moments(rng.standard_normal(T)) for _ in range(R)))
+    rej = sum(
+        BV.psr(**{"sr_hat": m["sr"], "n": T, "skew": m["skew"], "kurt": m["kurt"], "sr_star": 0.0}) > 1 - alpha
+        for m in (BV.sharpe_moments(rng.standard_normal(T)) for _ in range(R))
+    )
     se = np.sqrt(alpha * (1 - alpha) / R)
     assert abs(rej / R - alpha) < 4 * se
     # skewed fat-tailed returns with true mean zero: PSR with estimated moments still near nominal
@@ -263,7 +275,9 @@ def test_pbo_noise_vs_edge():
     rng = np.random.default_rng(1)
     T, N = 1600, 60
     noise = [BV.pbo_cscv(rng.standard_normal((T, N)), 12)["pbo"] for _ in range(80)]
-    assert np.mean(noise) > 0.5 - 4 * np.std(noise, ddof=1) / np.sqrt(80)  # pure noise: PBO about 0.5 or higher (CSCV is biased upward for noise: IS/OOS sums are anti-correlated)
+    assert np.mean(noise) > 0.5 - 4 * np.std(noise, ddof=1) / np.sqrt(
+        80
+    )  # pure noise: PBO about 0.5 or higher (CSCV is biased upward for noise: IS/OOS sums are anti-correlated)
     M = rng.standard_normal((T, N))
     M[:, 0] += 0.15  # known edge: daily SR 0.15 (annualised ~2.4), sd 1; ~4 se of the half-sample Sharpe
     edge = BV.pbo_cscv(M, 12)
@@ -283,7 +297,9 @@ def test_stationary_bootstrap_blocks_and_coverage():
     rng = np.random.default_rng(2)
     idx = BV.stationary_bootstrap_indices(2000, 50, 10.0, rng)
     runs = (np.diff(idx, axis=1) % 2000 != 1).mean()  # a "break" is a non-consecutive step
-    assert abs(runs - 0.1) < 0.01  # break probability = 1/mean_block (jumps to a random start can be consecutive w.p. 1/T)
+    assert (
+        abs(runs - 0.1) < 0.01
+    )  # break probability = 1/mean_block (jumps to a random start can be consecutive w.p. 1/T)
     # coverage of a 95% Sharpe CI on AR(1) data with known SR
     R, T, phi, mu = 150, 500, 0.2, 0.05
     true = mu / (1 / np.sqrt(1 - phi**2))
@@ -332,7 +348,9 @@ def test_pot_var_es_on_student_t_and_return_level_coverage():
     for _ in range(R):
         x = rng.standard_t(nu, n)
         f = evt.fit_pot(x, quantile=0.95)
-        v.append(f.var(p)); e.append(f.es(p)); xis.append(f.xi)
+        v.append(f.var(p))
+        e.append(f.es(p))
+        xis.append(f.xi)
         lo, hi = f.var_ci(p)
         cover += lo <= q <= hi
     # xi = 1/nu = 0.25, but the t density is only slowly GPD-like: measured mean xi_hat is ~0.18 at n=5000 and ~0.19 at n=50000
@@ -369,7 +387,9 @@ def test_hill_estimator_pareto():
     a, n, k, R = 3.0, 20000, 500, 200
     est = np.array([evt.hill_estimator(rng.pareto(a, n) + 1.0, k) for _ in range(R)])
     assert abs(est[:, 0].mean() - 1 / a) < 4 * est[:, 0].std(ddof=1) / np.sqrt(R) + 0.003
-    assert est[:, 1].mean() == pytest.approx(est[:, 0].std(ddof=1), rel=0.15)  # reported SE xi/sqrt(k) matches sampling sd
+    assert est[:, 1].mean() == pytest.approx(
+        est[:, 0].std(ddof=1), rel=0.15
+    )  # reported SE xi/sqrt(k) matches sampling sd
 
 
 def test_mean_excess_linear_for_gpd():
@@ -392,7 +412,10 @@ def test_garch_filter_recovers_parameters_and_one_step_variance():
     est = np.array(est)
     m, se = est.mean(0), est.std(0, ddof=1) / np.sqrt(len(est))
     for i, k in enumerate(["mu", "omega", "alpha", "beta"]):
-        assert abs(m[i] - true[k]) < 4 * se[i] + 0.1 * abs(true[k]) * (k == "omega"), (k, m[i])  # QML omega is biased up in short samples
+        assert abs(m[i] - true[k]) < 4 * se[i] + 0.1 * abs(true[k]) * (k == "omega"), (
+            k,
+            m[i],
+        )  # QML omega is biased up in short samples
     g = V.Garch11()
     g.mu, g.omega, g.alpha, g.beta = 0.0, 1e-6, 0.1, 0.8
     r = np.array([0.01, -0.02, 0.005])
@@ -444,7 +467,9 @@ def _t_forecasts(nu, p, T):
     q = stats.t.ppf(1 - p, nu)
     es = stats.t.pdf(q, nu) / p * (nu + q**2) / (nu - 1)
     sc = np.sqrt((nu - 2) / nu)  # unit-variance t
-    return V.Forecasts("t", p, np.arange(T), np.full(T, sc * q), np.full(T, sc * es), lambda k, u: sc * stats.t.ppf(u, nu)), sc
+    return V.Forecasts(
+        "t", p, np.arange(T), np.full(T, sc * q), np.full(T, sc * es), lambda k, u: sc * stats.t.ppf(u, nu)
+    ), sc
 
 
 def test_z2_size_and_power():
@@ -462,7 +487,9 @@ def test_z2_size_and_power():
     vn, en = V.normal_var_es(0, 1, p2)
     fn = V.Forecasts("normal", p2, np.arange(T2), np.full(T2, vn), np.full(T2, en), lambda k, u: stats.norm.ppf(u))
     sc3 = np.sqrt(1 / 3)
-    rej = np.mean([V.z2_pvalue_mc(fn, 400, seed=r, losses=sc3 * rng.standard_t(3, T2))["pvalue"] < 0.05 for r in range(60)])
+    rej = np.mean(
+        [V.z2_pvalue_mc(fn, 400, seed=r, losses=sc3 * rng.standard_t(3, T2))["pvalue"] < 0.05 for r in range(60)]
+    )
     assert rej > 0.5
 
 
@@ -477,19 +504,23 @@ def test_copula_parameter_recovery():
     tf = [C.fit_t(C.simulate("t", n, rng, rho=0.5, nu=5.0)).params for _ in range(R)]
     rh, nu = np.array([t["rho"] for t in tf]), np.array([t["nu"] for t in tf])
     assert abs(rh.mean() - 0.5) < 4 * rh.std(ddof=1) / np.sqrt(R) + 0.005
-    assert abs(nu.mean() - 5.0) < 4 * nu.std(ddof=1) / np.sqrt(R) + 0.3  # t-copula nu MLE is slightly upward biased/noisy
+    assert (
+        abs(nu.mean() - 5.0) < 4 * nu.std(ddof=1) / np.sqrt(R) + 0.3
+    )  # t-copula nu MLE is slightly upward biased/noisy
 
 
 def test_tail_dependence_formulas():
     th = 2.0
     q = 1e-9
-    assert (2 * q ** -th - 1) ** (-1 / th) / q == pytest.approx(C.tail_dependence("clayton", theta=th)[0], rel=1e-6)
+    assert (2 * q**-th - 1) ** (-1 / th) / q == pytest.approx(C.tail_dependence("clayton", theta=th)[0], rel=1e-6)
     rho, nu = 0.5, 4.0
     mv = stats.multivariate_t(loc=[0, 0], shape=[[1, rho], [rho, 1]], df=nu)
     del mv
     qq = 1e-6  # C(q,q)/q by 1-D integration of the conditional t_{nu+1} law (measured: 1.3% off the limit at q=1e-4; unstable below ~1e-10)
     a = stats.t.ppf(qq, nu)
-    cond = lambda x: stats.t.pdf(x, nu) * stats.t.cdf((a - rho * x) / np.sqrt((nu + x * x) * (1 - rho**2) / (nu + 1)), nu + 1)  # noqa: E731
+    cond = lambda x: (
+        stats.t.pdf(x, nu) * stats.t.cdf((a - rho * x) / np.sqrt((nu + x * x) * (1 - rho**2) / (nu + 1)), nu + 1)
+    )  # noqa: E731
     cqq = integrate.quad(cond, -np.inf, a, limit=400)[0]
     assert cqq / qq == pytest.approx(C.tail_dependence("t", rho=rho, nu=nu)[0], rel=0.03)
     assert C.tail_dependence("gaussian", rho=0.9) == (0.0, 0.0)
@@ -504,10 +535,17 @@ def test_tail_dependence_formulas():
 def test_lr_gaussian_vs_t_size_and_power():
     rng = np.random.default_rng(14)
     R, n = 80, 800
-    size = np.mean([C.lr_test_gaussian_vs_t(C.simulate("gaussian", n, rng, rho=0.5))["pvalue"] < 0.05 for _ in range(R)])
-    power = np.mean([C.lr_test_gaussian_vs_t(C.simulate("t", n, rng, rho=0.5, nu=4.0))["pvalue"] < 0.05 for _ in range(R)])
+    size = np.mean(
+        [C.lr_test_gaussian_vs_t(C.simulate("gaussian", n, rng, rho=0.5))["pvalue"] < 0.05 for _ in range(R)]
+    )
+    power = np.mean(
+        [C.lr_test_gaussian_vs_t(C.simulate("t", n, rng, rho=0.5, nu=4.0))["pvalue"] < 0.05 for _ in range(R)]
+    )
     assert size < 0.05 + 4 * np.sqrt(0.05 * 0.95 / R) + 0.03  # approximate boundary null distribution: allow slack
     assert power > 0.9
     # misspecification: AIC prefers Clayton on Clayton data, Gaussian on Gaussian data
-    best = [min(f, key=lambda k: f[k].aic) for f in (C.compare_fits(C.simulate("clayton", 2000, rng, theta=2.0))["fits"] for _ in range(5))]
+    best = [
+        min(f, key=lambda k: f[k].aic)
+        for f in (C.compare_fits(C.simulate("clayton", 2000, rng, theta=2.0))["fits"] for _ in range(5))
+    ]
     assert best.count("clayton") >= 4

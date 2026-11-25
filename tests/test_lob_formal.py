@@ -37,7 +37,9 @@ def test_price_priority_and_resting_price():
     b.apply(("limit", "S", 12, 5, "GTC"))  # seq 0
     b.apply(("limit", "S", 10, 3, "GTC"))  # seq 1 (better price, later)
     r = b.apply(("limit", "B", 11, 4, "GTC"))  # seq 2: crosses only the 10
-    assert [(f.maker, f.price, f.qty) for f in r.fills] == [(1, 10, 3)]  # fills at the RESTING price 10, not the limit 11
+    assert [(f.maker, f.price, f.qty) for f in r.fills] == [
+        (1, 10, 3)
+    ]  # fills at the RESTING price 10, not the limit 11
     assert r.rested == 1 and b.snapshot()["bids"] == [(11, 2, 1)] and b.snapshot()["asks"] == [(12, 0, 5)]
 
 
@@ -137,7 +139,9 @@ def test_determinism(events):
     a, ta = run(events, capacity=3)
     b, tb = run(events, capacity=3)
     assert a.snapshot() == b.snapshot()
-    assert [(f.maker, f.price, f.qty) for *_, r in ta for f in r.fills] == [(f.maker, f.price, f.qty) for *_, r in tb for f in r.fills]
+    assert [(f.maker, f.price, f.qty) for *_, r in ta for f in r.fills] == [
+        (f.maker, f.price, f.qty) for *_, r in tb for f in r.fills
+    ]
 
 
 def test_mutants_are_caught_by_checker_on_a_hand_example():
@@ -167,7 +171,15 @@ def _rand_events(rng, n, pmax=4, qmax=3):
         elif r < 0.3:
             out.append(("market", rng.choice("BS"), rng.randint(1, qmax)))
         else:
-            out.append(("limit", rng.choice("BS"), rng.randint(1, pmax), rng.randint(1, qmax), rng.choice(["GTC", "GTC", "IOC"])))
+            out.append(
+                (
+                    "limit",
+                    rng.choice("BS"),
+                    rng.randint(1, pmax),
+                    rng.randint(1, qmax),
+                    rng.choice(["GTC", "GTC", "IOC"]),
+                )
+            )
     return out
 
 
@@ -201,6 +213,7 @@ def test_bmc_empty_book_proved_and_non_vacuous():
     st0, e = S.empty_state(c), S.fresh_event("v", c)
     s1, o1 = S.step(st0, e, c)
     import z3
+
     sv = z3.Solver()
     sv.add(S.event_ok(e, c))
     assert sv.check(o1["rested"] > 0) == z3.sat
@@ -216,7 +229,9 @@ def test_every_mutant_has_z3_counterexample_that_replays(mut):
     assert bad, (mut, d["events"])  # replay on the executable (mutated) spec confirms a real violation
     z3_bad = {v for step_v in d["violated"] for v in step_v}
     assert bad & z3_bad  # the independent Python checker agrees with Z3 on at least one violated invariant
-    assert not any(r["violated"] for r in S.replay(d["events"], None, c))  # the correct spec is clean on the same events
+    assert not any(
+        r["violated"] for r in S.replay(d["events"], None, c)
+    )  # the correct spec is clean on the same events
 
 
 def test_u32_findings():

@@ -71,7 +71,9 @@ def test_arma_likelihood_matches_sarimax_and_ar1noise():
     arma = K.ARMA(1, 1)
     th = np.array([0.6, 0.3, 1.2, 0.5])
     y = K.simulate(arma.build(th), 200, np.random.default_rng(4))[0]
-    assert abs(arma.loglik(th, y) - SARIMAX(y.ravel() - 0.5, order=(1, 0, 1), trend="n").loglike([0.6, 0.3, 1.2])) < 1e-7
+    assert (
+        abs(arma.loglik(th, y) - SARIMAX(y.ravel() - 0.5, order=(1, 0, 1), trend="n").loglike([0.6, 0.3, 1.2])) < 1e-7
+    )
     ar = K.AR1Noise()
     tha = np.array([0.8, 0.6, 0.4, 0.0])
     ya = K.simulate(ar.build(tha), 150, np.random.default_rng(5))[0]
@@ -120,7 +122,13 @@ def test_time_varying_system_matches_constant_when_constant():
     m = K.AR1Noise().build([0.7, 1.0, 0.5, 0.0])
     y = K.simulate(m, n, np.random.default_rng(9))[0]
     mt = K.StateSpace(
-        np.tile(m.Z, (n, 1, 1)), np.tile(m.H, (n, 1, 1)), np.tile(m.T, (n, 1, 1)), np.tile(m.Q, (n, 1, 1)), m.a1, m.P1, c=np.tile(m.c, (n, 1))
+        np.tile(m.Z, (n, 1, 1)),
+        np.tile(m.H, (n, 1, 1)),
+        np.tile(m.T, (n, 1, 1)),
+        np.tile(m.Q, (n, 1, 1)),
+        m.a1,
+        m.P1,
+        c=np.tile(m.c, (n, 1)),
     )
     assert abs(K.loglik(mt, y) - K.loglik(m, y)) < 1e-10
     with pytest.raises(ValueError):
@@ -187,7 +195,15 @@ def test_garch_matches_arch_package(kind, dist, th):
 
     y, _ = G.simulate_garch(kind, th, 2500, np.random.default_rng(20), dist)
     mine = G.fit_garch(y, kind, dist)
-    am = arch_model(y, mean="Constant", vol="EGARCH" if kind == "egarch" else "GARCH", p=1, o=0 if kind == "garch" else 1, q=1, dist=dist)
+    am = arch_model(
+        y,
+        mean="Constant",
+        vol="EGARCH" if kind == "egarch" else "GARCH",
+        p=1,
+        o=0 if kind == "garch" else 1,
+        q=1,
+        dist=dist,
+    )
     ar = am.fit(disp="off", cov_type="robust")
     # arch's backcast uses residuals at its own starting values, so loglik differs by ~1e-2 at most
     assert abs(mine.loglik - ar.loglikelihood) < 0.05
@@ -301,7 +317,11 @@ def test_hamilton_filter_matches_statsmodels_and_smoother_normalised():
     def logjoint(path):
         ld = R._log_dens(y, mu, s2)
         pi = R.ergodic_distribution(P2)
-        return math.log(pi[path[0]]) + ld[0, path[0]] + sum(math.log(P2[path[t - 1], path[t]]) + ld[t, path[t]] for t in range(1, len(y)))
+        return (
+            math.log(pi[path[0]])
+            + ld[0, path[0]]
+            + sum(math.log(P2[path[t - 1], path[t]]) + ld[t, path[t]] for t in range(1, len(y)))
+        )
 
     assert logjoint(vp) >= logjoint(s) - 1e-9
 
@@ -333,7 +353,13 @@ def test_nan_observations_skip_update_and_label_invariance():
     assert np.all(fh["loglik_t"][40:45] == 0) and np.isfinite(fh["loglik"])
     assert np.allclose(fh["filt"][41], fh["pred"][41])
     perm = [1, 0]
-    assert abs(R.hamilton_filter(y, mu, s2, P2)["loglik"] - R.hamilton_filter(y, mu[perm], s2[perm], P2[np.ix_(perm, perm)])["loglik"]) < 1e-10
+    assert (
+        abs(
+            R.hamilton_filter(y, mu, s2, P2)["loglik"]
+            - R.hamilton_filter(y, mu[perm], s2[perm], P2[np.ix_(perm, perm)])["loglik"]
+        )
+        < 1e-10
+    )
 
 
 def test_em_is_monotone_and_mle_not_worse_than_em():
@@ -354,12 +380,16 @@ def test_regime_recovery_ordering_durations_and_accuracy():
     f = R.fit_markov_switching(y, 2, "mean")
     assert np.all(np.diff(f.mu) > 0)  # label switching fixed by ordering
     assert np.all(np.abs(f.mu - mu) < 4 * np.array(f.se["mu"]))
-    assert abs(f.durations[0] - 1 / 0.05) / (1 / 0.05) < 0.5  # expected durations 1/(1-p_kk); noisy with ~40 regime visits
+    assert (
+        abs(f.durations[0] - 1 / 0.05) / (1 / 0.05) < 0.5
+    )  # expected durations 1/(1-p_kk); noisy with ~40 regime visits
     acc = np.mean(f.smooth.argmax(1) == s)
     fo = R.hamilton_filter(y, mu, s2, P2)
     acc_or = np.mean(R.kim_smoother(fo["filt"], fo["pred"], P2).argmax(1) == s)
     assert acc > acc_or - 0.03 and acc > 0.9
-    assert np.allclose(R.expected_durations(P2), [20.0, 10.0]) and np.allclose(R.ergodic_distribution(P2), [2 / 3, 1 / 3])
+    assert np.allclose(R.expected_durations(P2), [20.0, 10.0]) and np.allclose(
+        R.ergodic_distribution(P2), [2 / 3, 1 / 3]
+    )
 
 
 def test_weak_separation_degrades_accuracy_and_variance_switching_works():
@@ -439,12 +469,16 @@ def test_size_and_power_by_simulation():
     kp_rw = sum(U.kpss(np.cumsum(rng.standard_normal(T)), "c").reject_5pct for _ in range(R_))
     kp_ar = sum(U.kpss(_ar1(T, 0.5, rng), "c").reject_5pct for _ in range(R_))
     se = math.sqrt(0.05 * 0.95 / R_)
-    assert abs(rej_rw / R_ - 0.05) < 3.5 * se  # ADF size under a random walk (AIC lag selection => mild distortion allowed)
+    assert (
+        abs(rej_rw / R_ - 0.05) < 3.5 * se
+    )  # ADF size under a random walk (AIC lag selection => mild distortion allowed)
     assert rej_ar / R_ > 0.5  # power against AR(0.9)
     # KPSS power against a random walk at T=200 with the long default bandwidth (16 lags) was measured at ~0.70: a long
     # Bartlett window absorbs part of the low-frequency variance. Require clear power above the 5% size only.
     assert kp_rw / R_ > 0.5
-    assert kp_ar / R_ < 0.05 + 4 * se + 0.05  # KPSS size under a stationary AR(0.5): long-run variance estimation inflates it a little
+    assert (
+        kp_ar / R_ < 0.05 + 4 * se + 0.05
+    )  # KPSS size under a stationary AR(0.5): long-run variance estimation inflates it a little
 
 
 def test_unitroot_input_validation():

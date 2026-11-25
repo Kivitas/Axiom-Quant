@@ -74,7 +74,11 @@ def test_stability_check():
     y = V.simulate_var(A, np.zeros(2), 150, np.random.default_rng(2), sigma=np.eye(2), burn=0)
     assert not V.fit_var(y, 1).is_stable()
     # companion eigenvalue modulus equals the AR coefficient in the scalar case
-    r = V.fit_var(np.random.default_rng(3).standard_normal((200, 1)).cumsum(0) * 0 + np.random.default_rng(3).standard_normal((200, 1)), 1)
+    r = V.fit_var(
+        np.random.default_rng(3).standard_normal((200, 1)).cumsum(0) * 0
+        + np.random.default_rng(3).standard_normal((200, 1)),
+        1,
+    )
     assert np.max(np.abs(r.eigenvalues())) < 1
 
 
@@ -168,7 +172,9 @@ def test_marginal_likelihood_univariate_brute_force_integration():
     """n = 1, p = 1: integrate the likelihood against the NIW prior by quadrature over (sigma^2) analytically in beta."""
     rng = np.random.default_rng(9)
     y = V.simulate_var(np.array([[[0.5]]]), np.zeros(1), 8, rng, sigma=np.eye(1), burn=50)
-    pr = Bv.minnesota_prior(np.array([1.0]), 1, lam=0.7, d=4.0, const_var=1.0)  # n=1: d > n+1 = 2; a tight-ish constant keeps the quadrature grid adequate
+    pr = Bv.minnesota_prior(
+        np.array([1.0]), 1, lam=0.7, d=4.0, const_var=1.0
+    )  # n=1: d > n+1 = 2; a tight-ish constant keeps the quadrature grid adequate
     post = Bv.posterior(y, 1, pr)
     Yt, X = Bv._design(y, 1)
     yy = Yt[:, 0]
@@ -393,7 +399,9 @@ def test_fry_pagan_target_is_an_accepted_draw():
     sysm = S.sign_system()
     y, _ = _big_sample(sysm, 5000, 55)
     r = V.fit_var(y, 1)
-    out = S.sign_restricted_irfs(r.coefs, r.sigma, S.sign_restrictions_demand_supply_monetary(), 6, 200, np.random.default_rng(1))
+    out = S.sign_restricted_irfs(
+        r.coefs, r.sigma, S.sign_restrictions_demand_supply_monetary(), 6, 200, np.random.default_rng(1)
+    )
     j = S.fry_pagan_median_target(out["irfs"], shock=2)
     assert 0 <= j < 200
 
@@ -448,7 +456,9 @@ def test_smooth_lp_limits_and_smoothness():
     free = LP.smooth_local_projection(y, 2, 1, H, lam=0.0, n_basis=H + 1)
     # unpenalised with a saturated basis == common-sample LP regression at each horizon
     ref = LP.local_projection(y[: len(y)], 2, 1, H)
-    assert np.allclose(free["irf"][1:], ref["irf"][1:], atol=0.03)  # common vs per-horizon sample (1/N differences only)
+    assert np.allclose(
+        free["irf"][1:], ref["irf"][1:], atol=0.03
+    )  # common vs per-horizon sample (1/N differences only)
     rough = LP.smooth_local_projection(y, 2, 1, H, lam=0.0, n_basis=H + 1)["irf"]
     smooth = LP.smooth_local_projection(y, 2, 1, H, lam=1e6, n_basis=8)["irf"]
     d2 = lambda a: np.sum(np.diff(a, n=2, axis=0) ** 2)  # noqa: E731
@@ -482,7 +492,9 @@ def test_wz_conditioning_exact_gaussian_conditional(demo):
     sel = np.array([2 * n + 1])  # pin variable 1 at date 3
     r = np.array([2.5])
     cols = np.arange(H * n)
-    draws = np.array([mu + M @ SC.wz_shock_draw(mu, M, sel, r, cols, np.array([], dtype=int), rng) for _ in range(20000)])
+    draws = np.array(
+        [mu + M @ SC.wz_shock_draw(mu, M, sel, r, cols, np.array([], dtype=int), rng) for _ in range(20000)]
+    )
     assert np.allclose(draws[:, sel[0]], 2.5)  # constraint holds exactly
     Vy = M @ M.T
     cmean = mu + Vy[:, sel[0]] / Vy[sel[0], sel[0]] * (r[0] - mu[sel[0]])

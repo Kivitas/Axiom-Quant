@@ -54,14 +54,22 @@ def indep_violations(w, c, check_trade=True) -> list:
     wc = [float(x) for x in c["w_cur"]]
     if c["dd"] > lim.dd_limit:
         s = lim.breaker_derisk
-        if any(w[i] < min(0.0, s * wc[i]) - 1e-9 * max(1.0, abs(s * wc[i])) or w[i] > max(0.0, s * wc[i]) + 1e-9 * max(1.0, abs(s * wc[i])) for i in range(n)):
+        if any(
+            w[i] < min(0.0, s * wc[i]) - 1e-9 * max(1.0, abs(s * wc[i]))
+            or w[i] > max(0.0, s * wc[i]) + 1e-9 * max(1.0, abs(s * wc[i]))
+            for i in range(n)
+        ):
             out.append("breaker")
     if lim.var_limit is not None:
-        R = np.asarray(c["R"])[-lim.var_window:]
+        R = np.asarray(c["R"])[-lim.var_window :]
         x = np.asarray(w)
         if _risk(R, x, lim) > lim.var_limit * (1 + 1e-9) + 1e-12:
             out.append("var")
-    if check_trade and lim.max_order_frac is not None and any(abs(w[i] - wc[i]) > lim.max_order_frac + 1e-9 for i in range(n)):
+    if (
+        check_trade
+        and lim.max_order_frac is not None
+        and any(abs(w[i] - wc[i]) > lim.max_order_frac + 1e-9 for i in range(n))
+    ):
         out.append("order_size")
     return out
 
@@ -101,8 +109,13 @@ def cases(draw, mode=None, force_var=None):
         sig = draw(fl(0.001, 0.05))
         R = rng.standard_t(4, size=(T, n)) * sig + draw(fl(-0.002, 0.002))
         R = np.clip(R, -0.9, 5.0)
-        var_kw = dict(var_limit=draw(st.one_of(fl(0, 0.2), st.sampled_from([0.0, 1e-4]))), var_method=draw(st.sampled_from(G.VAR_METHODS)),
-                      var_p=draw(fl(0.9, 0.995)), var_window=draw(st.integers(20, 60)), var_min_obs=20)
+        var_kw = dict(
+            var_limit=draw(st.one_of(fl(0, 0.2), st.sampled_from([0.0, 1e-4]))),
+            var_method=draw(st.sampled_from(G.VAR_METHODS)),
+            var_p=draw(fl(0.9, 0.995)),
+            var_window=draw(st.integers(20, 60)),
+            var_min_obs=20,
+        )
     eq = draw(st.floats(1e-2, 1e6))
     x = draw(st.one_of(st.just(0.0), fl(0, 1.5)))
     hwm = eq * (1.0 + x)
@@ -110,12 +123,24 @@ def cases(draw, mode=None, force_var=None):
     ddl = draw(fl(0.01, 1.0))
     if hwm > eq and draw(st.booleans()) and 0 < dd <= 1:
         ddl = dd  # boundary: drawdown exactly at the threshold
-    lim = G.Limits(max_weight=caps, gross_cap=draw(fl(0, 6)), net_cap=draw(fl(0, 4)), leverage_cap=draw(fl(0, 6)),
-                   cash_floor=draw(fl(-1, 1)), allow_short=short, allow_margin=margin, dd_limit=ddl,
-                   breaker_derisk=draw(st.one_of(st.just(1.0), fl(0, 1))), max_order_frac=draw(st.one_of(st.none(), fl(0.01, 5))),
-                   price_collar=draw(st.one_of(st.none(), fl(0.01, 0.5))), **var_kw)
+    lim = G.Limits(
+        max_weight=caps,
+        gross_cap=draw(fl(0, 6)),
+        net_cap=draw(fl(0, 4)),
+        leverage_cap=draw(fl(0, 6)),
+        cash_floor=draw(fl(-1, 1)),
+        allow_short=short,
+        allow_margin=margin,
+        dd_limit=ddl,
+        breaker_derisk=draw(st.one_of(st.just(1.0), fl(0, 1))),
+        max_order_frac=draw(st.one_of(st.none(), fl(0.01, 5))),
+        price_collar=draw(st.one_of(st.none(), fl(0.01, 0.5))),
+        **var_kw,
+    )
     prices = np.array(draw(st.lists(st.floats(0.01, 1e4), min_size=n, max_size=n)))
-    ref = prices * (1 + np.array(draw(st.lists(fl(-0.6, 0.6), min_size=n, max_size=n))) * draw(st.sampled_from([0.0, 0.05, 1.0])))
+    ref = prices * (
+        1 + np.array(draw(st.lists(fl(-0.6, 0.6), min_size=n, max_size=n))) * draw(st.sampled_from([0.0, 0.05, 1.0]))
+    )
     ext = st.one_of(fl(-3, 3), fl(-1e300, 1e300), st.sampled_from([0.0, 1.0, -1.0, 0.5, -0.5, 1e-12]))
     arb = np.array(draw(st.lists(ext, min_size=n, max_size=n)))
 
@@ -137,7 +162,11 @@ def cases(draw, mode=None, force_var=None):
         prop = wcur * draw(fl(0, 1))
     elif mode == "gate_out":
         lim0 = G.Limits(**{**lim.__dict__, "max_order_frac": None, "price_collar": None})
-        prop = gate_ok(G.AccountState(np.zeros(n), eq, eq, prices, None, R), lim0, np.array(draw(st.lists(ext, min_size=n, max_size=n))))
+        prop = gate_ok(
+            G.AccountState(np.zeros(n), eq, eq, prices, None, R),
+            lim0,
+            np.array(draw(st.lists(ext, min_size=n, max_size=n))),
+        )
     else:
         prop = arb
     c["prop"] = np.asarray(prop, dtype=float)
@@ -215,7 +244,9 @@ def test_p3_breaker_never_increases_risk(c, u):
     s = lim2.breaker_derisk
     assert (np.abs(r.target) <= s * np.abs(cc["w_cur"]) + 1e-9 * np.maximum(1, np.abs(cc["w_cur"]))).all()
     assert np.abs(r.target).sum() <= s * np.abs(cc["w_cur"]).sum() + 1e-9 * (1 + np.abs(cc["w_cur"]).sum()) * cc["n"]
-    assert (r.target * cc["w_cur"] >= -1e-9 * np.maximum(1, np.abs(cc["w_cur"]))).all()  # sign flips only within the 1e-9 slack
+    assert (
+        r.target * cc["w_cur"] >= -1e-9 * np.maximum(1, np.abs(cc["w_cur"]))
+    ).all()  # sign flips only within the 1e-9 slack
 
 
 @settings(max_examples=N_EX, **CI)
@@ -246,8 +277,12 @@ def test_p5_determinism_and_no_lookahead(c, k):
 
 
 @settings(max_examples=N_EX, **CI)
-@given(cases(force_var=True), st.sampled_from(["weights", "prices", "equity", "hwm", "proposal", "returns", "ref", "cap", "dd_limit"]),
-       st.sampled_from([float("nan"), float("inf"), float("-inf"), -1.0, 0.0]), st.integers(0, 4))
+@given(
+    cases(force_var=True),
+    st.sampled_from(["weights", "prices", "equity", "hwm", "proposal", "returns", "ref", "cap", "dd_limit"]),
+    st.sampled_from([float("nan"), float("inf"), float("-inf"), -1.0, 0.0]),
+    st.integers(0, 4),
+)
 def test_p6_malformed_inputs_rejected(c, field, bad, idx):
     n = c["n"]
     i = idx % n
@@ -263,7 +298,14 @@ def test_p6_malformed_inputs_rejected(c, field, bad, idx):
         p[i] = bad
         st_ = G.AccountState(c["w_cur"], c["equity"], c["hwm"], p, c["ref"], c["R"])
     elif field in ("equity", "hwm"):
-        st_ = G.AccountState(c["w_cur"], bad if field == "equity" else c["equity"], bad if field == "hwm" else c["hwm"], c["prices"], c["ref"], c["R"])
+        st_ = G.AccountState(
+            c["w_cur"],
+            bad if field == "equity" else c["equity"],
+            bad if field == "hwm" else c["hwm"],
+            c["prices"],
+            c["ref"],
+            c["R"],
+        )
     elif field == "proposal":
         prop[i] = bad if not (bad == 0.0 or bad == -1.0) else float("nan")
     elif field == "returns":
@@ -334,9 +376,15 @@ def test_known_answer_clips():
     r = G.gate(S0(), G.Limits(max_weight=1.0, gross_cap=1.0, net_cap=1.0, cash_floor=0.2), [0.5, 0.5, 0.0])
     assert np.isclose(r.target.sum(), 0.8) and r.rules["cash_floor"] == "clipped"
     # margin allowed: the cash floor may go negative
-    r = G.gate(S0(), G.Limits(max_weight=2.0, gross_cap=2.0, net_cap=2.0, leverage_cap=2.0, cash_floor=-1.0, allow_margin=True), [1.0, 1.0, 0.0])
+    r = G.gate(
+        S0(),
+        G.Limits(max_weight=2.0, gross_cap=2.0, net_cap=2.0, leverage_cap=2.0, cash_floor=-1.0, allow_margin=True),
+        [1.0, 1.0, 0.0],
+    )
     assert np.allclose(r.target, [1, 1, 0]) and r.kind == "pass"
-    r = G.gate(S0(), G.Limits(max_weight=2.0, gross_cap=2.0, net_cap=2.0, leverage_cap=2.0, cash_floor=-1.0), [1.0, 1.0, 0.0])  # no margin
+    r = G.gate(
+        S0(), G.Limits(max_weight=2.0, gross_cap=2.0, net_cap=2.0, leverage_cap=2.0, cash_floor=-1.0), [1.0, 1.0, 0.0]
+    )  # no margin
     assert np.isclose(r.target.sum(), 1.0)
 
 
@@ -344,7 +392,11 @@ def test_known_answer_breaker():
     lim = G.Limits(max_weight=1.0, gross_cap=1.0, dd_limit=0.1)
     r = G.gate(S0([0.3, 0.2, 0.0], eq=0.8, hwm=1.0), lim, [0.6, 0.0, 0.3])  # dd 20% > 10%: only reductions
     assert r.breaker_active and np.allclose(r.target, [0.3, 0.0, 0.0])
-    r = G.gate(S0([0.3, 0.2, 0.0], eq=0.8, hwm=1.0), G.Limits(max_weight=1.0, gross_cap=1.0, dd_limit=0.1, breaker_derisk=0.5), [0.3, 0.2, 0.0])
+    r = G.gate(
+        S0([0.3, 0.2, 0.0], eq=0.8, hwm=1.0),
+        G.Limits(max_weight=1.0, gross_cap=1.0, dd_limit=0.1, breaker_derisk=0.5),
+        [0.3, 0.2, 0.0],
+    )
     assert np.allclose(r.target, [0.15, 0.1, 0.0])  # forced de-risking
     r = G.gate(S0([0.3, 0.2, 0.0], eq=0.95, hwm=1.0), lim, [0.6, 0.0, 0.3])  # dd 5%: normal
     assert not r.breaker_active and np.allclose(r.target, [0.6, 0.0, 0.3])
@@ -364,7 +416,9 @@ def test_var_known_answers_and_exact_anchor_scaling():
     # empirical VaR on a hand-checkable sample: losses 0..99 per mille, p=0.95 -> 'higher' index ceil(99*.95)=95 -> 0.095
     R1 = -np.arange(100)[:, None] / 1000.0
     assert np.isclose(G.portfolio_risk(R1, np.array([1.0]), "hist_var", 0.95), 0.095)
-    assert np.isclose(G.portfolio_risk(R1, np.array([1.0]), "hist_es", 0.95), np.mean([0.095, 0.096, 0.097, 0.098, 0.099]))
+    assert np.isclose(
+        G.portfolio_risk(R1, np.array([1.0]), "hist_es", 0.95), np.mean([0.095, 0.096, 0.097, 0.098, 0.099])
+    )
     # anchor too risky -> scaled EXACTLY to the limit
     lim = G.Limits(max_weight=1.0, gross_cap=1.0, var_limit=0.01, var_method="param_es", var_p=0.975, var_min_obs=60)
     st_ = G.AccountState(w, 1.0, 1.0, [1, 1], None, R)
@@ -462,10 +516,18 @@ def test_gate_python_matches_z3_model_semantics():
         a = rng.normal(0, 0.5, 3)
         dd, lim = float(rng.uniform(0, 0.4)), 0.2
         short = bool(rng.integers(0, 2))
-        subst = [(mdl.p[i], z3.RealVal(float(p[i]))) for i in range(3)] + [(mdl.a[i], z3.RealVal(float(a[i]))) for i in range(3)]
+        subst = [(mdl.p[i], z3.RealVal(float(p[i]))) for i in range(3)] + [
+            (mdl.a[i], z3.RealVal(float(a[i]))) for i in range(3)
+        ]
         subst += [(mdl.m[i], z3.RealVal(float(caps[i]))) for i in range(3)]
-        subst += [(mdl.G, z3.RealVal(Gm)), (mdl.N, z3.RealVal(Nm)), (mdl.f, z3.RealVal(f)), (mdl.dd, z3.RealVal(dd)), (mdl.lim, z3.RealVal(lim)),
-                  (mdl.short, z3.BoolVal(short))]
+        subst += [
+            (mdl.G, z3.RealVal(Gm)),
+            (mdl.N, z3.RealVal(Nm)),
+            (mdl.f, z3.RealVal(f)),
+            (mdl.dd, z3.RealVal(dd)),
+            (mdl.lim, z3.RealVal(lim)),
+            (mdl.short, z3.BoolVal(short)),
+        ]
         z = [float(z3.simplify(z3.substitute(o, *subst)).as_fraction()) for o in mdl.core(mdl.p)]
         q = np.minimum(np.maximum(p, np.minimum(0, a)), np.maximum(0, a)) if dd > lim else p
         U = min(Nm, 1 - f)
@@ -482,8 +544,19 @@ def test_gated_backtest_prefix_invariance_and_invariants():
 
     T = 420
     R = pd.DataFrame(rng.standard_t(4, (T, 3)) * 0.01, columns=list("abc"))
-    lim = G.Limits(max_weight=0.6, gross_cap=1.5, net_cap=1.0, leverage_cap=1.5, allow_short=True, dd_limit=0.08, var_limit=0.03,
-                   var_method="hist_es", var_p=0.95, var_min_obs=40, var_window=120)
+    lim = G.Limits(
+        max_weight=0.6,
+        gross_cap=1.5,
+        net_cap=1.0,
+        leverage_cap=1.5,
+        allow_short=True,
+        dd_limit=0.08,
+        var_limit=0.03,
+        var_method="hist_es",
+        var_p=0.95,
+        var_min_obs=40,
+        var_window=120,
+    )
     full = gated_backtest(R, momentum_rule(40, 3.0), lim, cost_bps=5.0, rf=0.0)
     part = gated_backtest(R.iloc[:300], momentum_rule(40, 3.0), lim, cost_bps=5.0, rf=0.0)
     assert np.allclose(full["weights"][:300], part["weights"], atol=1e-12)  # no look-ahead through the gate

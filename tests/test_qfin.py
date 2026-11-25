@@ -72,7 +72,10 @@ def test_canonical_qae_distribution_and_bound():
     y0 = 5
     th = pi * y0 / M
     psi = np.zeros(4)
-    psi[0], psi[1] = np.cos(th), np.sin(th)  # one-qubit-ish loading in a 2-dim 'A' (ancilla + 1 index qubit with p=(1,0))
+    psi[0], psi[1] = (
+        np.cos(th),
+        np.sin(th),
+    )  # one-qubit-ish loading in a 2-dim 'A' (ancilla + 1 index qubit with p=(1,0))
     fake = Q.CallLoading(P0, 1, np.array([1.0, 1.0]), np.array([1.0, 0.0]), np.array([np.sin(th) ** 2, 0.0]), 1.0, psi)
     a_hat, P = Q.qae_distribution(fake, 5)
     assert P[y0] + P[M - y0] == pytest.approx(1.0, abs=1e-10)
@@ -84,7 +87,9 @@ def test_canonical_error_scales_like_one_over_calls():
     for m in (4, 6, 8):
         a_hat, P = Q.qae_distribution(L, m)
         med.append(Q.qae_error_stats(a_hat, P, L.a_exact)["q90_abs"])
-    assert med[0] / med[2] > 8  # ~1/M in M: 16x calls; allow wide slack for the off-grid fluctuation (measured much larger)
+    assert (
+        med[0] / med[2] > 8
+    )  # ~1/M in M: 16x calls; allow wide slack for the off-grid fluctuation (measured much larger)
 
 
 def test_mlae_beats_shot_noise_and_is_unbiased_at_depth():
@@ -110,7 +115,7 @@ def test_mc_slope_is_minus_half_and_matches_theory():
 
 def test_resource_counts_formulas():
     c = Q.resource_counts(4, 5)
-    assert c["cx_A"] == 2 ** 5 - 1 and c["grover_calls"] == 31 and c["total_qubits"] == 4 + 1 + 5
+    assert c["cx_A"] == 2**5 - 1 and c["grover_calls"] == 31 and c["total_qubits"] == 4 + 1 + 5
     with pytest.raises(ValueError):
         Q.mlae_schedule(-1)
 
@@ -193,7 +198,7 @@ def test_qaoa_state_norm_and_p0_energy_and_gradient_check():
     b = 0.37
     rx = np.cos(b) * np.eye(2) - 1j * np.sin(b) * X
     M = np.kron(np.kron(rx, rx), rx)
-    ref = M @ (np.exp(-1j * 0.9 * d) * np.full(8, 8 ** -0.5))
+    ref = M @ (np.exp(-1j * 0.9 * d) * np.full(8, 8**-0.5))
     assert np.abs(U.qaoa_state(d, n3, np.array([0.9]), np.array([b])) - ref).max() < 1e-12
 
 
@@ -219,7 +224,9 @@ def test_qaoa_optimisation_improves_over_uniform():
     r = U.qaoa_optimize(E, n, 2, 2, rng, bf["E_qubo"], bf["E_max"], opt, feas, None, 80)
     assert r.energy < E.mean()
     assert 0.0 <= r.p_opt <= 1.0 and r.p_feas >= feas.mean() * 0.5
-    assert r.ar > (bf["E_max"] - E.mean()) / (bf["E_max"] - bf["E_qubo"])  # better than the uniform-state approximation ratio
+    assert r.ar > (bf["E_max"] - E.mean()) / (
+        bf["E_max"] - bf["E_qubo"]
+    )  # better than the uniform-state approximation ratio
 
 
 def test_input_validation():

@@ -48,8 +48,14 @@ def test_reference_fifo_partial_fill_maker_price():
 
 def test_reference_replace_priority_rules():
     out = reference.run(
-        [lim(1, "B", 100, 10), lim(2, "B", 100, 10), {"op": "replace", "id": 1, "price": 100, "qty": 4}, {"op": "snapshot"},
-         {"op": "replace", "id": 1, "price": 100, "qty": 5}, {"op": "snapshot"}],
+        [
+            lim(1, "B", 100, 10),
+            lim(2, "B", 100, 10),
+            {"op": "replace", "id": 1, "price": 100, "qty": 4},
+            {"op": "snapshot"},
+            {"op": "replace", "id": 1, "price": 100, "qty": 5},
+            {"op": "snapshot"},
+        ],
         CAP,
         TICKS,
     )
@@ -61,14 +67,24 @@ def test_reference_replace_priority_rules():
 
 def test_reference_fok_ioc_postonly_rejects():
     out = reference.run(
-        [lim(1, "S", 101, 5), lim(2, "B", 101, 6, "FOK"), lim(3, "B", 101, 1, post_only=True), lim(1, "B", 50, 1),
-         {"op": "cancel", "id": 77}, lim(4, "B", 0, 1), lim(5, "B", 5, 0), lim(6, "B", 101, 9, "IOC")],
+        [
+            lim(1, "S", 101, 5),
+            lim(2, "B", 101, 6, "FOK"),
+            lim(3, "B", 101, 1, post_only=True),
+            lim(1, "B", 50, 1),
+            {"op": "cancel", "id": 77},
+            lim(4, "B", 0, 1),
+            lim(5, "B", 5, 0),
+            lim(6, "B", 101, 9, "IOC"),
+        ],
         CAP,
         TICKS,
     )
     codes = [e["code"] for e in out if e["ev"] == "reject"]
     assert codes == ["POST_ONLY_CROSS", "DUP_ID", "UNKNOWN_ID", "BAD_PRICE", "BAD_QTY"]
-    assert {"ev": "cancel", "id": 2, "qty": 6, "reason": "fok"} in [{k: v for k, v in e.items() if k != "seq"} for e in out]
+    assert {"ev": "cancel", "id": 2, "qty": 6, "reason": "fok"} in [
+        {k: v for k, v in e.items() if k != "seq"} for e in out
+    ]
     ioc = [e for e in out if e["ev"] == "cancel" and e["id"] == 6]
     assert ioc[0]["qty"] == 4 and ioc[0]["reason"] == "ioc"
 

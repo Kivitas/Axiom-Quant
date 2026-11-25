@@ -63,13 +63,17 @@ def test_exponential_family_information_closed_forms():
     rng = rng_(6)
     y = rng.exponential(1 / 2.5, 300)  # exponential rate: F = n / lam^2 (observed at MLE lam = 1/mean)
     lam = 1 / y.mean()
-    assert fi.observed_information(fi.exponential_ll, [lam], jnp.asarray(y))[0, 0] == pytest.approx(300 / lam**2, rel=1e-10)
+    assert fi.observed_information(fi.exponential_ll, [lam], jnp.asarray(y))[0, 0] == pytest.approx(
+        300 / lam**2, rel=1e-10
+    )
     k = rng.poisson(4.0, 300).astype(float)  # Poisson: F = n / lam at MLE (sum y / lam^2 = n / lam)
     lam = k.mean()
     assert fi.observed_information(fi.poisson_ll, [lam], jnp.asarray(k))[0, 0] == pytest.approx(300 / lam, rel=1e-10)
     b = (rng.random(300) < 0.3).astype(float)  # Bernoulli: n / (p (1-p)) at MLE
     p = b.mean()
-    assert fi.observed_information(fi.bernoulli_ll, [p], jnp.asarray(b))[0, 0] == pytest.approx(300 / (p * (1 - p)), rel=1e-9)
+    assert fi.observed_information(fi.bernoulli_ll, [p], jnp.asarray(b))[0, 0] == pytest.approx(
+        300 / (p * (1 - p)), rel=1e-9
+    )
 
 
 def test_ar1_expected_information_mc_matches_analytic():
@@ -150,7 +154,9 @@ def test_fisher_rao_closed_form_is_a_metric_and_hyperbolic_limit():
     assert d(a, a) == pytest.approx(0.0, abs=1e-12)
     assert d(a, b) == pytest.approx(d(b, a))
     assert d(a, c) <= d(a, b) + d(b, c) + 1e-12
-    assert d((0.0, 1.0), (0.0, 3.0)) == pytest.approx(math.sqrt(2.0) * math.log(3.0))  # pure scale move: sqrt2 |log ratio|
+    assert d((0.0, 1.0), (0.0, 3.0)) == pytest.approx(
+        math.sqrt(2.0) * math.log(3.0)
+    )  # pure scale move: sqrt2 |log ratio|
 
 
 def test_local_kl_quadratic_form_and_order_of_convergence():
@@ -285,7 +291,10 @@ def test_partial_spearman_removes_common_driver():
     y = z + 0.3 * rng.standard_normal(2000)
     c = fi.correlation_study(x, y, z, 80, 20, rng_(22))
     assert c["spearman_x_y"]["est"] > 0.8
-    assert abs(c["partial_x_y_given_z"]["est"]) < 0.1 and c["partial_x_y_given_z"]["lo"] < 0 < c["partial_x_y_given_z"]["hi"]
+    assert (
+        abs(c["partial_x_y_given_z"]["est"]) < 0.1
+        and c["partial_x_y_given_z"]["lo"] < 0 < c["partial_x_y_given_z"]["hi"]
+    )
 
 
 def test_detection_summary_and_scenarios():

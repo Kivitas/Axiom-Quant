@@ -37,12 +37,19 @@ def test_qp_kkt_and_slsqp_agreement():
         nu = -g[w > 1e-10].mean()
         assert np.ptp(g[w > 1e-10]) < 1e-12
         assert np.all(g[w <= 1e-10] + nu >= -1e-12)
+
         def fobj(x, S=S, mu=mu, lam=lam):
             return 0.5 * lam * x @ S @ x - mu @ x
 
-        ref = optimize.minimize(fobj, np.full(n, 1 / n), jac=lambda x, S=S, mu=mu, lam=lam: lam * S @ x - mu,
-                                bounds=[(0, None)] * n, constraints={"type": "eq", "fun": lambda x: x.sum() - 1}, method="SLSQP",
-                                options={"ftol": 1e-16, "maxiter": 500})
+        ref = optimize.minimize(
+            fobj,
+            np.full(n, 1 / n),
+            jac=lambda x, S=S, mu=mu, lam=lam: lam * S @ x - mu,
+            bounds=[(0, None)] * n,
+            constraints={"type": "eq", "fun": lambda x: x.sum() - 1},
+            method="SLSQP",
+            options={"ftol": 1e-16, "maxiter": 500},
+        )
         f_ours = 0.5 * lam * w @ S @ w - mu @ w
         assert f_ours <= ref.fun + 1e-14  # never worse than SLSQP; equal to its accuracy
         assert np.abs(w - ref.x).max() < 1e-5
@@ -124,7 +131,9 @@ def test_risk_parity_budgets_and_diagonal_limit():
     w = O.risk_parity(S, b)
     assert np.abs(O.risk_contributions(w, S) - b / b.sum()).max() < 1e-10
     D = np.diag([1.0, 4.0, 9.0])
-    assert np.allclose(O.risk_parity(D), np.array([1, 1 / 2, 1 / 3]) / (1 + 1 / 2 + 1 / 3), atol=1e-12)  # inverse volatility
+    assert np.allclose(
+        O.risk_parity(D), np.array([1, 1 / 2, 1 / 3]) / (1 + 1 / 2 + 1 / 3), atol=1e-12
+    )  # inverse volatility
 
 
 # ------------------------------------------------------------------------------------------------ CVaR LP
@@ -193,7 +202,9 @@ def test_kelly_discrete_log_utility_single_asset():
     errs = []
     for dt in (1 / 12, 1 / 252, 1 / 2520):
         r = mu * dt + sig * np.sqrt(dt) * x
-        res = optimize.minimize_scalar(lambda w, r=r: -(wq @ np.log1p(w * r)), bounds=(0, 2), method="bounded", options={"xatol": 1e-10})
+        res = optimize.minimize_scalar(
+            lambda w, r=r: -(wq @ np.log1p(w * r)), bounds=(0, 2), method="bounded", options={"xatol": 1e-10}
+        )
         errs.append(abs(res.x - mu / sig**2))
     assert errs[0] > errs[1] > errs[2] and errs[2] < 0.02 * mu / sig**2
 
@@ -237,7 +248,9 @@ def test_gp_single_asset_rate_matches_bruteforce(a, lam, rho):
 
 
 def test_gp_rate_monotone_and_partial_adjust():
-    assert O.gp_rate(2.0, 1.0) > O.gp_rate(1.0, 1.0) > O.gp_rate(1.0, 4.0)  # more risk-penalty => faster; costlier trading => slower
+    assert (
+        O.gp_rate(2.0, 1.0) > O.gp_rate(1.0, 1.0) > O.gp_rate(1.0, 4.0)
+    )  # more risk-penalty => faster; costlier trading => slower
     w = O.gp_partial_adjust(np.array([0.0, 1.0]), np.array([1.0, 0.0]), 0.25)
     assert np.allclose(w, [0.25, 0.75])
 
@@ -306,7 +319,9 @@ def bl_setup(seed=0, n=6, k=2):
 
 def test_bl_reverse_optimisation_recovers_market_weights():
     S, wm, pi, *_ = bl_setup()
-    assert np.allclose(O.mean_variance(pi, S, 2.5, long_only=False), wm, atol=1e-10)  # mean-variance optimum with delta recovers w_mkt
+    assert np.allclose(
+        O.mean_variance(pi, S, 2.5, long_only=False), wm, atol=1e-10
+    )  # mean-variance optimum with delta recovers w_mkt
 
 
 def test_bl_standard_equals_master_equals_gls():
@@ -328,7 +343,10 @@ def test_bl_limits_infinite_and_zero_uncertainty():
     S, _, pi, P, Q, _ = bl_setup(3)
     huge = np.eye(len(Q)) * 1e12
     r = V.black_litterman(S, pi, P, Q, huge, 0.05)
-    assert np.abs(r["mu"] - pi).max() < 1e-9 * np.abs(pi).max() and np.abs(r["M"] - 0.05 * S).max() < 1e-8 * np.abs(0.05 * S).max()
+    assert (
+        np.abs(r["mu"] - pi).max() < 1e-9 * np.abs(pi).max()
+        and np.abs(r["M"] - 0.05 * S).max() < 1e-8 * np.abs(0.05 * S).max()
+    )
     z = V.black_litterman(S, pi, P, Q, np.zeros((len(Q), len(Q))), 0.05)  # exact views (master form only)
     assert np.abs(P @ z["mu"] - Q).max() < 1e-12
     assert np.abs(P @ z["M"] @ P.T).max() < 1e-12  # no residual uncertainty along the view directions
@@ -349,7 +367,9 @@ def test_bl_posterior_matches_monte_carlo_conditioning():
     pred = np.concatenate([[1.0], Q]) @ beta
     post = V.black_litterman(S, pi, P, Q, Om, tau)
     sd = np.sqrt(np.diag(post["M"]))
-    assert np.abs(pred - post["mu"]).max() < 0.05 * np.sqrt(np.diag(tau * S)).max()  # MC error ~ 1/sqrt(B); generous vs prior sd
+    assert (
+        np.abs(pred - post["mu"]).max() < 0.05 * np.sqrt(np.diag(tau * S)).max()
+    )  # MC error ~ 1/sqrt(B); generous vs prior sd
     assert np.all(np.abs(pred - post["mu"]) < 6 * sd / np.sqrt(B) * 50)
 
 
@@ -397,7 +417,9 @@ def test_study_future_perturbation_changes_nothing_before():
     pert = ST.Study(rf, cfg).build_all(R2)
     for name in ST.STRATEGIES:
         assert np.abs(base[name][:600] - pert[name][:600]).max() < 1e-13, name
-    assert max(np.abs(base[n][600:] - pert[n][600:]).max() for n in ST.STRATEGIES) > 1e-3  # and it does change later weights
+    assert (
+        max(np.abs(base[n][600:] - pert[n][600:]).max() for n in ST.STRATEGIES) > 1e-3
+    )  # and it does change later weights
 
 
 def test_engine_causal_check_passes_and_catches_leak():
@@ -420,7 +442,18 @@ def test_study_weights_valid_and_turnover_only_on_rebalance():
     cfg = ST.StudyConfig(window=250, regime_min_periods=120)
     st = ST.Study(rf, cfg)
     W = st.build_all(R)
-    for n in ("ew", "minvar_lo_lw", "rp_lw", "hrp_sample", "herc_lw", "bl_lw", "cvar_lo", "maxsharpe_lo_lw", "mv_lo_lw", "gp_mv_lw"):
+    for n in (
+        "ew",
+        "minvar_lo_lw",
+        "rp_lw",
+        "hrp_sample",
+        "herc_lw",
+        "bl_lw",
+        "cvar_lo",
+        "maxsharpe_lo_lw",
+        "mv_lo_lw",
+        "gp_mv_lw",
+    ):
         assert W[n][-1].min() >= -1e-12 and abs(W[n][-1].sum() - 1) < 1e-9, n  # fully invested, long-only after drift
     assert abs(W["kelly_half_lw"][-1].sum()) <= 0.5 + 1e-9
     assert abs(W["minvar_ls_lw"][-1].sum() - 1) < 1e-9
