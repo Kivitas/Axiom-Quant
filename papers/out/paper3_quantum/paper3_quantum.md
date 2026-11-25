@@ -198,9 +198,9 @@ gives no help where there is no structure to exploit.
 
 ![Figure 4](../../../docs/figures/tnet_compress.png)
 
-**Figure 4.** Tensor-train compression of option-pricing arrays: parameters versus accuracy. *Source: record p7tnet_compress, run 9d586bd51640, code e0cf8e89ff; simulated data; figure file tnet_compress.png carries its own provenance footer.*
+**Figure 4.** Tensor-train compression of option-pricing arrays: parameters versus accuracy. *Source: record p7tnet_compress, run 9d586bd51640, code 2027dab68c; simulated data; figure file tnet_compress.png carries its own provenance footer.*
 
-A related record on partial-differential-equation pricing in tensor-train form (code version e0cf8e89ff) exists
+A related record on partial-differential-equation pricing in tensor-train form (code version 2027dab68c) exists
 and is part of the same ongoing study; it is not used for claims in this version.
 
 ## Limitations
@@ -240,8 +240,8 @@ Tensor trains help exactly where the pricing array has low-rank structure, and t
 | p7qfin_qae_validation | 0d0ac3c137ff | 433e86a671 | synthetic | 0 |
 | p7qfin_qaoa | a6c57d86dc65 | 433e86a671 | synthetic | 4242 |
 | p7qfin_qubo_baselines | 8dd1684df87d | 433e86a671 | synthetic | 777 |
-| p7tnet_compress | 9d586bd51640 | e0cf8e89ff | synthetic | 0 |
-| p7tnet_pde | 41c645d5e53c | e0cf8e89ff | synthetic | 0 |
+| p7tnet_compress | 9d586bd51640 | 2027dab68c | synthetic | 0 |
+| p7tnet_pde | 41c645d5e53c | 2027dab68c | synthetic | 0 |
 
 
 ## References

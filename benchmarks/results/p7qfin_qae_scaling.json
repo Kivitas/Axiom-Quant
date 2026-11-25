@@ -1,0 +1,430 @@
+{
+  "code_version": "433e86a671bcabfb44d81cde4849656663c8bf09",
+  "config": {
+    "mlae_n_shot": 32,
+    "n": 7,
+    "quick": false,
+    "seed": 20261125,
+    "strikes": [
+      90.0,
+      100.0,
+      110.0
+    ],
+    "width": 4.0
+  },
+  "created_utc": "2026-11-25T10:56:18+00:00",
+  "environment": {
+    "numpy": "2.5.5",
+    "platform": "Linux-6.18.44-fc-v880-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "scipy": "1.18.1"
+  },
+  "metrics": {
+    "a_exact": [
+      0.09633146325809039,
+      0.06817368222960793,
+      0.046278988863940655
+    ],
+    "bias_floor_a_mean": 2.3065846499487043e-05,
+    "bias_floor_a_units": [
+      3.131321911200982e-05,
+      1.795688344484031e-05,
+      1.9927436941610996e-05
+    ],
+    "canonical": [
+      {
+        "a_applications": 7,
+        "grover_calls": 3,
+        "m": 2,
+        "mean_abs": 0.2037765749858399,
+        "median_abs": 0.07026137811721299,
+        "q90_abs": 0.42973862188278716,
+        "rmse": 0.3047736180953826
+      },
+      {
+        "a_applications": 15,
+        "grover_calls": 7,
+        "m": 3,
+        "mean_abs": 0.11942841758788941,
+        "median_abs": 0.07618523128951328,
+        "q90_abs": 0.32729293072151383,
+        "rmse": 0.20179628770391966
+      },
+      {
+        "a_applications": 31,
+        "grover_calls": 15,
+        "m": 4,
+        "mean_abs": 0.06154885401296153,
+        "median_abs": 0.029482449917823766,
+        "q90_abs": 0.09960616761868905,
+        "rmse": 0.1266765796931
+      },
+      {
+        "a_applications": 63,
+        "grover_calls": 31,
+        "m": 5,
+        "mean_abs": 0.029428936496348135,
+        "median_abs": 0.012125512049355512,
+        "q90_abs": 0.04888922452154859,
+        "rmse": 0.08579466028736239
+      },
+      {
+        "a_applications": 127,
+        "grover_calls": 63,
+        "m": 6,
+        "mean_abs": 0.02833574731880024,
+        "median_abs": 0.009806446310910842,
+        "q90_abs": 0.044474147407482074,
+        "rmse": 0.08464525127316219
+      },
+      {
+        "a_applications": 255,
+        "grover_calls": 127,
+        "m": 7,
+        "mean_abs": 0.0060175301264825615,
+        "median_abs": 0.0022510494487270167,
+        "q90_abs": 0.004308483326570141,
+        "rmse": 0.0334779874321872
+      },
+      {
+        "a_applications": 511,
+        "grover_calls": 255,
+        "m": 8,
+        "mean_abs": 0.007490187988857558,
+        "median_abs": 0.0023361044532961817,
+        "q90_abs": 0.009037871064576387,
+        "rmse": 0.038868298927301426
+      },
+      {
+        "a_applications": 1023,
+        "grover_calls": 511,
+        "m": 9,
+        "mean_abs": 0.0030995658372931115,
+        "median_abs": 0.0008610510279969836,
+        "q90_abs": 0.0034313243389838843,
+        "rmse": 0.020938388805630422
+      }
+    ],
+    "fit": {
+      "mc_rmse_vs_n": -0.499613284858409,
+      "mlae_rmse_vs_a_apps": -0.8726934395289541,
+      "qae_mean_abs_vs_a_apps": -0.851837382800906,
+      "qae_median_abs_vs_a_apps": -1.0274778147681756,
+      "qae_q90_vs_a_apps": -1.0633402658356363,
+      "qae_rmse_vs_a_apps": -0.513555481923407
+    },
+    "mc": [
+      {
+        "n": 32,
+        "rmse": 0.019054665318261495,
+        "rmse_theory": 0.018912647840258794
+      },
+      {
+        "n": 78,
+        "rmse": 0.012414506424797531,
+        "rmse_theory": 0.012113789528905636
+      },
+      {
+        "n": 190,
+        "rmse": 0.00749682728022797,
+        "rmse_theory": 0.007761586905886226
+      },
+      {
+        "n": 464,
+        "rmse": 0.005113132141254817,
+        "rmse_theory": 0.004966704647673036
+      },
+      {
+        "n": 1131,
+        "rmse": 0.0032016889765583848,
+        "rmse_theory": 0.003181236982908116
+      },
+      {
+        "n": 2759,
+        "rmse": 0.002125629589471803,
+        "rmse_theory": 0.0020368144849991915
+      },
+      {
+        "n": 6727,
+        "rmse": 0.0013510395972058848,
+        "rmse_theory": 0.0013044174837780376
+      },
+      {
+        "n": 16404,
+        "rmse": 0.0008449732685901754,
+        "rmse_theory": 0.0008353191632664471
+      },
+      {
+        "n": 40000,
+        "rmse": 0.0005264858325089988,
+        "rmse_theory": 0.0005349304615216042
+      }
+    ],
+    "measured_range_a_apps": [
+      15,
+      1023
+    ],
+    "mlae": [
+      {
+        "L": 0,
+        "a_applications": 32,
+        "bias": -0.0017197120470198882,
+        "grover_calls": 0,
+        "n_shot": 32,
+        "reps_per_strike": 100,
+        "rmse": 0.04398355066613266
+      },
+      {
+        "L": 1,
+        "a_applications": 128,
+        "bias": -0.0001059548753048729,
+        "grover_calls": 32,
+        "n_shot": 32,
+        "reps_per_strike": 100,
+        "rmse": 0.01414666722578889
+      },
+      {
+        "L": 2,
+        "a_applications": 288,
+        "bias": 0.00013005349451725027,
+        "grover_calls": 96,
+        "n_shot": 32,
+        "reps_per_strike": 100,
+        "rmse": 0.007652020042623781
+      },
+      {
+        "L": 3,
+        "a_applications": 576,
+        "bias": 0.0002941884477231564,
+        "grover_calls": 224,
+        "n_shot": 32,
+        "reps_per_strike": 100,
+        "rmse": 0.004457680145855351
+      },
+      {
+        "L": 4,
+        "a_applications": 1120,
+        "bias": 0.000460249371448728,
+        "grover_calls": 480,
+        "n_shot": 32,
+        "reps_per_strike": 100,
+        "rmse": 0.0030571919520138977
+      },
+      {
+        "L": 5,
+        "a_applications": 2176,
+        "bias": 0.00020917345176240767,
+        "grover_calls": 992,
+        "n_shot": 32,
+        "reps_per_strike": 100,
+        "rmse": 0.002405960302666039
+      },
+      {
+        "L": 6,
+        "a_applications": 4256,
+        "bias": 3.4845597719795984e-05,
+        "grover_calls": 2016,
+        "n_shot": 32,
+        "reps_per_strike": 100,
+        "rmse": 0.0008441183598017753
+      },
+      {
+        "L": 7,
+        "a_applications": 8384,
+        "bias": 6.512106270525099e-05,
+        "grover_calls": 4064,
+        "n_shot": 32,
+        "reps_per_strike": 100,
+        "rmse": 0.0003945550303443721
+      },
+      {
+        "L": 8,
+        "a_applications": 16608,
+        "bias": 3.077910991758175e-06,
+        "grover_calls": 8160,
+        "n_shot": 32,
+        "reps_per_strike": 100,
+        "rmse": 0.000245690170944794
+      }
+    ],
+    "n": 7,
+    "queries_needed": [
+      {
+        "eps_a": 0.01,
+        "mc": 116.98651231444602,
+        "mlae": 256.3777160373858,
+        "qae_median": 93.71061463172427
+      },
+      {
+        "eps_a": 0.001,
+        "mc": 11740.425892604979,
+        "mlae": 3587.2201471676135,
+        "qae_median": 881.1418124616682
+      },
+      {
+        "eps_a": 0.0001,
+        "mc": 1178234.9726715332,
+        "mlae": 50192.14845633747,
+        "qae_median": 8285.196898125896
+      },
+      {
+        "eps_a": 1e-05,
+        "mc": 118244232.66456753,
+        "mlae": 702285.2413036796,
+        "qae_median": 77904.0180251363
+      }
+    ],
+    "resource_note": "formulas (uniformly-controlled-rotation loading), not transpiled; MCZ left undecomposed; UNVERIFIED as hardware numbers",
+    "resources": [
+      {
+        "a_applications_per_Q": 2,
+        "cx_A": 15,
+        "cx_Q": 30,
+        "cx_total_noMCZ": 15345,
+        "depth_proxy_A": 30,
+        "depth_proxy_Q": 60,
+        "depth_proxy_total": 30690,
+        "grover_calls": 511,
+        "m": 9,
+        "mcz_qubits_Q": 4,
+        "mcz_total": 511,
+        "n": 3,
+        "qft_controlled_phases": 36,
+        "ry_A": 15,
+        "total_qubits": 13
+      },
+      {
+        "a_applications_per_Q": 2,
+        "cx_A": 31,
+        "cx_Q": 62,
+        "cx_total_noMCZ": 31713,
+        "depth_proxy_A": 62,
+        "depth_proxy_Q": 124,
+        "depth_proxy_total": 63426,
+        "grover_calls": 511,
+        "m": 9,
+        "mcz_qubits_Q": 5,
+        "mcz_total": 511,
+        "n": 4,
+        "qft_controlled_phases": 36,
+        "ry_A": 31,
+        "total_qubits": 14
+      },
+      {
+        "a_applications_per_Q": 2,
+        "cx_A": 63,
+        "cx_Q": 126,
+        "cx_total_noMCZ": 64449,
+        "depth_proxy_A": 126,
+        "depth_proxy_Q": 252,
+        "depth_proxy_total": 128898,
+        "grover_calls": 511,
+        "m": 9,
+        "mcz_qubits_Q": 6,
+        "mcz_total": 511,
+        "n": 5,
+        "qft_controlled_phases": 36,
+        "ry_A": 63,
+        "total_qubits": 15
+      },
+      {
+        "a_applications_per_Q": 2,
+        "cx_A": 127,
+        "cx_Q": 254,
+        "cx_total_noMCZ": 129921,
+        "depth_proxy_A": 254,
+        "depth_proxy_Q": 508,
+        "depth_proxy_total": 259842,
+        "grover_calls": 511,
+        "m": 9,
+        "mcz_qubits_Q": 7,
+        "mcz_total": 511,
+        "n": 6,
+        "qft_controlled_phases": 36,
+        "ry_A": 127,
+        "total_qubits": 16
+      },
+      {
+        "a_applications_per_Q": 2,
+        "cx_A": 255,
+        "cx_Q": 510,
+        "cx_total_noMCZ": 260865,
+        "depth_proxy_A": 510,
+        "depth_proxy_Q": 1020,
+        "depth_proxy_total": 521730,
+        "grover_calls": 511,
+        "m": 9,
+        "mcz_qubits_Q": 8,
+        "mcz_total": 511,
+        "n": 7,
+        "qft_controlled_phases": 36,
+        "ry_A": 255,
+        "total_qubits": 17
+      },
+      {
+        "a_applications_per_Q": 2,
+        "cx_A": 511,
+        "cx_Q": 1022,
+        "cx_total_noMCZ": 522753,
+        "depth_proxy_A": 1022,
+        "depth_proxy_Q": 2044,
+        "depth_proxy_total": 1045506,
+        "grover_calls": 511,
+        "m": 9,
+        "mcz_qubits_Q": 9,
+        "mcz_total": 511,
+        "n": 8,
+        "qft_controlled_phases": 36,
+        "ry_A": 511,
+        "total_qubits": 18
+      },
+      {
+        "a_applications_per_Q": 2,
+        "cx_A": 1023,
+        "cx_Q": 2046,
+        "cx_total_noMCZ": 1046529,
+        "depth_proxy_A": 2046,
+        "depth_proxy_Q": 4092,
+        "depth_proxy_total": 2093058,
+        "grover_calls": 511,
+        "m": 9,
+        "mcz_qubits_Q": 10,
+        "mcz_total": 511,
+        "n": 9,
+        "qft_controlled_phases": 36,
+        "ry_A": 1023,
+        "total_qubits": 19
+      },
+      {
+        "a_applications_per_Q": 2,
+        "cx_A": 2047,
+        "cx_Q": 4094,
+        "cx_total_noMCZ": 2094081,
+        "depth_proxy_A": 4094,
+        "depth_proxy_Q": 8188,
+        "depth_proxy_total": 4188162,
+        "grover_calls": 511,
+        "m": 9,
+        "mcz_qubits_Q": 11,
+        "mcz_total": 511,
+        "n": 10,
+        "qft_controlled_phases": 36,
+        "ry_A": 2047,
+        "total_qubits": 20
+      }
+    ],
+    "strikes": [
+      90.0,
+      100.0,
+      110.0
+    ]
+  },
+  "name": "p7qfin_qae_scaling",
+  "provenance": {
+    "note": "query complexity only; ignores state-preparation/loading cost, noise; formulas for gate counts are UNVERIFIED as hardware numbers",
+    "seed": 20261125,
+    "source": "AXIOM simulators (numpy/scipy statevector + path-integral MC); no market data, no quantum hardware",
+    "synthetic": true
+  },
+  "run_id": "d4a5d6a0d0c8"
+}

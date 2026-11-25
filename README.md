@@ -2,7 +2,7 @@
 
 **A reproducible, physics-informed quantitative research platform.** Stochastic calculus, PDEs, quasi-Monte Carlo, Malliavin/likelihood-ratio Greeks, random matrix theory and rough volatility, each validated against a known answer and benchmarked with its failures reported.
 
-> **Status: v0.6 (Phases 1-6 complete; Phases 7-9 planned).** Phases 1-2 run on simulated data; Phase 3 adds real public data (FRED/ALFRED, Fama-French) pinned by SHA-256 in `data/MANIFEST.json`, kept strictly separate from simulations in every record. Nothing here is financial advice. See [LIMITATIONS.md](LIMITATIONS.md) and the full [roadmap](docs/PLAN.md).
+> **Status: v0.7 (Phases 1-7 complete; Phase 8 in progress: papers and data providers done, dashboard pending).** Phases 1-2 run on simulated data; Phase 3 adds real public data (FRED/ALFRED, Fama-French) pinned by SHA-256 in `data/MANIFEST.json`, kept strictly separate from simulations in every record. Nothing here is financial advice. See [LIMITATIONS.md](LIMITATIONS.md) and the full [roadmap](docs/PLAN.md).
 
 ## What is implemented in v0.1
 
@@ -40,6 +40,12 @@
 | Formally verified risk gate | a deterministic gate (short ban, per-asset/gross/net/leverage caps, cash floor, drawdown breaker, VaR/ES scaling, fat-finger and price-collar holds, malformed-input rejection) that no engine can override | Hypothesis properties (idempotence, never-looser under the breaker, no NaN outputs, ...) and **Z3 proofs of the linear core at 2-3 assets**, with mutation testing: every broken variant yields a Z3 counterexample; zero violations over a long real-data backtest and 30,000 adversarial fuzz trials of my own. **The VaR step, holds, floating point and general n are tested, not proven** |
 | Rust limit-order-book engine | price-time-priority matching engine in Rust (`engine/`), lock-free SPSC/MPMC queues, SIMD scan, loom model checking, differential testing against a Python reference | cargo tests, proptest, loom (6 models pass, 2 deliberately broken variants rejected); **~96 ns p50 limit insert; lock-free queues win the median tick-to-trade but not the p99+ tails on this shared VM; SIMD gave no clear end-to-end win** |
 | Formally verified matching spec | Z3 model of the book with invariants I0-I7, one-step inductive proofs and bounded model checking; the Rust engine is replayed against the spec | **8/8 deliberately broken variants caught by Z3 and replay-confirmed; 0 differences over 400 random streams (3,603 fills); finding: the 32-bit running counter needs a precondition. Only the spec is proven, at bounded size, not the Rust code** |
+| Quantum finance (classically simulated) | amplitude estimation for call pricing (canonical and QPE-free), QUBO portfolio selection solved by QAOA (penalty and XY-mixer), simulated annealing, path-integral quantum annealing, exact MILP | oracle and Grover step match dense unitaries to 1e-15; median error slope -1.03 vs -0.5 for Monte Carlo (query count only); **penalty-QAOA is no better than uniform sampling of feasible portfolios, and an exact MILP solved every instance; no quantum advantage claimed** |
+| Tensor networks | tensor-train/QTT compression, TT-cross, multi-asset PDE solver in tensor-train form, DMRG for the Ising chain | DMRG matches exact diagonalisation to 1e-14; TT PDE matches the dense solver; **the dense solver was faster at every size run; TT-cross loses to QMC on kinked payoffs; memory is the only clear win** |
+| Game theory and quantum games | Nash solvers (two independent), replicator dynamics, Kyle, Glosten-Milgrom, auctions, agent-based market, EWL quantum prisoner's dilemma, quantum-probability order effects | Kyle/GM/auction closed forms matched by simulation; EWL by three independent codes to 6e-16, Q(x)Q is Nash for gamma >= arcsin(sqrt(2/5)); **the quantum game is a classical game with a larger strategy set; BIC separates generators except where the quantum family is misspecified** |
+| Gauge and Feynman analogies | FX triangle holonomy (simulated and real FRED and ECB data), perturbative expansion of an anharmonic process, loop and dynamic corrections | holonomy recovered to 1e-16; series coefficients match quadrature; **FRED crosses have zero holonomy by construction; the 20-38 bp gap to ECB crosses is a fixing-time effect, not arbitrage; the series is asymptotic** |
+| Data providers and uploads (app back end) | adapters for FRED, Alpha Vantage, Tiingo, Polygon, Twelve Data, Finnhub, Nasdaq Data Link, EODHD and FMP with the user's own key, typed errors, key redaction; CSV/Parquet/Excel upload parsing with hashes | 115 tests incl. policy enforcement; **no live calls were made (no keys here); only FRED, EODHD and Tiingo were checked against provider docs** |
+| Automated papers | number-bound LaTeX/Markdown papers: placeholders resolved from recorded runs, conditional prose, a hand-typed-number linter | three papers built; builds are byte-identical; **never compiled (no LaTeX engine installed)** |
 | Provenance | run registry, `synthetic` flag, code version in every record and figure | tests; figures are built only from recorded JSON |
 
 **Results** (figures and tables, generated from recorded runs): [docs/RESULTS.md](docs/RESULTS.md)
@@ -48,7 +54,7 @@
 
 ## Not implemented yet (see the roadmap)
 
-quantum algorithms (QAE/QAOA, tensor networks), game theory, the gauge/Feynman models, the app, and the automated paper builder (Phase 7 in progress). These are planned, not claimed. Halton sequences and Dupire local-vol calibration are also not in this release.
+the dashboard (server and frontend, including the marked Simulation Lab), a LaTeX compile step, and the docs site. These are planned, not claimed. Halton sequences and Dupire local-vol calibration are also not in this release.
 
 ## Quickstart
 

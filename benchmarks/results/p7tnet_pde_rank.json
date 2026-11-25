@@ -1,0 +1,845 @@
+{
+  "code_version": "2027dab68c99ea383f2c34d4781b3191361d24aa",
+  "config": {
+    "n": 17,
+    "quick": false,
+    "sigma": 0.3
+  },
+  "created_utc": "2026-11-25T13:29:56+00:00",
+  "environment": {
+    "numpy": "2.5.5",
+    "platform": "Linux-6.18.44-fc-v880-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "scipy": "1.18.1"
+  },
+  "metrics": {
+    "corr_refine": [
+      {
+        "d": 2,
+        "n": 17,
+        "payoff": "max_call",
+        "price_full": 0.1717656616697394,
+        "reference": 0.16479427376363967,
+        "reference_se": 1.6708754426252042e-06,
+        "rho": 0.9
+      },
+      {
+        "d": 2,
+        "n": 33,
+        "payoff": "max_call",
+        "price_full": 0.17004009962959785,
+        "reference": 0.16479427376363967,
+        "reference_se": 1.6708754426252042e-06,
+        "rho": 0.9
+      },
+      {
+        "d": 2,
+        "n": 65,
+        "payoff": "max_call",
+        "price_full": 0.16719597442004855,
+        "reference": 0.16479427376363967,
+        "reference_se": 1.6708754426252042e-06,
+        "rho": 0.9
+      },
+      {
+        "d": 2,
+        "n": 129,
+        "payoff": "max_call",
+        "price_full": 0.1656072769802213,
+        "reference": 0.16479427376363967,
+        "reference_se": 1.6708754426252042e-06,
+        "rho": 0.9
+      },
+      {
+        "d": 2,
+        "n": 257,
+        "payoff": "max_call",
+        "price_full": 0.16502272220221006,
+        "reference": 0.16479427376363967,
+        "reference_se": 1.6708754426252042e-06,
+        "rho": 0.9
+      },
+      {
+        "d": 2,
+        "n": 17,
+        "payoff": "min_call",
+        "price_full": 0.0855966772356854,
+        "reference": 0.1008734004642601,
+        "reference_se": 1.5411771245926609e-06,
+        "rho": 0.9
+      },
+      {
+        "d": 2,
+        "n": 33,
+        "payoff": "min_call",
+        "price_full": 0.09443868587080637,
+        "reference": 0.1008734004642601,
+        "reference_se": 1.5411771245926609e-06,
+        "rho": 0.9
+      },
+      {
+        "d": 2,
+        "n": 65,
+        "payoff": "min_call",
+        "price_full": 0.098414287610575,
+        "reference": 0.1008734004642601,
+        "reference_se": 1.5411771245926609e-06,
+        "rho": 0.9
+      },
+      {
+        "d": 2,
+        "n": 129,
+        "payoff": "min_call",
+        "price_full": 0.10005366758439876,
+        "reference": 0.1008734004642601,
+        "reference_se": 1.5411771245926609e-06,
+        "rho": 0.9
+      },
+      {
+        "d": 2,
+        "n": 257,
+        "payoff": "min_call",
+        "price_full": 0.10063708292006468,
+        "reference": 0.1008734004642601,
+        "reference_se": 1.5411771245926609e-06,
+        "rho": 0.9
+      }
+    ],
+    "n": 17,
+    "rows": [
+      {
+        "d": 3,
+        "dense_max_possible_rank": 17,
+        "final_field_max_rank": 15,
+        "final_field_ranks_eps1e-6": [
+          15,
+          15
+        ],
+        "init_max_rank": 17,
+        "init_ranks_eps1e-6": [
+          17,
+          17
+        ],
+        "max_rank_seen": 17,
+        "n": 17,
+        "payoff": "geo_call",
+        "price_full": 0.06668676436364841,
+        "price_tt": 0.0666870566492485,
+        "rank_history": [
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          15
+        ],
+        "reference": 0.06697292424504582,
+        "reference_se": 0.0,
+        "rho": 0.0,
+        "tt_seconds": 0.0687397939998391
+      },
+      {
+        "d": 3,
+        "dense_max_possible_rank": 17,
+        "final_field_max_rank": 13,
+        "final_field_ranks_eps1e-6": [
+          13,
+          13
+        ],
+        "init_max_rank": 17,
+        "init_ranks_eps1e-6": [
+          17,
+          17
+        ],
+        "max_rank_seen": 17,
+        "n": 17,
+        "payoff": "geo_call",
+        "price_full": 0.10227388366632727,
+        "price_tt": 0.10227395134228627,
+        "rank_history": [
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          16,
+          13,
+          11
+        ],
+        "reference": 0.10282165239941009,
+        "reference_se": 0.0,
+        "rho": 0.5,
+        "tt_seconds": 0.15688611399991714
+      },
+      {
+        "d": 3,
+        "dense_max_possible_rank": 17,
+        "final_field_max_rank": 12,
+        "final_field_ranks_eps1e-6": [
+          12,
+          12
+        ],
+        "init_max_rank": 17,
+        "init_ranks_eps1e-6": [
+          17,
+          17
+        ],
+        "max_rank_seen": 17,
+        "n": 17,
+        "payoff": "geo_call",
+        "price_full": 0.12659099645621094,
+        "price_tt": 0.1265900154913148,
+        "rank_history": [
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          16,
+          13,
+          13,
+          12
+        ],
+        "reference": 0.127113320537093,
+        "reference_se": 0.0,
+        "rho": 0.9,
+        "tt_seconds": 0.2549229109999942
+      },
+      {
+        "d": 3,
+        "dense_max_possible_rank": 17,
+        "final_field_max_rank": 12,
+        "final_field_ranks_eps1e-6": [
+          12,
+          12
+        ],
+        "init_max_rank": 17,
+        "init_ranks_eps1e-6": [
+          17,
+          17
+        ],
+        "max_rank_seen": 17,
+        "n": 17,
+        "payoff": "geo_call",
+        "price_full": 0.13175456301334743,
+        "price_tt": 0.13175345339556113,
+        "rank_history": [
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          16,
+          13,
+          13,
+          12
+        ],
+        "reference": 0.13226625367822442,
+        "reference_se": 0.0,
+        "rho": 0.99,
+        "tt_seconds": 0.2772961040000155
+      },
+      {
+        "d": 3,
+        "dense_max_possible_rank": 17,
+        "final_field_max_rank": 13,
+        "final_field_ranks_eps1e-6": [
+          13,
+          13
+        ],
+        "init_max_rank": 16,
+        "init_ranks_eps1e-6": [
+          16,
+          16
+        ],
+        "max_rank_seen": 17,
+        "n": 17,
+        "payoff": "arith_call",
+        "price_full": 0.08444864997075377,
+        "price_tt": 0.08445019344401125,
+        "rank_history": [
+          16,
+          17,
+          17,
+          16,
+          16,
+          15,
+          14,
+          12
+        ],
+        "reference": 0.08472955895663184,
+        "reference_evals": 2097152,
+        "reference_se": 1.553214732308692e-07,
+        "rho": 0.0,
+        "tt_seconds": 0.07184183100002883
+      },
+      {
+        "d": 3,
+        "dense_max_possible_rank": 17,
+        "final_field_max_rank": 13,
+        "final_field_ranks_eps1e-6": [
+          13,
+          13
+        ],
+        "init_max_rank": 16,
+        "init_ranks_eps1e-6": [
+          16,
+          16
+        ],
+        "max_rank_seen": 17,
+        "n": 17,
+        "payoff": "arith_call",
+        "price_full": 0.11106791212957284,
+        "price_tt": 0.1110644805290364,
+        "rank_history": [
+          16,
+          17,
+          17,
+          17,
+          17,
+          17,
+          16,
+          14,
+          13
+        ],
+        "reference": 0.1117037018745403,
+        "reference_evals": 2097152,
+        "reference_se": 1.8672239612814801e-07,
+        "rho": 0.5,
+        "tt_seconds": 0.2120854469999358
+      },
+      {
+        "d": 3,
+        "dense_max_possible_rank": 17,
+        "final_field_max_rank": 14,
+        "final_field_ranks_eps1e-6": [
+          14,
+          14
+        ],
+        "init_max_rank": 16,
+        "init_ranks_eps1e-6": [
+          16,
+          16
+        ],
+        "max_rank_seen": 17,
+        "n": 17,
+        "payoff": "arith_call",
+        "price_full": 0.1282158964280189,
+        "price_tt": 0.12821420368487116,
+        "rank_history": [
+          16,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          15,
+          15,
+          13
+        ],
+        "reference": 0.12890447598372953,
+        "reference_evals": 2097152,
+        "reference_se": 3.069932001238825e-07,
+        "rho": 0.9,
+        "tt_seconds": 0.23804019999988668
+      },
+      {
+        "d": 3,
+        "dense_max_possible_rank": 17,
+        "final_field_max_rank": 14,
+        "final_field_ranks_eps1e-6": [
+          14,
+          14
+        ],
+        "init_max_rank": 16,
+        "init_ranks_eps1e-6": [
+          16,
+          16
+        ],
+        "max_rank_seen": 17,
+        "n": 17,
+        "payoff": "arith_call",
+        "price_full": 0.13174750336016755,
+        "price_tt": 0.13174555698764265,
+        "rank_history": [
+          16,
+          17,
+          17,
+          17,
+          17,
+          17,
+          17,
+          16,
+          15,
+          15,
+          14
+        ],
+        "reference": 0.13244553306293846,
+        "reference_evals": 2097152,
+        "reference_se": 2.8265277194335563e-07,
+        "rho": 0.99,
+        "tt_seconds": 0.2253820949999863
+      },
+      {
+        "d": 3,
+        "dense_max_possible_rank": 17,
+        "final_field_max_rank": 8,
+        "final_field_ranks_eps1e-6": [
+          8,
+          8
+        ],
+        "init_max_rank": 9,
+        "init_ranks_eps1e-6": [
+          9,
+          9
+        ],
+        "max_rank_seen": 10,
+        "n": 17,
+        "payoff": "max_call",
+        "price_full": 0.3008468835172464,
+        "price_tt": 0.3008515964107013,
+        "rank_history": [
+          9,
+          10,
+          10,
+          10,
+          10,
+          9,
+          9,
+          8
+        ],
+        "reference": 0.3067595733260935,
+        "reference_evals": 2097152,
+        "reference_se": 4.47810118695539e-07,
+        "rho": 0.0,
+        "tt_seconds": 0.07424252300006629
+      },
+      {
+        "d": 3,
+        "dense_max_possible_rank": 17,
+        "final_field_max_rank": 10,
+        "final_field_ranks_eps1e-6": [
+          10,
+          10
+        ],
+        "init_max_rank": 9,
+        "init_ranks_eps1e-6": [
+          9,
+          9
+        ],
+        "max_rank_seen": 11,
+        "n": 17,
+        "payoff": "max_call",
+        "price_full": 0.24712306103521553,
+        "price_tt": 0.24713009785659648,
+        "rank_history": [
+          9,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          10
+        ],
+        "reference": 0.25112011570599563,
+        "reference_evals": 2097152,
+        "reference_se": 4.303960724553752e-07,
+        "rho": 0.5,
+        "tt_seconds": 0.11920723999992333
+      },
+      {
+        "d": 3,
+        "dense_max_possible_rank": 17,
+        "final_field_max_rank": 12,
+        "final_field_ranks_eps1e-6": [
+          12,
+          12
+        ],
+        "init_max_rank": 9,
+        "init_ranks_eps1e-6": [
+          9,
+          9
+        ],
+        "max_rank_seen": 12,
+        "n": 17,
+        "payoff": "max_call",
+        "price_full": 0.19451833140688385,
+        "price_tt": 0.19452420342769167,
+        "rank_history": [
+          9,
+          12,
+          12,
+          12,
+          12,
+          12,
+          12,
+          12,
+          12,
+          11
+        ],
+        "reference": 0.18313401462033094,
+        "reference_evals": 2097152,
+        "reference_se": 3.523310746687308e-07,
+        "rho": 0.9,
+        "tt_seconds": 0.14771732200006227
+      },
+      {
+        "d": 3,
+        "dense_max_possible_rank": 17,
+        "final_field_max_rank": 12,
+        "final_field_ranks_eps1e-6": [
+          12,
+          12
+        ],
+        "init_max_rank": 9,
+        "init_ranks_eps1e-6": [
+          9,
+          9
+        ],
+        "max_rank_seen": 12,
+        "n": 17,
+        "payoff": "max_call",
+        "price_full": 0.18076132644583792,
+        "price_tt": 0.18076435289763387,
+        "rank_history": [
+          9,
+          12,
+          12,
+          12,
+          12,
+          12,
+          12,
+          12,
+          12,
+          12,
+          12
+        ],
+        "reference": 0.1482635327457329,
+        "reference_evals": 2097152,
+        "reference_se": 2.7866672878271306e-07,
+        "rho": 0.99,
+        "tt_seconds": 0.20613932400010526
+      },
+      {
+        "d": 3,
+        "dense_max_possible_rank": 17,
+        "final_field_max_rank": 9,
+        "final_field_ranks_eps1e-6": [
+          9,
+          9
+        ],
+        "init_max_rank": 8,
+        "init_ranks_eps1e-6": [
+          8,
+          8
+        ],
+        "max_rank_seen": 11,
+        "n": 17,
+        "payoff": "min_call",
+        "price_full": 0.010070182218916424,
+        "price_tt": 0.010071048777428437,
+        "rank_history": [
+          8,
+          11,
+          10,
+          10,
+          10,
+          10,
+          9,
+          9
+        ],
+        "reference": 0.011428267723227057,
+        "reference_evals": 2097152,
+        "reference_se": 1.2032717866780718e-07,
+        "rho": 0.0,
+        "tt_seconds": 0.047175995999850784
+      },
+      {
+        "d": 3,
+        "dense_max_possible_rank": 17,
+        "final_field_max_rank": 11,
+        "final_field_ranks_eps1e-6": [
+          11,
+          11
+        ],
+        "init_max_rank": 8,
+        "init_ranks_eps1e-6": [
+          8,
+          8
+        ],
+        "max_rank_seen": 11,
+        "n": 17,
+        "payoff": "min_call",
+        "price_full": 0.0345696463033289,
+        "price_tt": 0.03456927020237372,
+        "rank_history": [
+          8,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11
+        ],
+        "reference": 0.039086741869059444,
+        "reference_evals": 2097152,
+        "reference_se": 4.598127927762718e-07,
+        "rho": 0.5,
+        "tt_seconds": 0.11141333099999429
+      },
+      {
+        "d": 3,
+        "dense_max_possible_rank": 17,
+        "final_field_max_rank": 12,
+        "final_field_ranks_eps1e-6": [
+          12,
+          12
+        ],
+        "init_max_rank": 8,
+        "init_ranks_eps1e-6": [
+          8,
+          8
+        ],
+        "max_rank_seen": 11,
+        "n": 17,
+        "payoff": "min_call",
+        "price_full": 0.06525465477933827,
+        "price_tt": 0.0652577684071463,
+        "rank_history": [
+          8,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11
+        ],
+        "reference": 0.08725371401206747,
+        "reference_evals": 2097152,
+        "reference_se": 2.4449574006859347e-07,
+        "rho": 0.9,
+        "tt_seconds": 0.18994104800003697
+      },
+      {
+        "d": 3,
+        "dense_max_possible_rank": 17,
+        "final_field_max_rank": 12,
+        "final_field_ranks_eps1e-6": [
+          12,
+          12
+        ],
+        "init_max_rank": 8,
+        "init_ranks_eps1e-6": [
+          8,
+          8
+        ],
+        "max_rank_seen": 11,
+        "n": 17,
+        "payoff": "min_call",
+        "price_full": 0.07398871781242997,
+        "price_tt": 0.07399350903829596,
+        "rank_history": [
+          8,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11,
+          11
+        ],
+        "reference": 0.11787087994362364,
+        "reference_evals": 2097152,
+        "reference_se": 2.8154374268989466e-07,
+        "rho": 0.99,
+        "tt_seconds": 0.16938170900016303
+      },
+      {
+        "d": 4,
+        "dense_max_possible_rank": 289,
+        "final_field_max_rank": 20,
+        "final_field_ranks_eps1e-6": [
+          12,
+          20,
+          11
+        ],
+        "init_max_rank": 32,
+        "init_ranks_eps1e-6": [
+          17,
+          32,
+          17
+        ],
+        "max_rank_seen": 54,
+        "n": 17,
+        "payoff": "geo_call",
+        "price_full": 0.056028744956614404,
+        "price_tt": 0.05602933299326748,
+        "rank_history": [
+          32,
+          54,
+          52,
+          50,
+          48,
+          44,
+          33,
+          26,
+          21,
+          19
+        ],
+        "reference": 0.0561116691154766,
+        "reference_se": 0.0,
+        "rho": 0.0,
+        "tt_seconds": 1.2890871590000188
+      },
+      {
+        "d": 4,
+        "dense_max_possible_rank": 289,
+        "final_field_max_rank": 27,
+        "final_field_ranks_eps1e-6": [
+          12,
+          27,
+          12
+        ],
+        "init_max_rank": 32,
+        "init_ranks_eps1e-6": [
+          17,
+          32,
+          17
+        ],
+        "max_rank_seen": 76,
+        "n": 17,
+        "payoff": "geo_call",
+        "price_full": 0.12612235101285868,
+        "price_tt": 0.12612312664201694,
+        "rank_history": [
+          32,
+          76,
+          76,
+          75,
+          71,
+          61,
+          53,
+          45,
+          36,
+          32,
+          28,
+          28,
+          26,
+          26,
+          24
+        ],
+        "reference": 0.12638998404431356,
+        "reference_se": 0.0,
+        "rho": 0.9,
+        "tt_seconds": 5.088213815000017
+      },
+      {
+        "d": 4,
+        "dense_max_possible_rank": 289,
+        "final_field_max_rank": 8,
+        "final_field_ranks_eps1e-6": [
+          8,
+          8,
+          8
+        ],
+        "init_max_rank": 9,
+        "init_ranks_eps1e-6": [
+          9,
+          9,
+          9
+        ],
+        "max_rank_seen": 18,
+        "n": 17,
+        "payoff": "max_call",
+        "price_full": 0.3610004273617407,
+        "price_tt": 0.3610007052293007,
+        "rank_history": [
+          9,
+          18,
+          16,
+          15,
+          11,
+          9,
+          9,
+          9,
+          9,
+          8
+        ],
+        "reference": 0.3664999845667601,
+        "reference_evals": 2097152,
+        "reference_se": 5.461022103159544e-07,
+        "rho": 0.0,
+        "tt_seconds": 0.20203710999999203
+      },
+      {
+        "d": 4,
+        "dense_max_possible_rank": 289,
+        "final_field_max_rank": 26,
+        "final_field_ranks_eps1e-6": [
+          13,
+          26,
+          13
+        ],
+        "init_max_rank": 9,
+        "init_ranks_eps1e-6": [
+          9,
+          9,
+          9
+        ],
+        "max_rank_seen": 27,
+        "n": 17,
+        "payoff": "max_call",
+        "price_full": 0.2057524927117198,
+        "price_tt": 0.20583166097775646,
+        "rank_history": [
+          9,
+          27,
+          26,
+          26,
+          26,
+          26,
+          26,
+          26,
+          26,
+          26,
+          24,
+          24,
+          24,
+          24,
+          23
+        ],
+        "reference": 0.19590591270127597,
+        "reference_evals": 2097152,
+        "reference_se": 3.47318280535378e-07,
+        "rho": 0.9,
+        "tt_seconds": 2.062724972999831
+      }
+    ],
+    "sigma": 0.3
+  },
+  "name": "p7tnet_pde_rank",
+  "provenance": {
+    "note": "rank growth vs payoff kink and correlation; references: closed form (geo) or QMC (others)",
+    "seed": 0,
+    "source": "AXIOM simulators (numpy/scipy); classical tensor-network arithmetic, no market data, no quantum hardware",
+    "synthetic": true
+  },
+  "run_id": "95bbaea54cd4"
+}

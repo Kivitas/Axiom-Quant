@@ -2,7 +2,7 @@
   "bound_values": {
     "hook:p3_baseline_tally": "Over 40 instances: plain greedy reached the optimum on 27, greedy with swap polishing on 35, an exact MILP on 40, and swap-move simulated annealing succeeded in every restart on 25.",
     "hook:p3_qaoa_vs_uniform": "At the deepest depth tried, the probability of the optimum under QAOA exceeded uniform sampling over all bitstrings in 9 of 9 instances and exceeded uniform sampling over feasible portfolios in 2 of 9.",
-    "meta:code:p7tnet_pde": "e0cf8e89ff",
+    "meta:code:p7tnet_pde": "2027dab68c",
     "rec:p7qfin_qae_scaling.metrics.fit.mc_rmse_vs_n|fix2": "-0.50",
     "rec:p7qfin_qae_scaling.metrics.fit.mlae_rmse_vs_a_apps|fix2": "-0.87",
     "rec:p7qfin_qae_scaling.metrics.fit.qae_median_abs_vs_a_apps|fix2": "-1.03",
@@ -291,9 +291,7 @@
     "val:p3_instances": "40"
   },
   "lint": "passed",
-  "optional_unavailable": {
-    "p7tnet_pde_rank": "stale: recorded from a dirty working tree (e0cf8e89ff36+dirty); rerun it or set allow_dirty"
-  },
+  "optional_unavailable": {},
   "paper": "paper3_quantum",
   "records": {
     "p7qfin_qae_scaling": {
@@ -317,12 +315,12 @@
       "synthetic": true
     },
     "p7tnet_compress": {
-      "code_version": "e0cf8e89ff36dcb1aeef520e5737361fa310dc58",
+      "code_version": "2027dab68c99ea383f2c34d4781b3191361d24aa",
       "run_id": "9d586bd51640",
       "synthetic": true
     },
     "p7tnet_pde": {
-      "code_version": "e0cf8e89ff36dcb1aeef520e5737361fa310dc58",
+      "code_version": "2027dab68c99ea383f2c34d4781b3191361d24aa",
       "run_id": "41c645d5e53c",
       "synthetic": true
     }

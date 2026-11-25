@@ -35,7 +35,7 @@ may be a limit order (good-till-cancel or immediate-or-cancel), a market order o
 Table~\ref{tab:invariants}. The headline check unrolls the specification for 3 events
 on a book with 4 price levels and quantities up to 3; the solver
 used was Z3 version 5.4.1, and the whole headline check took
-3.7 seconds over 809 term-graph nodes.
+3.4 seconds over 809 term-graph nodes.
 
 
 \begin{table}[ht]
@@ -45,14 +45,14 @@ used was Z3 version 5.4.1, and the whole headline check took
 \toprule
 id & statement & Z3 verdict & seconds \\
 \midrule
-I0 & well-formed: distinct sequence numbers, seq \ensuremath{<} nxt, prices/quantities in bounds & proved & 0.50 \\
-I1 & book not crossed (best bid \ensuremath{<} best ask) & proved & 0.32 \\
-I2 & quantity conservation (incoming = fills + rested + cancelled; book total moves by exactly fills/rested/cancelled) & proved & 1.1 \\
+I0 & well-formed: distinct sequence numbers, seq \ensuremath{<} nxt, prices/quantities in bounds & proved & 0.47 \\
+I1 & book not crossed (best bid \ensuremath{<} best ask) & proved & 0.34 \\
+I2 & quantity conservation (incoming = fills + rested + cancelled; book total moves by exactly fills/rested/cancelled) & proved & 0.99 \\
 I3 & every fill is at the resting order's price and within the incoming limit & proved & 0.31 \\
-I4 & price priority (no fill at a worse price while a better resting price had quantity left) & proved & 0.40 \\
-I5 & time priority (no fill while an older order at the same price had quantity left) & proved & 0.37 \\
-I6 & no negative quantities; fills \ensuremath{>} 0 and \ensuremath{<}= both orders' remaining quantity & proved & 0.42 \\
-I7 & IOC / market orders never rest & proved & 0.35 \\
+I4 & price priority (no fill at a worse price while a better resting price had quantity left) & proved & 0.38 \\
+I5 & time priority (no fill while an older order at the same price had quantity left) & proved & 0.34 \\
+I6 & no negative quantities; fills \ensuremath{>} 0 and \ensuremath{<}= both orders' remaining quantity & proved & 0.31 \\
+I7 & IOC / market orders never rest & proved & 0.25 \\
 \bottomrule
 \end{tabular}
 \par\smallskip{\footnotesize Verdicts are read from the record; a verdict other than proved would appear here unchanged.}
@@ -64,7 +64,7 @@ I7 & IOC / market orders never rest & proved & 0.35 \\
 \begin{figure}[ht]
 \centering
 \includegraphics[width=0.95\linewidth]{../../../docs/figures/lob_formal_proved_table.png}
-\caption{Z3 verdict per invariant and bound, as plotted from the proof record. \emph{Source: record p6lob\_proofs, run 1a0f238dc53c, code aa697eba2f; simulated data; figure file lob\_formal\_proved\_table.png carries its own provenance footer.}}
+\caption{Z3 verdict per invariant and bound, as plotted from the proof record. \emph{Source: record p6lob\_proofs, run 1a0f238dc53c, code 2027dab68c; simulated data; figure file lob\_formal\_proved\_table.png carries its own provenance footer.}}
 \label{fig:proved}
 \end{figure}
 
@@ -81,13 +81,13 @@ on it, and an entry reading \texttt{unknown} means the solver gave up, not that 
 \toprule
 property & encoding & precondition & verdict & seconds \\
 \midrule
-U32\_CONS & integer, quantities in [0,2\^{}32-1] (exact; no-underflow argument) & False & proved & 0.63 \\
-U32\_DEPTH & integer, quantities in [0,2\^{}32-1] with mod 2\^{}32 & False & counterexample & 3.6 \\
-U32\_DEPTH & integer, quantities in [0,2\^{}32-1] with mod 2\^{}32 & True & proved & 3.7 \\
-BV\_DEPTH & bit-vector, 32-bit quantities, free (non-deterministic) maker selection & False & counterexample & 2.5 \\
-BV\_CONS & bit-vector, 2-bit quantities, free (non-deterministic) maker selection & False & proved & 1.1 \\
-BV\_CONS & bit-vector, 3-bit quantities, free (non-deterministic) maker selection & False & proved & 17 \\
-BV\_DEPTH & bit-vector, 8-bit quantities, free (non-deterministic) maker selection & True & proved & 13 \\
+U32\_CONS & integer, quantities in [0,2\^{}32-1] (exact; no-underflow argument) & False & proved & 0.51 \\
+U32\_DEPTH & integer, quantities in [0,2\^{}32-1] with mod 2\^{}32 & False & counterexample & 2.9 \\
+U32\_DEPTH & integer, quantities in [0,2\^{}32-1] with mod 2\^{}32 & True & proved & 3.3 \\
+BV\_DEPTH & bit-vector, 32-bit quantities, free (non-deterministic) maker selection & False & counterexample & 2.4 \\
+BV\_CONS & bit-vector, 2-bit quantities, free (non-deterministic) maker selection & False & proved & 0.87 \\
+BV\_CONS & bit-vector, 3-bit quantities, free (non-deterministic) maker selection & False & proved & 15 \\
+BV\_DEPTH & bit-vector, 8-bit quantities, free (non-deterministic) maker selection & True & proved & 11 \\
 BV\_CONS & bit-vector, 8-bit quantities, free (non-deterministic) maker selection & False & unknown & 45 \\
 \bottomrule
 \end{tabular}
@@ -131,7 +131,7 @@ The set of mutants was chosen by the implementer and is small; it is a sanity ch
 \begin{figure}[ht]
 \centering
 \includegraphics[width=0.95\linewidth]{../../../docs/figures/lob_formal_mutation_results.png}
-\caption{Specification mutants: Z3 counterexamples versus a derandomised random-testing baseline. \emph{Source: record p6lob\_mutants, run fdaa730edafb, code 3002343b54+dirty; simulated data; figure file lob\_formal\_mutation\_results.png carries its own provenance footer.}}
+\caption{Specification mutants: Z3 counterexamples versus a derandomised random-testing baseline. \emph{Source: record p6lob\_mutants, run fdaa730edafb, code 2027dab68c; simulated data; figure file lob\_formal\_mutation\_results.png carries its own provenance footer.}}
 \label{fig:mutation}
 \end{figure}
 
@@ -231,8 +231,6 @@ a counterexample is not a proof.
 \item Fuzzing was property-test based; a coverage-guided fuzzer was not available in the build environment.
 \item All order flow is synthetic. Nothing here is calibrated to, or says anything about, a real exchange, and the latency
 tails reflect a shared virtual machine.
-\item One record (code version 3002343b54+dirty) was produced from a working tree with uncommitted
-changes; it should be regenerated from a clean commit before this paper is cited.
 \item The bounded unrolling depth for the headline result was 3 events; behaviour
 beyond that depth is untested by the solver.
 \end{itemize}
@@ -251,8 +249,8 @@ lob\_engine\_loom & 33bd83bb6341 & aa697eba2f & synthetic & 12345 \\
 lob\_engine\_mutants & 3f352c2df7f8 & aa697eba2f & synthetic & 12345 \\
 lob\_engine\_perf & 25e087b03fe0 & aa697eba2f & synthetic & 12345 \\
 lob\_engine\_verification & f93086e35be2 & aa697eba2f & synthetic & 12345 \\
-p6lob\_mutants & fdaa730edafb & 3002343b54+dirty & synthetic & 0 \\
-p6lob\_proofs & 1a0f238dc53c & aa697eba2f & synthetic & 0 \\
+p6lob\_mutants & fdaa730edafb & 2027dab68c & synthetic & 0 \\
+p6lob\_proofs & 1a0f238dc53c & 2027dab68c & synthetic & 0 \\
 \bottomrule\end{tabular}\end{center}
 
 

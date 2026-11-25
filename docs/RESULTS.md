@@ -4374,8 +4374,8 @@ End to end (single-thread engine, medians): dense book scalar 28.14 vs AVX2 27.6
 
 | record | run id | code version |
 |---|---|---|
-| p6lob_proofs | `1a0f238dc53c` | `aa697eba2fe9` |
-| p6lob_mutants | `fdaa730edafb` | `3002343b5454` |
+| p6lob_proofs | `1a0f238dc53c` | `2027dab68c99` |
+| p6lob_mutants | `fdaa730edafb` | `2027dab68c99` |
 
 ### 1. What is proved (Z3 5.4.1)
 
@@ -4396,29 +4396,29 @@ I0 (well-formed) and I1 (not crossed) are state invariants, so a successful one-
 
 | k | formula DAG nodes | total solver s (I0..I7) | slowest invariant s | results |
 |---|---|---|---|---|
-| 1 | 199 | 0.0 | 0.0 | {'proved': 8} |
+| 1 | 199 | 0.3 | 0.3 | {'proved': 8} |
 | 2 | 448 | 1.3 | 0.3 | {'proved': 8} |
-| 3 | 809 | 3.7 | 1.1 | {'proved': 8} |
-| 4 | 1288 | 8.5 | 3.0 | {'proved': 8} |
-| 5 | 1891 | 13.7 | 2.8 | {'proved': 8} |
+| 3 | 809 | 3.4 | 1.0 | {'proved': 8} |
+| 4 | 1288 | 7.5 | 2.5 | {'proved': 8} |
+| 5 | 1891 | 12.7 | 2.4 | {'proved': 8} |
 
 Bigger price/quantity ranges (k = 3):
 
 | P | QMAX | total solver s | results |
 |---|---|---|---|
-| 4 | 3 | 4.2 | {'proved': 8} |
-| 8 | 7 | 4.3 | {'proved': 8} |
+| 4 | 3 | 3.7 | {'proved': 8} |
+| 8 | 7 | 4.1 | {'proved': 8} |
 | 16 | 15 | 3.9 | {'proved': 8} |
-| 64 | 63 | 4.5 | {'proved': 8} |
+| 64 | 63 | 3.8 | {'proved': 8} |
 
 **Bounded model checking** from the EMPTY book: for every sequence of N events (all kinds, all prices/quantities/cancel targets in range), I0..I7 hold after every event. Cell = result (solver time):
 
 | k \ N | 1 | 2 | 3 | 4 | 5 |
 |---|---|---|---|---|---|
 | 1 | proved (0.0s) | proved (0.0s) | proved (0.1s) | proved (0.1s) | proved (0.3s) |
-| 2 | proved (0.0s) | proved (0.0s) | proved (0.6s) | proved (2.6s) | proved (7.3s) |
-| 3 | proved (0.0s) | proved (0.2s) | proved (0.8s) | proved (3.4s) | proved (11.7s) |
-| 4 | proved (0.0s) | proved (0.4s) | proved (1.0s) | proved (4.3s) | proved (16.9s) |
+| 2 | proved (0.0s) | proved (0.1s) | proved (0.8s) | proved (2.2s) | proved (6.4s) |
+| 3 | proved (0.0s) | proved (0.1s) | proved (0.7s) | proved (3.0s) | proved (10.4s) |
+| 4 | proved (0.0s) | proved (0.4s) | proved (0.8s) | proved (3.5s) | proved (15.0s) |
 
 0 BMC cell(s) hit the 45 s timeout and are **unknown, not proved** (none: every cell in the grid was decided).
 
@@ -4428,13 +4428,13 @@ Bigger price/quantity ranges (k = 3):
 
 | property | encoding | precondition | result | s |
 |---|---|---|---|---|
-| U32_CONS | integer, quantities in [0,2^32-1] (exact; no-underflow argument) | none | proved | 0.6 |
-| U32_DEPTH | integer, quantities in [0,2^32-1] with mod 2^32 | none | counterexample | 3.6 |
-| U32_DEPTH | integer, quantities in [0,2^32-1] with mod 2^32 | sum(own side) + Q <= 2^32-1 | proved | 3.7 |
-| BV_DEPTH | bit-vector, 32-bit quantities, free (non-deterministic) maker selection | none | counterexample | 2.5 |
-| BV_CONS | bit-vector, 2-bit quantities, free (non-deterministic) maker selection | none | proved | 1.1 |
-| BV_CONS | bit-vector, 3-bit quantities, free (non-deterministic) maker selection | none | proved | 17.0 |
-| BV_DEPTH | bit-vector, 8-bit quantities, free (non-deterministic) maker selection | sum(own side) + Q <= 2^32-1 | proved | 13.1 |
+| U32_CONS | integer, quantities in [0,2^32-1] (exact; no-underflow argument) | none | proved | 0.5 |
+| U32_DEPTH | integer, quantities in [0,2^32-1] with mod 2^32 | none | counterexample | 2.9 |
+| U32_DEPTH | integer, quantities in [0,2^32-1] with mod 2^32 | sum(own side) + Q <= 2^32-1 | proved | 3.3 |
+| BV_DEPTH | bit-vector, 32-bit quantities, free (non-deterministic) maker selection | none | counterexample | 2.4 |
+| BV_CONS | bit-vector, 2-bit quantities, free (non-deterministic) maker selection | none | proved | 0.9 |
+| BV_CONS | bit-vector, 3-bit quantities, free (non-deterministic) maker selection | none | proved | 14.5 |
+| BV_DEPTH | bit-vector, 8-bit quantities, free (non-deterministic) maker selection | sum(own side) + Q <= 2^32-1 | proved | 10.7 |
 | BV_CONS | bit-vector, 8-bit quantities, free (non-deterministic) maker selection | none | unknown | 45.0 |
 
 - **Conservation (`*_CONS`)** needs no precondition: every machine subtraction in the step has minuend >= subtrahend (fill <= both remainders, proved as I6) and the single addition is the leftover (<= Q), so unsigned wrap-around cannot occur per order. The 32-bit proof is the exact-integer one (the mod-2^32 formulation timed out) plus this argument; bit-blasting was decided only at tiny widths (rows above, and the unknown ones are not claimed).
@@ -4449,13 +4449,13 @@ Eight deliberately broken variants of the matching rules (the same bug in the Z3
 | mutant | Z3 | Z3 s | invariants violated (Z3) | replay on mutated spec | the same sequence on the CORRECT spec | one-step (k=3) invariants with counterexample | Hypothesis caught |
 |---|---|---|---|---|---|---|---|
 | fill_at_incoming_price | caught | 0.30 | I3,I4 | confirmed: I3,I4 | clean | I3,I4,I5 | 5/5 seeds |
-| lifo_in_level | caught | 0.26 | I5 | confirmed: I5 | clean | I5 | 5/5 seeds |
-| locked_book_allowed | caught | 0.33 | I1 | confirmed: I1 | clean | I1 | 5/5 seeds |
-| ioc_remainder_rests | caught | 0.28 | I7 | confirmed: I7 | clean | I7 | 5/5 seeds |
-| double_count_fill | caught | 0.39 | I2 | confirmed: I2 | clean | I2 | 5/5 seeds |
-| skip_price_priority | caught | 0.47 | I4 | confirmed: I4 | clean | I4 | 5/5 seeds |
+| lifo_in_level | caught | 0.45 | I5 | confirmed: I5 | clean | I5 | 5/5 seeds |
+| locked_book_allowed | caught | 0.34 | I1 | confirmed: I1 | clean | I1 | 5/5 seeds |
+| ioc_remainder_rests | caught | 0.34 | I7 | confirmed: I7 | clean | I7 | 5/5 seeds |
+| double_count_fill | caught | 0.34 | I2 | confirmed: I2 | clean | I2 | 5/5 seeds |
+| skip_price_priority | caught | 0.41 | I4 | confirmed: I4 | clean | I4 | 5/5 seeds |
 | partial_off_by_one | caught | 0.27 | I2,I6 | confirmed: I2,I6 | clean | I2,I6 | 5/5 seeds |
-| ignore_limit | caught | 0.30 | I3 | confirmed: I3 | clean | I3 | 5/5 seeds |
+| ignore_limit | caught | 0.32 | I3 | confirmed: I3 | clean | I3 | 5/5 seeds |
 
 Hypothesis misses (mutant, seed) within the budget: none. Control: the correct spec produced 0 false alarm(s) in 5 seeds. Z3 returned a counterexample for 8/8 mutants, and every decoded sequence replayed as a genuine violation: True.
 
@@ -4468,5 +4468,639 @@ Hypothesis misses (mutant, seed) within the budget: none. Control: the correct s
 - Timeouts are 'unknown'. The BMC grid and the one-step scaling show how fast the cost grows; larger k and N are not claimed.
 - 'Price priority' and 'time priority' are checked as stated in the docstring (against the reported fills); they are only as meaningful as that definition. The sequence-number counter and the 6-bit price/sequence widths used in the bit-vector rows are not themselves overflow-checked.
 - Hypothesis detection is a statement about these 5 seeds and this budget, not a general detection probability.
+
+
+
+# Phase 7
+
+## Quantum finance (simulated): amplitude estimation for call pricing and QUBO portfolio selection
+
+> Everything here is a CLASSICAL SIMULATION (numpy statevectors, path-integral Monte Carlo) on SIMULATED data. No quantum hardware, no noise model, no wall-clock claim. Quantum-vs-classical comparisons are in oracle-query counts only. Records: `p7qfin_qae_validation` `0d0ac3c137ff`, `p7qfin_qae_scaling` `d4a5d6a0d0c8`, `p7qfin_qubo_baselines` `8dd1684df87d`, `p7qfin_qaoa` `a6c57d86dc65`.
+
+### 1. Amplitude estimation of a European call (lognormal loading)
+
+Black-Scholes parameters {'K': 100.0, 'S0': 100.0, 'T': 1.0, 'r': 0.03, 'sigma': 0.25}; closed-form price 11.348477. State preparation loads a discretised lognormal on n qubits and rotates an ancilla by the normalised payoff; the price is e^{-rT} c a, with a the ancilla-1 probability. Grover operator Q = (2|psi><psi| - I) S_chi.
+
+![QAE validation](figures/qfin_qae_validation.png)
+
+**Oracle checks (exact, small n):**
+
+| n | norm err | A unitary err | Q (dense -A S0 A^T Schi) vs reflection | P_good(Q^k) vs sin^2((2k+1) theta), k<=12 | eigenphases +-2 theta found |
+|---|---|---|---|---|---|
+| 2 | 0.0e+00 | 1.1e-16 | 4.4e-16 | 2.1e-15 | True |
+| 3 | 1.1e-16 | 2.2e-16 | 8.9e-16 | 3.0e-15 | True |
+| 4 | 0.0e+00 | 3.3e-16 | 6.7e-16 | 1.9e-15 | True |
+
+**Discretisation bias vs closed form** (classical, exact; this is a floor on the total error whatever the amplitude estimator does):
+
+| grid half-width (sd) | n | discrete price | |error| | relative |
+|---|---|---|---|---|
+| 3 | 3 | 11.63701 | 0.2885 | 2.54% |
+| 3 | 6 | 11.23275 | 0.1157 | 1.02% |
+| 3 | 8 | 11.21631 | 0.1322 | 1.16% |
+| 3 | 10 | 11.21289 | 0.1356 | 1.19% |
+| 4 | 3 | 11.94647 | 0.5980 | 5.27% |
+| 4 | 6 | 11.35094 | 0.0025 | 0.02% |
+| 4 | 8 | 11.34400 | 0.0045 | 0.04% |
+| 4 | 10 | 11.34349 | 0.0050 | 0.04% |
+| 5 | 3 | 12.38547 | 1.0370 | 9.14% |
+| 5 | 6 | 11.35848 | 0.0100 | 0.09% |
+| 5 | 8 | 11.34891 | 0.0004 | 0.00% |
+| 5 | 10 | 11.34834 | 0.0001 | 0.00% |
+
+**Canonical QAE (QPE with m evaluation qubits), exact output distribution, n = 6:**
+
+| m | Grover calls M-1 | median abs err (a) | 90th pct | RMSE | P(|err| <= 2 pi sqrt(a(1-a))/M + pi^2/M^2) | modal price |
+|---|---|---|---|---|---|---|
+| 2 | 3 | 6.82e-02 | 4.32e-01 | 3.08e-01 | 1.000 | 0.0000 |
+| 3 | 7 | 7.82e-02 | 4.32e-01 | 2.14e-01 | 0.896 | 24.3717 |
+| 4 | 15 | 3.01e-02 | 7.82e-02 | 1.56e-01 | 0.920 | 6.3340 |
+| 5 | 31 | 1.61e-02 | 5.86e-02 | 1.03e-01 | 0.903 | 14.0234 |
+| 6 | 63 | 9.17e-03 | 4.53e-02 | 8.25e-02 | 0.835 | 9.8254 |
+| 7 | 127 | 2.93e-03 | 9.17e-03 | 4.20e-02 | 0.910 | 11.8384 |
+| 8 | 255 | 3.25e-03 | 9.37e-03 | 4.40e-02 | 0.812 | 11.8384 |
+| 9 | 511 | 1.93e-04 | 1.93e-04 | 6.09e-03 | 0.992 | 11.3188 |
+
+The Brassard et al. guarantee is probability >= 8/pi^2 = 0.8106; the smallest value observed is 0.8124 (the bound is a mathematical result, here verified numerically; its citation is UNVERIFIED from memory).
+
+#### Error vs number of oracle calls
+
+n = 7 distribution qubits, strikes [90.0, 100.0, 110.0] pooled, ML-AE with 32 shots per Grover power (k = 0,1,2,4,...), Monte Carlo samples the same discrete distribution. The x-axis counts applications of the oracle A (a Grover call costs 2; a Monte Carlo sample costs 1).
+
+![QAE scaling](figures/qfin_qae_scaling.png)
+
+| estimator | measured log-log slope of error vs queries |
+|---|---|
+| canonical QAE, median |error| | -1.03 |
+| canonical QAE, 90th percentile | -1.06 |
+| canonical QAE, mean |error| | -0.85 |
+| canonical QAE, RMSE (heavy QPE tails) | -0.51 |
+| ML-AE (QPE-free), RMSE, L >= 2 | -0.87 |
+| Monte Carlo, RMSE | -0.50 |
+
+Ideal exponents are -1 (QAE) and -1/2 (Monte Carlo). The canonical-QAE RMSE decays more slowly than the quantile errors because the QPE output has 1/k^2 tails; the quantile errors are the meaningful accuracy measure. Discretisation bias floor in amplitude units (mean over strikes): 2.31e-05; estimation errors below it buy nothing against the closed-form price.
+
+Queries needed for a target amplitude error, from the fitted power laws (extrapolated beyond the measured range 15-1023 queries for QAE; treat as indicative only):
+
+| target error (a) | QAE (median) | ML-AE | Monte Carlo |
+|---|---|---|---|
+| 1e-02 | 93.7 | 256 | 117 |
+| 1e-03 | 881 | 3.59e+03 | 1.17e+04 |
+| 1e-04 | 8.29e+03 | 5.02e+04 | 1.18e+06 |
+| 1e-05 | 7.79e+04 | 7.02e+05 | 1.18e+08 |
+
+**Resources (formulas, not transpiled; UNVERIFIED as hardware numbers).** Generic loading of 2^n points costs about 2^(n+1) CNOT per A (n = 6: 127 CNOT per A, 254 per Q plus a multi-controlled Z, 16 qubits at m = 9, depth proxy 2.60e+05). The loading cost grows as 2^n, i.e. with grid resolution, which eats the query saving at fixed accuracy; structured/approximate loadings and the payoff comparator can be cheaper (literature claims not checked here).
+
+**What the speedup is, and is not.** The scaling gain (error ~ 1/queries vs 1/sqrt(samples)) is in oracle-query complexity only. It ignores the cost of state preparation and loading, gate noise (errors accumulate with Grover depth, and the deepest circuits are exactly the ones that give the gain), and error correction overhead. It says nothing about wall-clock time, and no classical simulation here can show it. A single-asset European call is also solved exactly by Black-Scholes at zero cost; the only use case is a payoff with no closed form, where classical QMC/variance reduction is the real competitor (Phase 1 shows QMC rates better than 1/2 on smooth payoffs).
+
+### 2. Cardinality-constrained portfolio selection as a QUBO
+
+Simulated universe with factor-model covariance and drawn expected returns (known by construction, not market data). Equal-weight portfolios of exactly K = n/2 assets, objective lam w'Sigma w - mu'w, penalty P(sum x - K)^2 with P = 1.05 * max_i B_i, where B_i bounds the change of the objective from flipping asset i; this makes every QUBO minimiser feasible (proved in the module docstring, verified by brute force on every instance below: True). Exact optimum by enumeration (n <= 20 supported) and by an exact MILP (McCormick linearisation, scipy/HiGHS), which agreed on 40/40 instances. Family: factor-model covariance, loading_mean=0 (harder: greedy fails on a sizeable fraction).
+
+![QUBO methods](figures/qfin_qubo_methods.png)
+
+| n | instances | greedy optimal | greedy+swap optimal | MILP time (s) | SA penalty success/chain | SA swap success/chain | SQA success/chain | uniform-feasible |
+|---|---|---|---|---|---|---|---|---|
+| 8 | 8 | 0.50 | 1.00 | 0.025 | 0.51 | 1.00 | 1.00 | 1.4e-02 |
+| 10 | 8 | 0.75 | 0.88 | 0.031 | 0.20 | 0.98 | 0.92 | 4.0e-03 |
+| 12 | 8 | 0.75 | 0.75 | 0.060 | 0.10 | 0.92 | 0.58 | 1.1e-03 |
+| 14 | 8 | 0.75 | 0.88 | 0.121 | 0.04 | 0.94 | 0.28 | 2.9e-04 |
+| 16 | 8 | 0.62 | 0.88 | 0.202 | 0.02 | 0.98 | 0.08 | 7.8e-05 |
+
+Budgets per chain (flip attempts): penalty SA 100 sweeps x n; swap SA 30 sweeps x n; SQA 40 sweeps x n x 16 replicas. The comparison is by method, not by equal compute; SQA's per-chain cost is larger by the replica count. At these sizes the exact MILP and exhaustive enumeration are essentially instantaneous, so they (together with the swap annealer and greedy+swap) are the strongest classical baselines, and nothing quantum-inspired is needed.
+
+#### QAOA (statevector) and a constraint-preserving variant
+
+QAOA depth p = 1..4, cost standardised, 4 random restarts plus an INTERP start, COBYLA (maxiter 120); the reported run is the lowest-energy restart. Also reported: an XY-mixer QAOA that starts in the Dicke state and conserves Hamming weight (no penalty). Approximation ratio AR = (E_worst - <E>)/(E_worst - E_opt).
+
+![QAOA scaling](figures/qfin_qaoa_scaling.png)
+
+| n | p | P(opt), penalty QAOA | P(feasible) | AR all states | AR feasible only | mass in best 1% of feasible | best-of-1000-shots gap (rel.) | uniform P(opt) over feasible | uniform AR feasible | uniform best-of-1000 gap (rel.) | P(opt), XY-QAOA | objective evals |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 8 | 1 | 9.64e-03 | 0.63 | 0.944 | 0.631 | 0.015 | 0 | 1.4e-02 | 0.618 | 1.6e-08 | 6.74e-02 | 331 |
+| 8 | 2 | 1.16e-02 | 0.73 | 0.953 | 0.637 | 0.016 | 0 | 1.4e-02 | 0.618 | 1.6e-08 | 1.38e-01 | 600 |
+| 8 | 3 | 1.41e-02 | 0.84 | 0.960 | 0.643 | 0.017 | 0 | 1.4e-02 | 0.618 | 1.6e-08 | 1.52e-01 | 600 |
+| 8 | 4 | 1.61e-02 | 0.93 | 0.966 | 0.646 | 0.017 | 0 | 1.4e-02 | 0.618 | 1.6e-08 | 1.44e-01 | 600 |
+| 10 | 1 | 2.47e-03 | 0.60 | 0.958 | 0.606 | 0.008 | 0 | 4.0e-03 | 0.602 | 0.00063 | 8.75e-03 | 441 |
+| 10 | 2 | 2.82e-03 | 0.69 | 0.964 | 0.606 | 0.008 | 0 | 4.0e-03 | 0.602 | 0.00063 | 3.58e-02 | 600 |
+| 10 | 3 | 2.87e-03 | 0.71 | 0.964 | 0.605 | 0.008 | 0 | 4.0e-03 | 0.602 | 0.00063 | 5.29e-02 | 600 |
+| 10 | 4 | 3.44e-03 | 0.79 | 0.968 | 0.612 | 0.009 | 0 | 4.0e-03 | 0.602 | 0.00063 | 1.10e-01 | 600 |
+| 12 | 1 | 6.37e-04 | 0.57 | 0.969 | 0.586 | 0.010 | 0.00046 | 1.1e-03 | 0.583 | 0.0074 | 8.26e-03 | 475 |
+| 12 | 2 | 7.11e-04 | 0.67 | 0.973 | 0.583 | 0.010 | 0.013 | 1.1e-03 | 0.583 | 0.0074 | 1.38e-02 | 600 |
+| 12 | 3 | 7.59e-04 | 0.67 | 0.974 | 0.587 | 0.010 | 0.0061 | 1.1e-03 | 0.583 | 0.0074 | 1.54e-02 | 600 |
+| 12 | 4 | 8.25e-04 | 0.74 | 0.976 | 0.587 | 0.010 | 0 | 1.1e-03 | 0.583 | 0.0074 | 1.24e-02 | 600 |
+
+**Penalty sweep** (n = 10, p = 3): x1.05: P(opt) 2.6e-03, P(feasible) 0.68; x2: P(opt) 2.9e-03, P(feasible) 0.70; x4: P(opt) 2.8e-03, P(feasible) 0.70; x8: P(opt) 3.1e-03, P(feasible) 0.77; x16: P(opt) 2.7e-03, P(feasible) 0.69.
+
+**Gradient variance** of <C> w.r.t. gamma_1 at random angles (p = 3): n = 6: 5.10e-01, n = 8: 9.82e-01, n = 10: 2.44e+00, n = 12: 1.19e+00, n = 14: 2.57e+00; fitted log-slope 0.17 per qubit over n = 6-14. The variance does not shrink with n here, so no barren plateau is observed in this range and the poor success is NOT explained by vanishing gradients (a range this small cannot rule one out at larger n). 
+
+P(opt) fell when p increased in 9 of 18 (instance, variant) runs, although a deeper QAOA can in principle reproduce a shallower one: this is the optimiser (capped COBYLA budget, non-convex landscape, selection by energy rather than by P(opt)), not the ansatz.
+
+#### Where it does not work, and limits
+
+Measured at the deepest p tested: n = 8: penalty-QAOA P(opt) 1.6e-02 vs 1.4e-02 for a uniform draw from the feasible set (x1.1), XY-QAOA 1.4e-01 (x10); n = 10: penalty-QAOA P(opt) 3.4e-03 vs 4.0e-03 for a uniform draw from the feasible set (x0.87), XY-QAOA 1.1e-01 (x28); n = 12: penalty-QAOA P(opt) 8.2e-04 vs 1.1e-03 for a uniform draw from the feasible set (x0.76), XY-QAOA 1.2e-02 (x11). Penalty-encoded QAOA does not find the optimum with useful probability: the whole-space approximation ratio is inflated by the huge penalty energies of infeasible states (compare the 'AR all states' and 'AR feasible only' columns), and sampling-based selection must discard infeasible shots. Success probability is read from the exact statevector; on a device it would have to be estimated from shots, and the angle optimisation itself costs the evaluations listed (each one is many shots on hardware). The penalty multiple trades constraint satisfaction against landscape ruggedness (sweep above). Whether p-scaling eventually helps cannot be read from p <= 4 at n <= 12: these instances are tiny (exact enumeration and the MILP always succeed; swap-SA succeeds per chain at the rates in the table above; best-of-1000 shots covers a large part of the whole feasible space, so compare that column with its uniform-sampling baseline), and a handful of instances with few restarts and a capped COBYLA budget is not a convergence study. No quantum advantage is shown or implied. Penalty-SA success per chain falls with n while the swap annealer (which respects the constraint) does not; this is consistent with the penalty barrier (a single flip leaves the feasible set at cost ~P, so cold chains freeze), a mechanism I did not isolate separately beyond a few informal temperature trials.
+
+UNVERIFIED (not checked here): literature gate counts/depths for loading, QAOA performance claims on larger instances, and any hardware-noise tolerance statements.
+
+
+## Tensor networks (tensor-train / MPS): compression, high-dimensional PDE, cross integration, DMRG
+
+> Classical numpy implementation (`axiom/quantum/tnet.py`, `tnet_pde.py`, `tnet_mps.py`). Nothing here is quantum hardware or a claim of quantum advantage; a tensor train is just a factorised array. Everything is simulated (synthetic=True): lognormal assets with the stated parameters and a spin chain. Prices are model quantities, not market prices; the economic reading is a model analogy only.
+
+| record | run id | code version |
+|---|---|---|
+| p7tnet_compress | `9d586bd51640` | `2027dab68c99` |
+| p7tnet_pde | `41c645d5e53c` | `2027dab68c99` |
+| p7tnet_pde_rank | `95bbaea54cd4` | `2027dab68c99` |
+| p7tnet_cross | `07115092347a` | `2027dab68c99` |
+| p7tnet_dmrg | `9b5b07abe54b` | `2027dab68c99` |
+
+### 1. Compression: TT-SVD error vs bond dimension, and QTT
+
+TT-SVD of functions sampled on a 4-dimensional grid with n = 24 points per axis (331776 entries). The error of every truncation is checked against the discarded-singular-value bound of the TT-SVD theorem (test suite). A random tensor is the incompressible control.
+
+![TT compression](figures/tnet_compress.png)
+
+| function | entries | ranks at eps=1e-2 | at 1e-4 | at 1e-8 | TT params at 1e-4 | error at 1e-4 |
+|---|---|---|---|---|---|---|
+| gauss rho=0.0 | 331776 | [1, 1, 1] | [1, 1, 1] | [1, 1, 1] | 96 | 4.46e-15 |
+| gauss rho=0.5 | 331776 | [5, 6, 5] | [9, 10, 9] | [15, 16, 15] | 4752 | 4.63e-05 |
+| gauss rho=0.9 | 331776 | [13, 15, 13] | [21, 24, 21] | [24, 36, 24] | 25200 | 8.66e-05 |
+| geo_call | 331776 | [8, 10, 6] | [24, 46, 24] | [24, 46, 24] | 54144 | 6.40e-15 |
+| max_call | 331776 | [7, 7, 6] | [13, 13, 13] | [13, 13, 13] | 8736 | 3.66e-14 |
+| random | 331776 | [24, 556, 24] | [24, 575, 24] | [24, 576, 24] | 663552 | 2.43e-05 |
+
+Quantised TT (a vector of 2^L values as an L-way 2x2x...x2 tensor, eps = 1e-8), L = 20: max rank and parameters vs the 2^20 = 1048576 entries:
+
+| function | max rank (L=8) | max rank (L=20) | params (L=20) | compression |
+|---|---|---|---|---|
+| call kink max(x-0.37,0) | 3 | 3 | 310 | 3.38e+03x |
+| digital jump 1[x>0.37] | 2 | 2 | 152 | 6.9e+03x |
+| gaussian (smooth) | 8 | 8 | 658 | 1.59e+03x |
+| oscillation sin(2 pi 40 x) | 2 | 2 | 128 | 8.19e+03x |
+| white noise | 16 | 1024 | 2796200 | 0.375x |
+
+Smooth functions and kinks compress to a handful of ranks independent of resolution (the ramp has QTT rank <= 3 exactly); the jump discontinuity likewise; an oscillation costs rank 2 per frequency-scale; white noise does not compress (QTT is then larger than the vector).
+
+### 2. Multi-asset Black-Scholes PDE: TT solver vs dense full grid (d = 2..6)
+
+Geometric-basket call (equal weights), sigma = 0.3 for every asset, equicorrelation rho = 0.3, r = 0.03, T = 1, K = 1, spot 1. The covariance PDE is solved in the drift-free moving frame (pure correlated heat equation, see `tnet_pde.py`) on an odd n-point grid per axis with second-order differences and RK4 below the explicit stability bound. The TT solver builds the payoff by TT-cross, applies the operator term by term on the cores and rounds (eps = 1e-06; the d = 6 run uses 1e-5). Closed form: the geometric basket is a one-dimensional Black-Scholes call (exact reference). One thread.
+
+n = 17 per axis:
+
+| d | dense entries | dense array | TT params (final) | max rank seen | TT s | dense s | cross evals | price TT | price dense | closed form | TT-dense | TT-closed |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2 | 289 | 0.00231 MB | 544 | 16 | 0.02 | 0.00 | 7336 | 0.100006 | 0.100006 | 0.101208 | 2.04e-07 | 1.20e-03 |
+| 3 | 4913 | 0.0393 MB | 2431 | 17 | 0.16 | 0.01 | 62960 | 0.088970 | 0.088970 | 0.089492 | 2.21e-07 | 5.22e-04 |
+| 4 | 83521 | 0.668 MB | 7344 | 68 | 3.90 | 0.25 | 548718 | 0.083017 | 0.083017 | 0.083302 | 2.35e-08 | 2.85e-04 |
+| 5 | 1419857 | 11.4 MB | 14229 | 71 | 36.97 | 9.08 | 1094962 | 0.079275 | 0.079275 | 0.079457 | 5.75e-08 | 1.82e-04 |
+| 6 | 24137569 | 193 MB | 8840 | 75 | 55.29 | - | 1641206 | 0.076698 | - | 0.076832 | - | 1.34e-04 |
+
+![PDE scaling](figures/tnet_pde_scaling.png)
+
+![PDE accuracy](figures/tnet_pde_accuracy.png)
+
+Accuracy vs rank (d = 3, n = 33; the dense price on the same grid is 0.089423, closed form 0.089492; payoff TT ranks at eps=1e-10: [33, 33]):
+
+| rank cap | TT params | price | TT - dense |
+|---|---|---|---|
+| 1 | 99 | 0.218458 | 1.29e-01 |
+| 2 | 264 | 0.102318 | 1.29e-02 |
+| 3 | 495 | 0.088728 | -6.96e-04 |
+| 4 | 792 | 0.090221 | 7.98e-04 |
+| 6 | 1584 | 0.089231 | -1.92e-04 |
+| 8 | 2640 | 0.089408 | -1.49e-05 |
+| 12 | 5544 | 0.089422 | -1.67e-06 |
+| 16 | 9504 | 0.089423 | -2.31e-07 |
+| 24 | 20592 | 0.089423 | -2.22e-08 |
+
+TT-cross false convergence (d = 3, n = 17 payoff, tol = 1e-6; the dense array is available so the true error can be computed): stopping at the first stage whose random-test error is below tol (patience 1) vs requiring two consecutive stages (patience 2, the default used above):
+
+| seed | patience 1: test err | patience 1: TRUE rel. err | ranks | patience 2: TRUE rel. err | evals (1 / 2) |
+|---|---|---|---|---|---|
+| 0 | 2.10e-07 | 2.75e-03 | [16, 16] | 2.44e-15 | 41574 / 62960 |
+| 1 | 3.37e-16 | 2.44e-15 | [17, 17] | 2.44e-15 | 62960 / 62960 |
+| 2 | 3.27e-16 | 2.44e-15 | [17, 17] | 2.44e-15 | 62960 / 62960 |
+| 3 | 5.47e-16 | 2.44e-15 | [17, 17] | 2.44e-15 | 62960 / 62960 |
+| 4 | 3.74e-16 | 2.44e-15 | [17, 17] | 2.44e-15 | 62960 / 62960 |
+| 5 | 3.98e-16 | 2.44e-15 | [17, 17] | 2.44e-15 | 62960 / 62960 |
+
+Discretisation error of the dense solver vs the closed form: d=2, n=9: 8.01e-03; d=2, n=17: 1.20e-03; d=2, n=33: 1.35e-04; d=2, n=65: 2.80e-05; d=3, n=9: 4.44e-03; d=3, n=17: 5.23e-04; d=3, n=33: 6.90e-05; d=3, n=65: 6.27e-05.
+
+### 3. Where the ranks blow up: payoff kinks and correlation
+
+d = 3 (and d = 4 for two payoffs), n = 17, sigma = 0.3. Payoff rank is the TT-SVD rank of the initial condition at eps = 1e-6, solution rank the same for the field at T (from the dense solve), 'max rank seen' the largest rank the TT solver reached during the run (eps = 1e-6, after rounding). Reference: closed form for geo_call, randomised Sobol QMC (2^18 x 8, std. error shown) for the others; the PDE price carries the discretisation error of this coarse grid, so differences to the reference are not solver errors alone.
+
+![rank blow-up](figures/tnet_pde_rank.png)
+
+| d | payoff | rho | payoff rank | solution rank | max rank seen | largest possible | price TT | price dense | reference | ref s.e. |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 3 | geo_call | 0.0 | 17 | 15 | 17 | 17 | 0.06669 | 0.06669 | 0.06697 | 0.0e+00 |
+| 3 | geo_call | 0.5 | 17 | 13 | 17 | 17 | 0.10227 | 0.10227 | 0.10282 | 0.0e+00 |
+| 3 | geo_call | 0.9 | 17 | 12 | 17 | 17 | 0.12659 | 0.12659 | 0.12711 | 0.0e+00 |
+| 3 | geo_call | 0.99 | 17 | 12 | 17 | 17 | 0.13175 | 0.13175 | 0.13227 | 0.0e+00 |
+| 3 | arith_call | 0.0 | 16 | 13 | 17 | 17 | 0.08445 | 0.08445 | 0.08473 | 1.6e-07 |
+| 3 | arith_call | 0.5 | 16 | 13 | 17 | 17 | 0.11106 | 0.11107 | 0.11170 | 1.9e-07 |
+| 3 | arith_call | 0.9 | 16 | 14 | 17 | 17 | 0.12821 | 0.12822 | 0.12890 | 3.1e-07 |
+| 3 | arith_call | 0.99 | 16 | 14 | 17 | 17 | 0.13175 | 0.13175 | 0.13245 | 2.8e-07 |
+| 3 | max_call | 0.0 | 9 | 8 | 10 | 17 | 0.30085 | 0.30085 | 0.30676 | 4.5e-07 |
+| 3 | max_call | 0.5 | 9 | 10 | 11 | 17 | 0.24713 | 0.24712 | 0.25112 | 4.3e-07 |
+| 3 | max_call | 0.9 | 9 | 12 | 12 | 17 | 0.19452 | 0.19452 | 0.18313 | 3.5e-07 |
+| 3 | max_call | 0.99 | 9 | 12 | 12 | 17 | 0.18076 | 0.18076 | 0.14826 | 2.8e-07 |
+| 3 | min_call | 0.0 | 8 | 9 | 11 | 17 | 0.01007 | 0.01007 | 0.01143 | 1.2e-07 |
+| 3 | min_call | 0.5 | 8 | 11 | 11 | 17 | 0.03457 | 0.03457 | 0.03909 | 4.6e-07 |
+| 3 | min_call | 0.9 | 8 | 12 | 11 | 17 | 0.06526 | 0.06525 | 0.08725 | 2.4e-07 |
+| 3 | min_call | 0.99 | 8 | 12 | 11 | 17 | 0.07399 | 0.07399 | 0.11787 | 2.8e-07 |
+| 4 | geo_call | 0.0 | 32 | 20 | 54 | 289 | 0.05603 | 0.05603 | 0.05611 | 0.0e+00 |
+| 4 | geo_call | 0.9 | 32 | 27 | 76 | 289 | 0.12612 | 0.12612 | 0.12639 | 0.0e+00 |
+| 4 | max_call | 0.0 | 9 | 8 | 18 | 289 | 0.36100 | 0.36100 | 0.36650 | 5.5e-07 |
+| 4 | max_call | 0.9 | 9 | 26 | 27 | 289 | 0.20583 | 0.20575 | 0.19591 | 3.5e-07 |
+
+Strong correlation vs the finite-difference grid (d = 2, rho = 0.9, dense solver, refining n; reference QMC with its standard error): the max/min payoffs need the grid to resolve the thin diffusion transverse to the diagonal, and the axis-aligned stencil does so poorly:
+
+| payoff | n | PDE price | QMC reference | s.e. | PDE - reference |
+|---|---|---|---|---|---|
+| max_call | 17 | 0.17177 | 0.16479 | 1.7e-06 | 6.97e-03 |
+| max_call | 33 | 0.17004 | 0.16479 | 1.7e-06 | 5.25e-03 |
+| max_call | 65 | 0.16720 | 0.16479 | 1.7e-06 | 2.40e-03 |
+| max_call | 129 | 0.16561 | 0.16479 | 1.7e-06 | 8.13e-04 |
+| max_call | 257 | 0.16502 | 0.16479 | 1.7e-06 | 2.28e-04 |
+| min_call | 17 | 0.08560 | 0.10087 | 1.5e-06 | -1.53e-02 |
+| min_call | 33 | 0.09444 | 0.10087 | 1.5e-06 | -6.43e-03 |
+| min_call | 65 | 0.09841 | 0.10087 | 1.5e-06 | -2.46e-03 |
+| min_call | 129 | 0.10005 | 0.10087 | 1.5e-06 | -8.20e-04 |
+| min_call | 257 | 0.10064 | 0.10087 | 1.5e-06 | -2.36e-04 |
+
+### 4. TT-cross integration of basket payoffs vs quasi-Monte Carlo
+
+The price is a d-dimensional Gaussian integral E[e^(-rT) payoff(exp(mu T + sqrt(T) L z))] with z ~ N(0, I). TT-cross builds a TT of the payoff on a tensor grid of 33 trapezoid nodes per axis on [-5.5, 5.5] (the integrand never exists as a dense array) and the integral is the contraction with the Gaussian weights. Baseline: nested-uniform scrambled Sobol QMC (`axiom.mc.qmc.sobol_owen`), RMSE over 8 randomisations at 2^m points. 'gauss_corr' is a smooth, non-separable integrand with an exact answer (det(I+Q)^(-1/2)); geo_call is exact (1-d Black-Scholes); arith_call and max_call use a large QMC reference (its standard error is shown and bounds what can be resolved).
+
+![TT-cross vs QMC](figures/tnet_cross.png)
+
+| d | integrand | rho | TT-cross evals | final rank | last test err | cross |err| | cross s | QMC RMSE at nearest 2^m evals | ref s.e. |
+|---|---|---|---|---|---|---|---|---|---|
+| 4 | gauss_corr | 0.5 | 306970 | 15 | 7.19e-16 | 3.44e-13 | 0.1 | 6.42e-07 (2^18) | 0.0e+00 |
+| 4 | geo_call | 0.5 | 1033597 | 48 | 8.13e-03 | 2.48e-04 | 0.1 | 2.99e-07 (2^20) | 0.0e+00 |
+| 4 | arith_call | 0.5 | 1033597 | 48 | 5.54e-03 | 1.93e-04 | 0.1 | 8.45e-07 (2^20) | 3.2e-07 |
+| 4 | max_call | 0.5 | 1033597 | 48 | 5.66e-03 | 4.12e-04 | 0.2 | 1.19e-06 (2^20) | 6.2e-07 |
+| 6 | gauss_corr | 0.5 | 1145698 | 18 | 1.21e-15 | 4.65e-13 | 0.3 | 8.44e-07 (2^20) | 0.0e+00 |
+| 6 | geo_call | 0.5 | 2203909 | 48 | 1.81e-02 | 9.25e-04 | 0.3 | 2.40e-06 (2^20) | 0.0e+00 |
+| 6 | arith_call | 0.5 | 2203909 | 48 | 6.93e-03 | 3.19e-04 | 0.4 | 2.21e-06 (2^20) | 2.1e-06 |
+| 6 | max_call | 0.5 | 2203909 | 48 | 1.61e-02 | 2.88e-03 | 0.4 | 1.99e-06 (2^20) | 1.4e-06 |
+| 4 | geo_call | 0.0 | 1033597 | 47 | 9.68e-03 | 4.48e-05 | 0.1 | 5.91e-07 (2^20) | 0.0e+00 |
+| 4 | geo_call | 0.9 | 1033597 | 48 | 1.75e-03 | 4.25e-05 | 0.1 | 4.29e-07 (2^20) | 0.0e+00 |
+| 4 | gauss_corr | 0.9 | 583642 | 19 | 1.17e-15 | 9.90e-14 | 0.2 | 6.01e-07 (2^19) | 0.0e+00 |
+
+Quadrature floor (dense trapezoid sum with the same nodes, d = 4): geo_call rho=0.5: 2.27e-08; arith_call rho=0.5: 6.35e-09; max_call rho=0.5: 1.73e-06; geo_call rho=0.0: 6.56e-05; geo_call rho=0.9: 2.33e-08.
+
+
+### 5. Validation of the MPS machinery: DMRG for the transverse-field Ising chain
+
+H = -J sum Z_i Z_{i+1} - h sum X_i, open chain, J = 1. Exact references: sparse exact diagonalisation (small N) and the Jordan-Wigner free-fermion energy (checked against ED in the tests). Two-site DMRG with bond dimension cap chi.
+
+![DMRG](figures/tnet_dmrg.png)
+
+| h/J | N | E (ED) | E (free fermion) | E (DMRG) | DMRG - ED | S_half DMRG | S_half ED |
+|---|---|---|---|---|---|---|---|
+| 0.5 | 14 | -14.0189964612 | -14.0189964612 | -14.0189964612 | -5.86e-14 | 0.695946 | 0.695946 |
+| 1.0 | 14 | -17.4710040547 | -17.4710040547 | -17.4710040547 | 3.55e-15 | 0.411019 | 0.411019 |
+| 1.5 | 14 | -23.2229594341 | -23.2229594341 | -23.2229594341 | -7.46e-14 | 0.153442 | 0.153442 |
+
+Energy error vs chi, N = 40 (vs free-fermion exact):
+
+| h/J | chi | error | max entropy | max truncated weight | s |
+|---|---|---|---|---|---|
+| 0.5 | 2 | 4.51e-05 | 0.026 | 2.4e-06 | 0.3 |
+| 0.5 | 4 | 1.63e-08 | 0.026 | 6.6e-10 | 0.4 |
+| 0.5 | 8 | 5.19e-13 | 0.026 | 1.9e-16 | 0.5 |
+| 0.5 | 16 | 4.41e-13 | 0.026 | 2.6e-23 | 1.7 |
+| 1.0 | 2 | 6.79e-02 | 0.265 | 1.9e-04 | 0.5 |
+| 1.0 | 4 | 1.79e-03 | 0.493 | 1.1e-05 | 1.5 |
+| 1.0 | 8 | 1.27e-05 | 0.505 | 9.4e-08 | 2.1 |
+| 1.0 | 16 | 1.11e-09 | 0.505 | 1.1e-11 | 3.2 |
+| 2.0 | 2 | 1.38e-03 | 0.089 | 4.1e-06 | 0.3 |
+| 2.0 | 4 | 4.09e-07 | 0.089 | 1.3e-09 | 0.4 |
+| 2.0 | 8 | 4.48e-12 | 0.089 | 1.1e-14 | 0.6 |
+| 2.0 | 16 | -8.53e-13 | 0.089 | 2.2e-21 | 1.9 |
+
+Half-chain entropy at h = J grows like 0.093 ln N + 0.17 over the measured N (the conformal-field-theory expectation c/6 = 0.083 for c = 1/2 is UNVERIFIED (not derived here; only the measured slope is a result)); in the gapped phases the entropy saturates (area law).
+
+**Failure to report (ordered phase, h/J = 0.5):** the ground state is a near-degenerate symmetric/antisymmetric doublet, and DMRG may return a symmetry-broken state. Half-chain entropy at h/J = 0.5 vs N: N=8: 0.6886 (E error 1.1e-14), N=12: 0.6956 (E error -2.5e-14), N=16: 0.6960 (E error -1.4e-14), N=24: 0.6961 (E error 5.3e-14), N=32: 0.0029 (E error 1.7e-10). Where the entropy collapses to ~0 the energy is still exact to the splitting, so energies are right but the entropy is NOT the symmetric ground state's (ln 2 plateau); no symmetry-sector projection was implemented. The N=40 chi scan at h/J = 0.5 shows the same small entropy.
+
+### 6. Where tensor networks do not help (read this before using any of it)
+
+- **At the sizes run here the dense solver is faster.** The TT solver took longer than the dense solver for d = [2, 3, 4, 5] (see the table); TT wins on memory only once n^d is large, and the dense d = 6 run was skipped for time (its array would be 193 MB, which fits in RAM). The advantage claimed for TT is the asymptotic scaling in d, and it holds only if the ranks stay bounded as d grows; we measured ranks for one smooth-ish family (equicorrelated geometric basket) up to d = 6 and make no claim beyond that.
+- **Kinks and jumps are the problem.** A payoff kink needs a large rank at any fixed tolerance on a coarse grid (the payoff of the call is full-rank at eps=1e-8 on these small grids); TT only pays after the diffusion has smoothed the solution, and the rank during the first steps is far above the final rank (rank-history panel). Rounding tolerance is relative to the *global* norm of the field, which is dominated by large payoffs far from the price point, so a point value needs a tolerance several orders below the target accuracy (the benchmark shows the TT-dense gap).
+- **Correlation and payoff structure decide the rank, not the dimension.** See the rank table: max/min-of-assets payoffs and high correlation change the ranks; none of this is predicted by theory here, it is measured on this family of problems only.
+- **TT-cross is a heuristic.** It has no error guarantee; its test error is a statistic on random points. On the kinked integrands it hit its rank cap (48) without converging (last test error 1e-3..2e-2 in the table) and did not beat scrambled Sobol QMC at equal or fewer evaluations (see the table); the trapezoid grid also imposes a quadrature floor on a kink that QMC does not have. TT-cross wins only for smooth, non-separable integrands (gauss_corr row). Because the nodes lie on a tensor grid, TT-cross needs n^1 nodes per axis in a cross, while QMC is grid-free.
+- **Explicit RK4 with a stability-limited step** was used; an implicit TT solver (Crank-Nicolson with TT linear solves) would take far fewer steps and is not implemented. The solver times are therefore not the best achievable for TT. The dense solver is not optimised either (numpy slicing, one thread).
+- **DMRG is a validation of the MPS code on a 1-d spin chain**, not evidence that it helps pricing. It is exact in the gapped phase with small chi and needs growing chi at criticality (log-entropy); the free-fermion energy is exact for this model only.
+- No quantum advantage is implied by any of this; everything is classical linear algebra, and wall-clock times are one-thread numpy on a shared CPU.
+
+
+## Games: classical equilibria, market-microstructure games, an EWL quantum game, and quantum-probability order effects
+
+> `axiom/games/games.py`, `games_quantum.py`, `games_cognition.py`. EVERYTHING is simulated (synthetic=True). The economic models are model analogies, not estimates from real markets. The quantum code is a classical numpy simulation (4x4 matrices); no quantum advantage is claimed or measured. No survey or experimental data are available, so section 3 says only what is identifiable on simulated respondents.
+
+| record | run id | code version |
+|---|---|---|
+| p7games_nash | `c42206c0ae5d` | `2027dab68c99` |
+| p7games_micro | `47cc4911ded0` | `2027dab68c99` |
+| p7games_abm | `093ae0952bb8` | `2027dab68c99` |
+| p7games_ewl | `aa6832b984f9` | `2027dab68c99` |
+| p7games_cognition | `6dc6d7d19197` | `2027dab68c99` |
+
+### 1a. Bimatrix Nash equilibria and replicator dynamics
+
+Support enumeration (all equal-size supports, linear indifference systems) and Lemke-Howson (von Stengel tableau, one run per dropped label) are two independent algorithms. The reference equilibria below were derived by hand from the indifference conditions; two of my first hand derivations (Chicken, 3-strategy coordination) were WRONG and were caught by the solver and corrected before recording.
+
+![Nash and replicator](figures/games_nash_replicator.png)
+
+| game | known NE | SE found | SE spurious | LH distinct found (all labels) | LH spurious | max best-response gap |
+|---|---|---|---|---|---|---|
+| prisoners_dilemma | 1 | 1 | 0 | 1 | 0 | 0.0e+00 |
+| matching_pennies | 1 | 1 | 0 | 1 | 0 | 1.7e-16 |
+| battle_of_sexes | 3 | 3 | 0 | 2 | 0 | 0.0e+00 |
+| chicken | 3 | 3 | 0 | 2 | 0 | 4.2e-17 |
+| rock_paper_scissors | 1 | 1 | 0 | 1 | 0 | 5.6e-17 |
+| coordination_3 | 7 | 7 | 0 | 3 | 0 | 0.0e+00 |
+
+Random games (400 games, 2-5 actions each): 2824 Lemke-Howson runs, 0 were not a Nash equilibrium or not in the enumerated set; mean number of equilibria 1.75; fraction of games with an odd number of equilibria 1.000 (the generic-game parity result, measured here, not assumed). Lemke-Howson reaches only some equilibria (distinct equilibria found over all labels: battle_of_sexes 2 of 3, chicken 2 of 3, coordination_3 3 of 7): it finds ONE equilibrium per run, enumeration finds all (at exponential cost in the number of actions).
+
+Replicator dynamics (DOP853, rtol 1e-11): Hawk-Dove (V=2, C=3) converges to x_H = 0.666667, 0.666667, 0.666667, 0.666667 from four starting points (ESS V/C = 0.666667); in rock-paper-scissors the product x1x2x3 is conserved to 6.9e-13 over t in [0, 200] (closed orbits, no convergence to the Nash point); Prisoner's Dilemma cooperator share 2.4e-18 at t = 40.
+
+
+### 1b. Kyle (1985) single-period equilibrium
+
+v ~ N(p0, S0 = 4.0), noise u ~ N(0, su = 1.5), informed x = beta (v - p0), price p = p0 + lam (x + u). Closed forms: beta = su/sqrt(S0), lam = sqrt(S0)/(2 su), E[informed profit] = su sqrt(S0)/2, Var(v | y) = S0/2. The fixed-point iteration beta <- 1/(2 lam), lam <- beta S0/(beta^2 S0 + su^2) converges to (0.750000, 0.666667).
+
+![Kyle](figures/games_kyle.png)
+
+| quantity | closed form | simulated (2,000,000 auctions) | s.e. |
+|---|---|---|---|
+| lam (OLS of v-p0 on order flow) | 0.66667 | 0.66738 | 0.00047 |
+| posterior variance | 2.0000 | 2.0002 | 0.0020 |
+| informed expected profit | 1.5000 | 1.5017 | 0.0018 |
+| noise-trader expected loss | 1.5000 | 1.4985 | 0.0018 |
+| market-maker expected profit | 0 | -0.0032 | 0.0021 |
+| informed best-response beta (grid step 0.0075) | 0.7500 | 0.7500 | - |
+
+Across 12 random (S0, su) settings the standardised error (lam_hat - lam)/s.e. has mean -0.14 and max |.| 1.23.
+
+
+### 1c. Glosten-Milgrom (1985) sequential trade
+
+Two values (90.0, 110.0); a fraction mu of arrivals is informed (buys iff high), the rest trade randomly. Ask = E[V | buy], bid = E[V | sell] from Bayes' rule; at theta = 1/2 the spread equals (V_high - V_low) mu, which the table confirms.
+
+![Glosten-Milgrom](figures/games_glosten_milgrom.png)
+
+| prior theta | mu | bid | ask | spread | MM profit on buys (s.e.) | MM profit on sells (s.e.) |
+|---|---|---|---|---|---|---|
+| 0.5 | 0.2 | 98.000 | 102.000 | 4.000 | -0.081 (0.031) | 0.016 (0.031) |
+| 0.5 | 0.5 | 95.000 | 105.000 | 10.000 | -0.012 (0.027) | -0.022 (0.027) |
+| 0.3 | 0.3 | 93.750 | 98.864 | 5.114 | -0.017 (0.034) | -0.041 (0.023) |
+| 0.7 | 0.1 | 103.125 | 104.808 | 1.683 | 0.082 (0.027) | -0.020 (0.031) |
+
+Largest |profit / s.e.| among these 8 zero-profit tests: 3.00. Under the null (zero profit) the chance of one of 8 tests reaching 3 s.e. is about 2%; this is flagged rather than explained away (the unit test on a different seed passes at 4 s.e.).
+
+
+Sequence of 60 trades with Bayesian quote updating: mean one-step change in the expected value -0.0006 ± 0.0008 (a martingale); mean posterior P(high) after 60 trades 0.909 when the truth is high and 0.087 when low (learning is slow at mu = 0.2).
+
+
+### 1d. Auctions: revenue equivalence by simulation, and where it fails
+
+n iid U[0,1] values, 3,000,000 auctions per cell. Second price: bid = value. First price (CRRA u = x^rho): bid = (n-1)/(n-1+rho) v. All-pay (risk neutral): bid = (n-1)/n v^n. Risk-neutral revenue is (n-1)/(n+1) in all three; with rho < 1 the first-price revenue is (n-1)/(n-1+rho) n/(n+1) > second-price revenue.
+
+![Auctions](figures/games_auctions.png)
+
+| n | (n-1)/(n+1) | second | first | all-pay | first, rho = 0.5 (closed form) |
+|---|---|---|---|---|---|
+| 2 | 0.3333 | 0.3333 ± 0.0001 | 0.3333 ± 0.0001 | 0.3333 ± 0.0001 | 0.4445 ± 0.0001 (0.4444) |
+| 3 | 0.5000 | 0.5001 ± 0.0001 | 0.5001 ± 0.0001 | 0.5003 ± 0.0002 | 0.6001 ± 0.0001 (0.6000) |
+| 5 | 0.6667 | 0.6667 ± 0.0001 | 0.6668 ± 0.0001 | 0.6669 ± 0.0003 | 0.7408 ± 0.0001 (0.7407) |
+| 8 | 0.7778 | 0.7778 ± 0.0001 | 0.7778 ± 0.0001 | 0.7779 ± 0.0003 | 0.8297 ± 0.0001 (0.8296) |
+
+Best-response by simulation (value 0.8, n = 4): first price argmax bid 0.600 (equilibrium 0.600); rho = 0.5: 0.688 (equilibrium 0.6857); second price argmax 0.800 (truthful = 0.8).
+
+
+### 1e. Zero-intelligence order book with informed traders: measured stylized facts
+
+A unit-size limit-order-book simulation (120,000 events per run, 16 seeds per configuration): noise limit orders placed at the opposite best minus an exponential offset, noise market orders, uniform cancellations, and informed market orders that trade toward a +-1-tick random-walk fundamental. All statistics below are MEASURED on this simulator's output (block returns over 50 events); no literature value is quoted and none is claimed to match any real market. Mean ± s.e. across seeds.
+
+![ABM](figures/games_abm.png)
+
+| statistic | noise only | informed 3% | informed 10% |
+|---|---|---|---|
+| excess kurtosis of block returns | 0.977 ± 0.046 | 0.787 ± 0.058 | 0.569 ± 0.043 |
+| mean spread (ticks) | 1.671 ± 0.004 | 1.985 ± 0.005 | 3.031 ± 0.007 |
+| RMSE of mid vs fundamental (ticks) | 20.03 ± 2.13 | 3.24 ± 0.08 | 2.15 ± 0.01 |
+| corr(mid, fundamental), 200-event blocks | 0.147 ± 0.139 | 0.962 ± 0.006 | 0.992 ± 0.001 |
+| corr of block changes | -0.004 ± 0.009 | 0.175 ± 0.009 | 0.441 ± 0.006 |
+| corr(return, same-block signed flow) | 0.427 ± 0.004 | 0.428 ± 0.004 | 0.380 ± 0.004 |
+| corr(flow, next-block return) | -0.081 ± 0.005 | -0.035 ± 0.005 | 0.051 ± 0.004 |
+| ACF(1) of returns | -0.271 | -0.294 | -0.380 |
+| ACF(1), ACF(5) of abs. returns | 0.107, 0.011 | 0.112, 0.020 | 0.151, 0.027 |
+| ACF(1) of order signs | -0.000 | 0.016 | 0.045 |
+
+Reading (measured, simulator only): the informed share is what makes the mid-quote track the fundamental (RMSE falls by an order of magnitude); fat-ish tails (positive excess kurtosis) and short-lived volatility clustering (positive ACF of |returns| decaying within a few blocks) appear even with zero-intelligence noise traders; returns are strongly negatively autocorrelated at lag 1 (mean reversion of the mid), and noise order signs are uncorrelated by construction, so persistent order-flow autocorrelation is NOT reproduced. Stylized facts of real markets are not claimed to be reproduced.
+
+
+### 2. Eisert-Wilkens-Lewenstein quantum prisoner's dilemma
+
+Two qubits (|0> = C, |1> = D), J(gamma) = exp(-i gamma/2 sigma_y x sigma_y), U(theta, phi) = [[e^{i phi} cos(theta/2), sin(theta/2)], [-sin(theta/2), e^{-i phi} cos(theta/2)]], psi_f = J^† (U_A x U_B) J |00>, payoffs (3, 0, 5, 1). C = U(0,0), D = U(pi,0), Q = U(0, pi/2).
+
+![EWL](figures/games_ewl.png)
+
+| check | result |
+|---|---|
+| direct 4x4 (kron + expm) vs independent tensor-contraction code, 3000 random settings | max abs amplitude difference 5.6e-16 |
+| direct simulation vs closed-form amplitudes (derived symbolically with sympy) | 5.7e-16 |
+| gamma = 0: outcome distribution = product of Bernoulli(cos^2(theta/2)) (classical mixed play), phi irrelevant | max error 5.6e-16 |
+| gamma = 0 payoffs C-C, C-D, D-D, Q-Q (Alice, Bob) | [3.0, 3.0], [0.0, 5.0], [1.0, 1.0], [3.0, 3.0] (Q = C up to a phase when unentangled) |
+| gamma = pi/2 payoffs Q-Q, D-Q, D-D, C-Q | [3.0, 3.0], [0.0, 5.0], [1.0, 1.0], [1.0, 1.0] |
+| symmetric Nash on the (theta, phi) grid? CC@gamma=0 | False (payoff 3.000, best deviation 5.000) |
+| symmetric Nash on the (theta, phi) grid? DD@gamma=0 | True (payoff 1.000, best deviation 1.000) |
+| symmetric Nash on the (theta, phi) grid? QQ@gamma=0 | False (payoff 3.000, best deviation 5.000) |
+| symmetric Nash on the (theta, phi) grid? DD@gamma=pi/2 | False (payoff 1.000, best deviation 5.000) |
+| symmetric Nash on the (theta, phi) grid? QQ@gamma=pi/2 | True (payoff 3.000, best deviation 3.000) |
+| smallest gamma for which Q x Q is Nash (bisection on the grid best response) | 0.684719; arcsin sqrt((t-r)/(t-s)) = arcsin sqrt(2/5) = 0.684719 |
+| best reply to Q at gamma = pi/2 over ALL of SU(2) (multi-start BFGS) | 5.0000 (> 3: Q x Q is not an equilibrium of the unrestricted game) |
+| induced classical 3x3 game on {C, D, Q} at gamma = pi/2: Nash equilibria (support enumeration) | [[[0.0, 0.0, 1.0], [0.0, 0.0, 1.0]]] (unique; Lemke-Howson from all 6 labels agrees) |
+
+**What is and is not quantum.** The payoff table of the 3x3 game on {C, D, Q} is an ordinary classical bimatrix game, and the continuous (theta, phi) game is an ordinary normal-form game whose payoff function happens to be computed from a 4x4 unitary. J is fixed and public; at gamma = 0 the game reduces to the classical PD (verified to rounding error) and at gamma = pi/2 the 'resolution' (Q, Q) -> (3, 3) comes from ENLARGING the strategy set with Q, an action that beats D (it pays 5 against D) but does not exist in the classical corner game. With the unrestricted SU(2) strategy set the equilibrium disappears (best reply payoff above), and the threshold value depends on the chosen payoff numbers; the construction does not show that quantum mechanics solves the dilemma, only that changing the strategy space changes the equilibria. Entanglement (a non-local correlation resource) is genuinely present in the state, but the equilibrium result uses it only through the payoff function above, which a classical designer could tabulate; no Bell-type advantage is tested here.
+
+
+### 3. Quantum probability: order effects, the QQ equation, model selection on simulated respondents
+
+**No real survey data are available or used.** Respondents are simulated from two known generators and the question is identifiability: can a QQ test or a model-selection criterion tell a quantum-probability model from a classical (Bayesian-flavoured) order-dependent anchoring model? Design: K = 6 question pairs, between-subjects orders (A first or B first), N respondents per (pair, order) cell, yes/no answers.
+
+- **Quantum** (2-D): real 2-D Hilbert space, state (cos a, sin a), yes_A = e1, yes_B = (cos f, sin f), sequential projective measurement; 2 parameters per pair.
+- **quantum_4d**: random rank-2 projectors on a random state in R^4 (also QQ-compliant, but NOT inside the fitted 2-D family): a misspecification check.
+- **Classical anchoring**: latent joint p(a,b) (3 parameters per pair) shared by both orders; the second answer's odds are multiplied by exp(+kappa) after a 'yes' first answer, exp(-kappa) after 'no' (4 parameters per pair). kappa = 0 is 'no order effect'; 'QQ-silent' pairs have kappa = 1 and the joint tuned by root finding so that P(disagree) is exactly order-invariant even though the order effect is real.
+- Quantum generators are rejection-sampled to order-effect sizes (total variation between the two orders' joint distributions) of 0.04-0.10, comparable to the classical ones, except 'quantum_large' (unmatched).
+
+QQ equation: P_AB(A=y,B=n) + P_AB(A=n,B=y) = P_BA(B=y,A=n) + P_BA(B=n,A=y) (disagreement probability is order-invariant).
+
+| dim | rank(yes_A) | rank(yes_B) | max |P_AB(disagree) - P_BA(disagree)| over random states |
+|---|---|---|---|
+| 2 | 1 | 1 | 6.7e-16 |
+| 3 | 1 | 1 | 6.7e-16 |
+| 4 | 1 | 2 | 6.7e-16 |
+| 4 | 2 | 2 | 6.7e-16 |
+| 5 | 2 | 3 | 6.7e-16 |
+| 6 | 1 | 5 | 8.9e-16 |
+| 6 | 3 | 3 | 6.7e-16 |
+
+The QQ equation holds to rounding error for every pair of projective two-outcome measurements, including unequal ranks (I expected a failure there and measured none; the algebraic proof is in the module docstring). It FAILS for unsharp (POVM / Lueders) measurements: max gap 0.017 (dim 2), 0.014 (dim 3), 0.012 (dim 4).
+
+![Model selection](figures/games_cognition.png)
+
+Top row: share of simulated datasets where BIC picks each of {no-order classical, quantum 2-D, classical anchoring}. Bottom row: rejection rate of the QQ test (pooled z and per-pair chi-square; the dotted line is the nominal 5%).
+
+| generator | N per cell | mean order-effect TV | BIC picks (noorder / quantum / anchor) | AIC picks | CV picks (n) | QQ z rejects | QQ chi2 rejects |
+|---|---|---|---|---|---|---|---|
+| quantum | 100 | 0.065 | 0 / 12 / 0 | 0 / 12 / 0 | 0 / 4 / 0 (4) | 0.00 | 0.00 |
+| quantum | 400 | 0.068 | 0 / 12 / 0 | 0 / 12 / 0 | 0 / 3 / 1 (4) | 0.00 | 0.00 |
+| quantum | 1500 | 0.074 | 0 / 12 / 0 | 0 / 12 / 0 | 0 / 4 / 0 (4) | 0.08 | 0.00 |
+| quantum | 6000 | 0.072 | 0 / 12 / 0 | 0 / 12 / 0 | 0 / 4 / 0 (4) | 0.17 | 0.00 |
+| quantum_4d | 100 | 0.071 | 12 / 0 / 0 | 6 / 0 / 6 | 0 / 0 / 4 (4) | 0.00 | 0.08 |
+| quantum_4d | 400 | 0.067 | 7 / 0 / 5 | 0 / 0 / 12 | 0 / 0 / 4 (4) | 0.00 | 0.00 |
+| quantum_4d | 1500 | 0.070 | 2 / 0 / 10 | 0 / 0 / 12 | 0 / 0 / 4 (4) | 0.00 | 0.08 |
+| quantum_4d | 6000 | 0.069 | 0 / 0 / 12 | 0 / 0 / 12 | 0 / 0 / 4 (4) | 0.00 | 0.00 |
+| quantum_large | 100 | 0.371 | 0 / 12 / 0 | 0 / 12 / 0 | 0 / 4 / 0 (4) | 0.08 | 0.00 |
+| quantum_large | 400 | 0.380 | 0 / 12 / 0 | 0 / 12 / 0 | 0 / 4 / 0 (4) | 0.25 | 0.00 |
+| quantum_large | 1500 | 0.376 | 0 / 12 / 0 | 0 / 12 / 0 | 0 / 4 / 0 (4) | 0.00 | 0.00 |
+| quantum_large | 6000 | 0.359 | 0 / 12 / 0 | 0 / 12 / 0 | 0 / 4 / 0 (4) | 0.08 | 0.00 |
+| classical_noorder | 100 | 0.000 | 12 / 0 / 0 | 12 / 0 / 0 | 4 / 0 / 0 (4) | 0.08 | 0.17 |
+| classical_noorder | 400 | 0.000 | 12 / 0 / 0 | 11 / 0 / 1 | 4 / 0 / 0 (4) | 0.08 | 0.00 |
+| classical_noorder | 1500 | 0.000 | 12 / 0 / 0 | 10 / 0 / 2 | 4 / 0 / 0 (4) | 0.00 | 0.08 |
+| classical_noorder | 6000 | 0.000 | 12 / 0 / 0 | 11 / 0 / 1 | 2 / 0 / 2 (4) | 0.08 | 0.00 |
+| classical_weak | 100 | 0.025 | 12 / 0 / 0 | 10 / 0 / 2 | 3 / 0 / 1 (4) | 0.08 | 0.00 |
+| classical_weak | 400 | 0.022 | 12 / 0 / 0 | 9 / 0 / 3 | 4 / 0 / 0 (4) | 0.17 | 0.17 |
+| classical_weak | 1500 | 0.023 | 12 / 0 / 0 | 2 / 0 / 10 | 2 / 0 / 2 (4) | 0.08 | 0.17 |
+| classical_weak | 6000 | 0.023 | 7 / 0 / 5 | 0 / 0 / 12 | 0 / 0 / 4 (4) | 0.25 | 0.42 |
+| classical_strong | 100 | 0.083 | 12 / 0 / 0 | 3 / 0 / 9 | 2 / 0 / 2 (4) | 0.00 | 0.33 |
+| classical_strong | 400 | 0.096 | 4 / 0 / 8 | 0 / 0 / 12 | 0 / 0 / 4 (4) | 0.08 | 0.42 |
+| classical_strong | 1500 | 0.091 | 0 / 0 / 12 | 0 / 0 / 12 | 0 / 0 / 4 (4) | 0.33 | 0.67 |
+| classical_strong | 6000 | 0.093 | 0 / 0 / 12 | 0 / 0 / 12 | 0 / 0 / 4 (4) | 0.58 | 1.00 |
+| classical_QQsilent | 100 | 0.078 | 11 / 0 / 1 | 2 / 0 / 10 | 3 / 0 / 1 (4) | 0.08 | 0.00 |
+| classical_QQsilent | 400 | 0.077 | 3 / 0 / 9 | 0 / 0 / 12 | 1 / 0 / 3 (4) | 0.00 | 0.00 |
+| classical_QQsilent | 1500 | 0.079 | 0 / 0 / 12 | 0 / 0 / 12 | 0 / 0 / 4 (4) | 0.08 | 0.08 |
+| classical_QQsilent | 6000 | 0.082 | 0 / 0 / 12 | 0 / 0 / 12 | 0 / 0 / 4 (4) | 0.00 | 0.08 |
+
+(`reps` = 12 datasets per row, so a share has a binomial s.e. up to about 0.14; QQ rejection rates under a true null should be near 0.05.)
+
+**Where it cannot discriminate (limits).** (i) The QQ test only sees the disagreement probability; QQ-silent classical models with real order effects pass it at about the nominal rate at every N, so QQ-satisfaction is NOT evidence for a quantum model (see the QQ-silent rows). Model selection can still separate them because the 2-D quantum family also imposes reciprocity and other constraints, but only once N is large enough (BIC prefers the parsimonious no-order model at small N). (ii) Weak anchoring (small kappa) is indistinguishable from no order effect until N is large. (iii) A quantum generator outside the fitted 2-D family (quantum_4d) is judged by the table above: see which model BIC picks there; if it picks the classical anchoring model, that is misspecification of the quantum family, not evidence for classical cognition. (iv) The comparison is within three hand-built families with similar flexibility choices; other classical models (e.g. with latent-class heterogeneity) or other quantum dimensions could change the picture. (v) None of this is evidence about how real respondents behave.
+
+
+## Gauge-theory holonomy and a Feynman-diagram expansion (analogies)
+
+> Two physics *analogies*, each validated against known answers first. Nothing here is evidence about trading profits; the FX record compares two independently published quote sets and reports a residual, it does not claim an arbitrage.
+
+| record | synthetic | run id | code version |
+|---|---|---|---|
+| p7gq_holonomy_sim | True | `395c95c06902` | `2027dab68c99` |
+| p7gq_fx_real | False | `6b6dbfa8a919` | `2027dab68c99` |
+| p7gq_qft_series | True | `408c624544f0` | `2027dab68c99` |
+| p7gq_qft_loop | True | `10a545f5cab4` | `2027dab68c99` |
+| p7gq_qft_dynamic | True | `ec9c8c3643c4` | `2027dab68c99` |
+
+### 1. Holonomy of the log exchange-rate connection (simulated, known truth)
+
+Edge variable `A[a,b] = log S_ab` (units of b per a, antisymmetric). Triangle holonomy `H(a,b,c) = A_ab + A_bc + A_ca = log(S_ab S_bc S_ca)`. No-arbitrage rates are pure gauge (`A_ab = phi_a - phi_b`) so `H = 0` by telescoping and is invariant under change of numeraire.
+
+- Pure-gauge rates (8 currencies, 2000 times, 56 triangles): max |H| = 1.11e-16 (float64 rounding; |phi| up to 0.58).
+- Injected curvature kappa = 0.002 on triangle (0, 1, 2): recovered mean 0.002000000000000; max error over all triangles vs exact prediction 1.1e-16; 6 triangles share the perturbed edge and carry +-kappa, all others are flat.
+- Injected curvature kappa = 0.002 on triangle (1, 4, 6): recovered mean 0.002000000000000; max error over all triangles vs exact prediction 1.1e-16; 6 triangles share the perturbed edge and carry +-kappa, all others are flat.
+- Injected curvature kappa = 0.002 on triangle (3, 5, 7): recovered mean 0.002000000000000; max error over all triangles vs exact prediction 1.1e-16; 6 triangles share the perturbed edge and carry +-kappa, all others are flat.
+- Hodge split on the complete graph: `sum_tri H^2 / (n sum_edges C^2)` = 1.000000000000 (identity, expected 1).
+- iid log-quote noise sigma per edge gives std(H) = sqrt(3) sigma:
+
+| sigma | measured std(H) | sqrt(3) sigma | s.e. |
+|---|---|---|---|
+| 1e-05 | 1.7349e-05 | 1.7321e-05 | 6.1e-08 |
+| 1e-04 | 1.7191e-04 | 1.7321e-04 | 6.1e-07 |
+| 1e-03 | 1.7313e-03 | 1.7321e-03 | 6.1e-06 |
+
+![holonomy simulated](figures/gaugeqft_holonomy_sim.png)
+
+### 2. Real FX data: is there any independent triangle at all?
+
+**FRED's daily exchange rates (Federal Reserve H.10) are all quoted against the US dollar, one value per currency per day (noon, New York -- stated from memory, UNVERIFIED here).** Any EUR/JPY, GBP/CHF, ... cross built from FRED is *derived* from two USD legs, so its triangle holonomy is zero by construction. We computed it anyway: 
+EUR-USD-CAD (6988 days): max |H| = 0.0e+00; 
+EUR-USD-CHF (6988 days): max |H| = 0.0e+00; 
+EUR-USD-GBP (6988 days): max |H| = 0.0e+00; 
+EUR-USD-JPY (6988 days): max |H| = 0.0e+00; 
+i.e. exactly zero, which says nothing about markets.
+
+The only independent cross quotes reachable through `axiom.data` are the ECB euro reference rates (pinned via `store.fetch` as `ecb_exr_daily_usd_jpy_gbp_chf_cad.csv` from the ECB Data Portal; the file's own title reads "ECB reference exchange rate, ... 2.15 pm (C.E.T.)"). NOTE: the older `eurofxref-hist.csv` URL returned a file in this environment that stops in 2010 and contains placeholder rows, so it was NOT used or pinned.
+
+Triangle EUR -> USD (FRED DEXUSEU) -> X (FRED USD leg) -> EUR (ECB EUR/X): the residual is `log(FRED-derived EUR/X) - log(ECB EUR/X)`. Calendar-date inner join, missing observations dropped, never filled. Descriptive only: nothing is fitted or forecast (no leakage).
+
+| X | days | window | mean (bp) +- s.e. | rms (bp) | p50 / p99 / max |abs| (bp) | rounding-only rms (bp) | rms / rounding | rms / daily vol | corr(resid, next ECB ret) | corr(resid, prev ECB ret) | yearly rms vs vol corr |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| CAD | 6897 | 1999-01-04 .. 2026-11-13 | 0.36 +- 0.46 | 37.9 | 21.2 / 118.2 / 342 | 0.40 | 96 | 0.64 | 0.67 | -0.03 | 0.94 |
+| CHF | 6897 | 1999-01-04 .. 2026-11-13 | -0.88 +- 0.24 | 19.9 | 8.6 / 71.6 / 354 | 0.44 | 45 | 0.49 | 0.50 | 0.01 | 0.95 |
+| GBP | 6897 | 1999-01-04 .. 2026-11-13 | 0.04 +- 0.31 | 26.1 | 13.9 / 85.5 / 167 | 0.32 | 81 | 0.54 | 0.56 | 0.02 | 0.95 |
+| JPY | 6897 | 1999-01-04 .. 2026-11-13 | 0.32 +- 0.45 | 37.0 | 18.3 / 122.7 / 288 | 0.43 | 86 | 0.52 | 0.53 | -0.00 | 0.97 |
+
+The same EUR/USD pair published by both sources (FRED DEXUSEU vs ECB) differs by rms 35.4 bp on its own, so most of every residual is the EUR/USD leg, not the cross.
+
+![fx residuals](figures/gaugeqft_fx_residuals.png)
+
+**Explanation, with what was measured.** (i) *Rounding* is not it: it predicts under 0.5 bp (published decimals read from the raw files: ECB {'CAD': 4, 'CHF': 4, 'GBP': 5, 'JPY': 2, 'USD': 4}, FRED {'DEXCAUS': 4, 'DEXJPUS': 2, 'DEXSZUS': 4, 'DEXUSEU': 4, 'DEXUSUK': 4}), the residual is 45 to 96 times larger. (ii) *Non-synchronous fixing*: the ECB file's own title says 2.15 pm CET; H.10 is noon New York (UNVERIFIED, from memory), i.e. a gap of a few hours. If that is the cause, the residual is the EUR/X return over that gap, so it should correlate with the NEXT ECB close-to-close return (which contains the interval) and not with the previous one, scale with volatility, and be serially uncorrelated. Measured: corr with next return 0.50 to 0.67, with previous return -0.03 to 0.02, lag-1 autocorrelation -0.01 to 0.03, yearly rms tracks yearly volatility at correlation 0.94 to 0.97. All four signatures are what timing predicts (they do not prove it: other causes with the same signature, such as differing fixing methodology, cannot be excluded). A naive guess that variance is uniform over 24 h predicts rms/daily-vol and corr(next) both about 0.40; the measured rms/vol is 0.49 to 0.64, larger, as expected if FX variance concentrates in London/New York hours (not measured here). Means: largest |mean|/s.e. is 3.7 (naive s.e., ignores serial structure); not investigated further.
+
+![fx timing](figures/gaugeqft_fx_timing.png)
+
+**What this is not.** The residual (rms 20 to 38 bp; |residual| > 5 bp on 67 to 86% of days) is far larger than any plausible spread, but the two numbers are not simultaneous, executable prices: they are single daily fixings at different clock times. Nothing here is a tradable opportunity; with bid/ask spreads, latency and a few hours of price movement, no arbitrage is implied or claimed. The null result for the gauge picture on this data: once timing is accounted for, nothing is left to interpret as curvature, and the data cannot distinguish a flat connection from a small one below the timing noise.
+
+### 3. Feynman-diagram expansion of a toy nonlinear impact model (simulated, exact truth)
+
+Model (analogy: nonlinear transient impact with order-flow noise): `dx = (h - m x - lam x^3) dt + sqrt(2D) dW`, stationary `p ~ exp(-V/D)`, `V = m x^2/2 + lam x^4/4 - h x`. `lam = 0` is the linear (OU / exponential-propagator) model with `G0 = D/m`. D plays hbar, lam the coupling, h a source. Truth: trapezoid quadrature of the stationary law, the spectrum of the Fokker-Planck operator, and Euler-Maruyama Monte Carlo.
+
+**(a) Coupling expansion, h = 0, `g = lam G0/m`.** Exact rational coefficients from Gaussian (Wick) moments: `<x^2>/G0 = + 1 - 3 g + 24 g^2 - 297 g^3 + 4896 g^4 - 100278 g^5 ...` Order 0 = tree (bare propagator); order 1 = one-loop tadpole (coefficient -3); order 2 enumerated by brute-force Wick contraction (768 connected pairings, coefficient 24): chain: two tadpoles in series on the line contributes 9, nested: tadpole on the loop of a tadpole contributes 9, sunset (2 loops, 1PI) contributes 6.
+
+| g | exact <x^2>/G0 | optimal truncation order | best truncation error | error at K = 30 | Pade [6/6] err | Pade [10/10] err |
+|---|---|---|---|---|---|---|
+| 0.005 | 0.985566 | 19 | 0.00e+00 | 1.1e-16 | 2.2e-16 | 2.2e-16 |
+| 0.01 | 0.972144 | 24 | 7.66e-11 | 1.5e-10 | 9.2e-14 | 1.1e-16 |
+| 0.02 | 0.947788 | 11 | 1.43e-05 | 2.1e-01 | 7.9e-11 | 9.8e-15 |
+| 0.05 | 0.888705 | 4 | 1.48e-02 | 2.2e+11 | 1.2e-07 | 3.4e-10 |
+| 0.1 | 0.817561 | 1 | 1.18e-01 | 2.5e+20 | 8.1e-06 | 1.2e-07 |
+| 0.2 | 0.724059 | 0 | 2.76e-01 | 2.8e+29 | 2.0e-04 | 1.0e-05 |
+| 0.3 | 0.661715 | 0 | 3.38e-01 | 5.4e+34 | 8.5e-04 | 7.4e-05 |
+| 0.5 | 0.579205 | 0 | 4.21e-01 | 2.5e+41 | 3.6e-03 | 5.5e-04 |
+
+**Where it fails.** The series is asymptotic with zero radius of convergence (Dyson-type): |c_(k+1)/c_k| grows by 3.99 per order (measured), i.e. factorial coefficient growth. The best achievable accuracy is set by the smallest term, and the optimal order falls from 19 at g = 0.005 to 0 at g = 0.5; beyond it adding diagrams makes the error worse (K = 30 error up to 2e+41). Pade resummation (exact rational arithmetic) recovers accuracy well beyond that (see table), which is evidence of Borel summability for this quartic model, not a general guarantee.
+
+![series](figures/gaugeqft_qft_series.png)
+
+**(b) Loop (small-noise) expansion with a source** (m = 1, lam = 1, h = 0.5). Tree = the real stable root of `m x + lam x^3 = h` (all tree diagrams summed); one loop = `-D V'''/(2 V''^2)` = -0.5369 D. Measured error slopes in D: tree 0.97 (expected 1), tree + one loop 2.05 (expected 2). Monte Carlo check of the exact mean at D = 0.04: MC 0.4066 +- 0.0011 (s.e.) vs quadrature 0.4035 (Euler bias O(dt) included in the difference).
+
+| m | V'' at tree | D lam / V''^1.5 | exact | tree | tree + one loop |
+|---|---|---|---|---|---|
+| 2 | 2.000 | 0.02 | 0.0097 | 0.0100 | 0.0096 |
+| 1 | 1.001 | 0.05 | 0.0178 | 0.0200 | 0.0170 |
+| 0.5 | 0.505 | 0.14 | 0.0289 | 0.0399 | 0.0164 |
+| 0.2 | 0.227 | 0.46 | 0.0433 | 0.0956 | -0.1817 |
+| 0.1 | 0.176 | 0.68 | 0.0507 | 0.1595 | -0.6103 |
+| 0.05 | 0.184 | 0.63 | 0.0552 | 0.2113 | -0.7254 |
+| 0.02 | 0.203 | 0.55 | 0.0582 | 0.2470 | -0.6523 |
+| 0.01 | 0.212 | 0.51 | 0.0592 | 0.2592 | -0.6098 |
+| 0 | 0.221 | 0.48 | 0.0603 | 0.2714 | -0.5619 |
+
+As the restoring rate m falls (V'' small, loop parameter O(1)) the one-loop term over-corrects and is worse than tree (m <= 0.5 here); for small m the saddle approximation itself is invalid (negative m would be a double well with symmetry breaking, not attempted).
+
+![loop](figures/gaugeqft_qft_loop.png)
+
+**(c) Dynamics.** First order: `C(t) = G0 e^{-m t}[1 - 3 g (1 + m t)]` (the tadpole is a mass shift). Max-over-t error vs the spectral truth: lam=0.005: 5.6e-04 (tree 1.4e-02), lam=0.01: 2.1e-03 (tree 2.8e-02), lam=0.02: 7.8e-03 (tree 5.2e-02), lam=0.05: 3.9e-02 (tree 1.1e-01), lam=0.1: 1.2e-01 (tree 1.8e-01), lam=0.2: 3.2e-01 (tree 2.8e-01). Log-log slope of the first-order error over the four smallest lam: 1.84 (expected 2); at lam = 0.2 first order is no better than tree. Monte Carlo (4000 paths, dt = 0.01, lam = 0.1): max |MC - exact| / s.e. = 1.3 over 21 lags.
+
+![dynamic](figures/gaugeqft_qft_dynamic.png)
+
+### Limits
+
+- Holonomy: the simulated validation is exact by construction (telescoping sums); it validates the code, not the economic picture. The real-data residual is timing/rounding between two daily fixings, not curvature. No bid/ask or intraday data were available through `axiom.data`, so transaction-cost thresholds are not computed.
+- Only 4 triangles (all through EUR and USD) and daily fixings; H.10 timing is UNVERIFIED (from memory). The ECB hist.csv URL was found corrupted in this environment and not used.
+- The Feynman toy is one degree of freedom with an exactly solvable stationary law; the loop expansion would be needed only where no exact solution exists. The market reading (x as a transient impact deviation, lam as concavity/convexity of the restoring force) is an analogy; no real order-flow data were fitted. The expansion adds nothing over quadrature here beyond closed-form insight and a demonstration of where perturbation theory fails.
 
 

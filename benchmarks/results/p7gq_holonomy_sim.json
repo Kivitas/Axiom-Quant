@@ -1,0 +1,86 @@
+{
+  "code_version": "2027dab68c99ea383f2c34d4781b3191361d24aa",
+  "config": {
+    "T": 2000,
+    "n": 8,
+    "quick": false
+  },
+  "created_utc": "2026-11-25T13:34:43+00:00",
+  "environment": {
+    "numpy": "2.5.5",
+    "platform": "Linux-6.18.44-fc-v880-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "scipy": "1.18.1"
+  },
+  "metrics": {
+    "hodge_energy_ratio": 1.0,
+    "injected": [
+      {
+        "kappa": 0.002,
+        "max_abs_error_all_triangles_vs_prediction": 1.1275702593849246e-16,
+        "n_triangles_nonflat": 6,
+        "recovered_on_target_mean": 0.002000000000000002,
+        "triangle": [
+          0,
+          1,
+          2
+        ]
+      },
+      {
+        "kappa": 0.002,
+        "max_abs_error_all_triangles_vs_prediction": 1.1275702593849246e-16,
+        "n_triangles_nonflat": 6,
+        "recovered_on_target_mean": 0.002000000000000001,
+        "triangle": [
+          1,
+          4,
+          6
+        ]
+      },
+      {
+        "kappa": 0.002,
+        "max_abs_error_all_triangles_vs_prediction": 1.1275702593849246e-16,
+        "n_triangles_nonflat": 6,
+        "recovered_on_target_mean": 0.002000000000000002,
+        "triangle": [
+          3,
+          5,
+          7
+        ]
+      }
+    ],
+    "max_abs_phi": 0.5846723537893642,
+    "n_currencies": 8,
+    "n_times": 2000,
+    "n_triangles": 56,
+    "noise": [
+      {
+        "predicted_sqrt3_sigma": 1.7320508075688774e-05,
+        "se_of_std": 6.123724356957945e-08,
+        "sigma_edge": 1e-05,
+        "std_H": 1.73487264836411e-05
+      },
+      {
+        "predicted_sqrt3_sigma": 0.00017320508075688773,
+        "se_of_std": 6.123724356957945e-07,
+        "sigma_edge": 0.0001,
+        "std_H": 0.00017190507752765926
+      },
+      {
+        "predicted_sqrt3_sigma": 0.0017320508075688772,
+        "se_of_std": 6.1237243569579445e-06,
+        "sigma_edge": 0.001,
+        "std_H": 0.001731308321438337
+      }
+    ],
+    "pure_gauge_max_abs_H": 1.1102230246251565e-16
+  },
+  "name": "p7gq_holonomy_sim",
+  "provenance": {
+    "note": "simulated pure-gauge log-rates; injected curvature; ANALOGY only",
+    "seed": 7,
+    "source": "AXIOM simulators / exact numerics (numpy/scipy); no market data",
+    "synthetic": true
+  },
+  "run_id": "395c95c06902"
+}
