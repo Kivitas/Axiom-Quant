@@ -1,0 +1,498 @@
+"""Saved research: local files only (``$AXIOM_HOME`` or ``~/.axiom``, then ``saves/<id>.json``). Never a cloud service.
+
+Policy (docs/APP_DATA_POLICY.md, docs/APP_API.md addendum):
+* Raw provider rows are NOT saved. Dataset views, ``preview_rows``, series flagged ``raw_data`` and any list that equals a whole
+  column of a referenced dataset are replaced by an omission note. ``include_data=true`` is accepted only when every referenced
+  dataset is the user's own upload; then the upload's table is stored under ``data``.
+* A save of a simulation or strategy test always carries the watermark and the banner (stored, and printed on top of every
+  export and inside every exported chart). A save is never a dataset: nothing here touches the dataset store except to *read*
+  provenance/columns, no endpoint turns a save into a dataset, and uploads that carry ``SAVE_MARKER`` are refused.
+* Every save records the code version and the provenance (dataset ids and hashes, provider, endpoint, retrieved-at).
+* Files are written atomically (temp file in the same directory, fsync, ``os.replace``) with mode 0600.
+* Save ids are generated here and validated against a strict pattern before any path is built (no path traversal).
+* Exports escape all user text (HTML) and contain no script.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import html
+import json
+import logging
+import os
+import pathlib
+import re
+import uuid
+from typing import Any
+
+import numpy as np
+
+import axiom
+from axiom.app import branding
+from axiom.app.analyses import CODE_VERSION, clean, dataset_provenance
+from axiom.app.simlab import BANNER_PURE, BANNER_REAL, WATERMARK, WATERMARK_REAL
+from axiom.app.state import AppState, InvalidInputError
+
+log = logging.getLogger("axiom.app.saves")
+
+SAVE_FORMAT = "axiom-save/1"
+SAVE_MARKER = SAVE_FORMAT  # appears in every export; uploads containing it are refused
+KINDS = ("analysis", "simulation", "strategy_test")
+SIM_KINDS = ("simulation", "strategy_test")
+ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
+MAX_BYTES = 20 * 1024 * 1024
+FORMATS = {"json": "application/json", "md": "text/markdown; charset=utf-8", "html": "text/html; charset=utf-8"}
+PROVIDER_NOTICE = ("This save contains output derived from data retrieved from {providers} with your own API key. Redistribution of "
+                   "that data or of output derived from it is subject to the provider's terms of service (UNVERIFIED per provider). "
+                   "Raw provider rows are not included.")
+
+
+class SaveNotFoundError(KeyError):
+    pass
+
+
+class SaveTooLargeError(ValueError):
+    pass
+
+
+# ------------------------------------------------------------------------------------------------ paths and files
+def axiom_home() -> pathlib.Path:
+    env = os.environ.get("AXIOM_HOME", "").strip()
+    return pathlib.Path(env).expanduser() if env else pathlib.Path.home() / ".axiom"
+
+
+def saves_dir() -> pathlib.Path:
+    return axiom_home() / "saves"
+
+
+def validate_id(save_id: Any) -> str:
+    if not isinstance(save_id, str) or not ID_RE.match(save_id) or save_id in (".", ".."):
+        raise InvalidInputError("invalid save id (letters, digits, '_' and '-' only, max 80 characters)")
+    return save_id
+
+
+def _path(save_id: str) -> pathlib.Path:
+    sid = validate_id(save_id)
+    root = saves_dir().resolve()
+    p = (root / f"{sid}.json").resolve()
+    if p.parent != root:  # defence in depth: the pattern already excludes separators and dots
+        raise InvalidInputError("invalid save id")
+    return p
+
+
+def _atomic_write(path: pathlib.Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    tmp = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
+
+
+# ------------------------------------------------------------------------------------------------ building a save
+def _walk_ids(o: Any, out: set[str]) -> None:
+    if isinstance(o, dict):
+        for k, v in o.items():
+            if k == "dataset_id" and isinstance(v, str):
+                out.add(v)
+            elif k in ("dataset_ids", "datasets") and isinstance(v, list):
+                out.update(x for x in v if isinstance(x, str))
+            else:
+                _walk_ids(v, out)
+    elif isinstance(o, list):
+        for v in o:
+            _walk_ids(v, out)
+
+
+def _scrub(o: Any, state: AppState) -> Any:
+    if isinstance(o, str):
+        return state.keys.scrub(o)
+    if isinstance(o, dict):
+        return {state.keys.scrub(str(k)): _scrub(v, state) for k, v in o.items()}
+    if isinstance(o, list):
+        return [_scrub(v, state) for v in o]
+    return o
+
+
+def _numlist(v: Any) -> np.ndarray | None:
+    """A list of >= 5 numbers/None as a float array (None -> NaN), else None."""
+    if not isinstance(v, list) or len(v) < 5:
+        return None
+    if not all(x is None or (isinstance(x, (int, float)) and not isinstance(x, bool)) for x in v):
+        return None
+    return np.array([np.nan if x is None else float(x) for x in v], dtype=float)
+
+
+def strip_raw(o: Any, raw_cols: list[np.ndarray], omitted: list[str], path: str = "") -> Any:
+    """Copy of ``o`` with raw dataset content removed (see module docstring); what was removed is appended to ``omitted``."""
+    if isinstance(o, dict):
+        if o.get("raw_data") is True and "columns" in o:
+            omitted.append(f"{path or 'series'}: series '{o.get('title', '')}' is raw price data")
+            return {"title": o.get("title"), "omitted": "raw data (not saved by default)"}
+        out = {}
+        is_dataset_view = "total_rows" in o and isinstance(o.get("series"), dict)
+        for k, v in o.items():
+            if k == "preview_rows" or (k == "series" and is_dataset_view):
+                omitted.append(f"{path}/{k}: raw rows")
+                continue
+            out[k] = strip_raw(v, raw_cols, omitted, f"{path}/{k}")
+        return out
+    if isinstance(o, list):
+        arr = _numlist(o)
+        if arr is not None and any(len(arr) == len(c) and np.array_equal(arr, c, equal_nan=True) for c in raw_cols):
+            omitted.append(f"{path}: list equal to a raw dataset column")
+            return {"omitted": "raw data (not saved by default)", "length": len(o)}
+        return [strip_raw(v, raw_cols, omitted, f"{path}[]") for v in o]
+    return o
+
+
+def _provider_names(prov: list[Any]) -> list[str]:
+    return sorted({str(p.get("provider")) for p in prov if isinstance(p, dict) and p.get("kind") == "provider" and p.get("provider")})
+
+
+def build_save(state: AppState, body: Any) -> dict[str, Any]:
+    if not isinstance(body, dict):
+        raise InvalidInputError("request body must be a JSON object")
+    unknown = sorted(set(body) - {"kind", "title", "notes", "request", "response", "include_data"})
+    if unknown:
+        raise InvalidInputError(f"unknown field(s): {', '.join(map(str, unknown))}")
+    kind = body.get("kind")
+    if kind not in KINDS:
+        raise InvalidInputError(f"kind must be one of {list(KINDS)}")
+    title = body.get("title")
+    if not isinstance(title, str) or not title.strip() or len(title) > 200:
+        raise InvalidInputError("title must be a non-empty string (max 200 characters)")
+    notes = body.get("notes", "")
+    if notes is None:
+        notes = ""
+    if not isinstance(notes, str) or len(notes) > 20000:
+        raise InvalidInputError("notes must be a string (max 20000 characters)")
+    req, resp = body.get("request"), body.get("response")
+    if not isinstance(req, dict) or not isinstance(resp, dict):
+        raise InvalidInputError("request and response must be JSON objects")
+    include_data = body.get("include_data", False)
+    if not isinstance(include_data, bool):
+        raise InvalidInputError("include_data must be true or false")
+    result_obj = resp.get("result") if isinstance(resp.get("result"), dict) else {}
+    is_sim_response = "watermark" in resp or "watermark" in result_obj
+    if kind == "analysis" and is_sim_response:
+        raise InvalidInputError("this response is a simulation: save it with kind 'simulation' or 'strategy_test'")
+
+    # provenance: whatever the response carries plus the stored datasets' own provenance
+    prov: list[Any] = list(resp.get("provenance")) if isinstance(resp.get("provenance"), list) else []
+    ids: set[str] = set()
+    _walk_ids(req, ids)
+    _walk_ids(prov, ids)
+    known = {}
+    for did in sorted(ids):
+        try:
+            known[did] = state.datasets.get(did)
+        except KeyError:
+            continue
+    have = {p.get("dataset_id") for p in prov if isinstance(p, dict)}
+    for did, ds in known.items():
+        if did not in have:
+            prov.append(dataset_provenance(ds))
+    prov_kinds = [p.get("kind") for p in prov if isinstance(p, dict)]
+    provider_ds = [d for d in known.values() if d.kind == "provider"]
+    if include_data:
+        if provider_ds or "provider" in prov_kinds:
+            raise InvalidInputError("include_data is allowed only for your own uploads, not for provider data "
+                                    "(provider terms usually forbid redistribution)")
+        uploads = [d for d in known.values() if d.kind == "upload"]
+        if not uploads:
+            raise InvalidInputError("include_data needs the upload this result was computed from to still be loaded")
+
+    raw_cols: list[np.ndarray] = []
+    if not include_data:
+        for ds in known.values():
+            for c in ds.data.columns:
+                if np.issubdtype(ds.data[c].dtype, np.number):
+                    raw_cols.append(ds.data[c].to_numpy(dtype=float))
+    omitted: list[str] = []
+    resp_clean = strip_raw(clean(resp), raw_cols, omitted) if not include_data else clean(resp)
+    resp_clean.pop("provenance", None)
+
+    save_id = f"sv_{dt.datetime.now(dt.timezone.utc):%Y%m%dT%H%M%S}_{uuid.uuid4().hex[:8]}"
+    saved_at = dt.datetime.now(dt.timezone.utc).isoformat()
+    notices: list[str] = []
+    providers = _provider_names(prov)
+    if providers:
+        notices.append(PROVIDER_NOTICE.format(providers=", ".join(providers)))
+    if omitted:
+        notices.append(f"Raw data omitted from this save ({len(omitted)} item(s)); only derived results are kept.")
+    save: dict[str, Any] = {
+        "format": SAVE_FORMAT, "header": branding.HEADER, "app": branding.APP_NAME, "developer": branding.DEVELOPER,
+        "save_id": save_id, "kind": kind, "title": title.strip(), "notes": notes, "saved_at": saved_at,
+        "code_version": CODE_VERSION, "axiom_version": axiom.__version__, "include_data": include_data,
+        "request": clean(req), "response": resp_clean, "provenance": clean(prov), "notices": notices,
+        "omitted_raw_data": omitted,
+    }
+    if kind in SIM_KINDS:
+        sim0 = next((p for p in prov if isinstance(p, dict) and p.get("kind") == "simulation"), {})
+        on_real = bool(sim0.get("on_real_data")) or kind == "strategy_test" or "watermark_secondary" in result_obj
+        save["watermark"] = WATERMARK
+        save["watermark_secondary"] = WATERMARK_REAL if on_real else None
+        save["banner"] = BANNER_REAL if on_real else BANNER_PURE
+        save["not_a_dataset"] = "A saved simulation is never data and can never be loaded as a dataset."
+    if include_data:
+        from axiom.app.server import to_series  # local import: server imports this module
+
+        save["data"] = [{"dataset_id": d.id, "label": d.label, "provenance": d.provenance, "series": to_series(d.data)}
+                        for d in known.values() if d.kind == "upload"]
+        save["notices"].append("Includes your uploaded data: " + ", ".join(str(d.label) for d in known.values()) + ".")
+    return _scrub(save, state)
+
+
+def create(state: AppState, body: Any) -> dict[str, Any]:
+    save = build_save(state, body)
+    data = json.dumps(clean(save), ensure_ascii=False, indent=2, allow_nan=False).encode("utf-8")
+    if len(data) > MAX_BYTES:
+        raise SaveTooLargeError(f"the save is {len(data) / 1e6:.1f} MB; the limit is {MAX_BYTES // 2**20} MB")
+    _atomic_write(_path(save["save_id"]), data)
+    return {"save_id": save["save_id"], "saved_at": save["saved_at"]}
+
+
+# ------------------------------------------------------------------------------------------------ reading
+def load(save_id: str) -> dict[str, Any]:
+    p = _path(save_id)
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise SaveNotFoundError(f"no saved research with id {save_id!r}") from None
+    except (OSError, ValueError):
+        raise SaveNotFoundError(f"saved research {save_id!r} is unreadable") from None
+
+
+def list_saves() -> list[dict[str, Any]]:
+    d = saves_dir()
+    out = []
+    if d.is_dir():
+        for p in d.glob("*.json"):
+            if not ID_RE.match(p.stem):
+                continue
+            try:
+                s = json.loads(p.read_text(encoding="utf-8"))
+                row = {"save_id": s["save_id"], "kind": s["kind"], "title": s["title"], "saved_at": s["saved_at"]}
+                if s.get("watermark"):
+                    row["watermark"] = s["watermark"]
+                out.append(row)
+            except (OSError, ValueError, KeyError):
+                log.warning("skipping unreadable save file %s", p.name)
+    return sorted(out, key=lambda r: r["saved_at"], reverse=True)
+
+
+def delete(save_id: str) -> None:
+    p = _path(save_id)
+    try:
+        p.unlink()
+    except FileNotFoundError:
+        raise SaveNotFoundError(f"no saved research with id {save_id!r}") from None
+
+
+# ------------------------------------------------------------------------------------------------ export
+def _num(v: Any) -> str:
+    if v is None:
+        return ""
+    if isinstance(v, bool):
+        return str(v).lower()
+    if isinstance(v, float):
+        return f"{v:.6g}"
+    return str(v)
+
+
+def _result(save: dict[str, Any]) -> dict[str, Any]:
+    r = save.get("response", {}).get("result")
+    return r if isinstance(r, dict) else {}
+
+
+def _header_lines(s: dict[str, Any]) -> list[tuple[str, str]]:
+    rows = [("Saved", str(s.get("saved_at", ""))), ("Kind", str(s.get("kind", ""))),
+            ("AXIOM version", str(s.get("axiom_version", ""))), ("Code version", str(s.get("code_version", "")))]
+    return rows
+
+
+def _series_stats(ser: dict[str, Any]) -> list[list[Any]]:
+    rows = []
+    for name, vals in (ser.get("columns") or {}).items():
+        a = _numlist(vals) if isinstance(vals, list) else None
+        if a is None and isinstance(vals, list):
+            a = np.array([np.nan if (x is None or isinstance(x, (str, bool))) else float(x) for x in vals], float)
+        if a is None or len(a) == 0:
+            rows.append([name, 0, None, None, None, None, None])
+            continue
+        f = a[np.isfinite(a)]
+        rows.append([name, len(a), int(len(a) - len(f)), float(f[0]) if len(f) else None, float(f[-1]) if len(f) else None,
+                     float(f.min()) if len(f) else None, float(f.max()) if len(f) else None])
+    return rows
+
+
+def export_json(s: dict[str, Any]) -> bytes:
+    return (json.dumps(clean(s), ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode("utf-8")
+
+
+def _md_cell(v: Any) -> str:
+    return _num(v).replace("|", "\\|").replace("\n", " ").replace("\r", " ")
+
+
+def export_md(s: dict[str, Any]) -> bytes:
+    L: list[str] = [f"# {branding.HEADER}", "", f"<!-- {SAVE_MARKER} -->", ""]
+    if s.get("watermark"):
+        L += [f"> **{s['watermark']}**" + (f" / **{s['watermark_secondary']}**" if s.get("watermark_secondary") else ""), ">",
+              f"> {s.get('banner', '')}", ""]
+    L += [f"## {s.get('title', '')}", ""]
+    L += [f"- **{k}:** {v}" for k, v in _header_lines(s)] + [""]
+    if s.get("notes"):
+        L += ["### Notes", "", str(s["notes"]), ""]
+    for n in s.get("notices", []):
+        L += [f"> Notice: {n}", ""]
+    L += ["### Parameters (request)", "", "```json", json.dumps(s.get("request", {}), indent=2, ensure_ascii=False), "```", ""]
+    L += ["### Provenance", ""]
+    for p in s.get("provenance", []):
+        L += ["```json", json.dumps(p, indent=2, ensure_ascii=False), "```"]
+    res = _result(s)
+    L += ["", "### Results", ""]
+    for t in res.get("tables", []) or []:
+        L += [f"#### {t.get('title', '')}", ""]
+        cols = [str(c) for c in t.get("columns", [])]
+        L += ["| " + " | ".join(c.replace("|", "\\|") for c in cols) + " |", "|" + "---|" * len(cols)]
+        L += ["| " + " | ".join(_md_cell(v) for v in row) + " |" for row in t.get("rows", [])]
+        if t.get("note"):
+            L += ["", f"_{t['note']}_"]
+        L += [""]
+    for ser in res.get("series", []) or []:
+        if ser.get("omitted"):
+            L += [f"#### {ser.get('title', '')} (omitted: {ser['omitted']})", ""]
+            continue
+        L += [f"#### Series: {ser.get('title', '')}", "", "| column | points | missing | first | last | min | max |", "|---|---|---|---|---|---|---|"]
+        L += ["| " + " | ".join(_md_cell(v) for v in r) + " |" for r in _series_stats(ser)]
+        L += ["", "_Summary only; the full series is in the JSON export._", ""]
+    if res.get("text"):
+        L += ["### Notes from the run", ""] + [f"- {t}" for t in res["text"]] + [""]
+    if s.get("watermark"):
+        L += ["---", f"**{s['watermark']}** - {s.get('banner', '')}", ""]
+    L += ["---", f"{branding.HEADER} - saved research kept on this computer."]
+    return ("\n".join(L) + "\n").encode("utf-8")
+
+
+# ---- HTML (no script; every user string passes through esc) ----
+_E = html.escape
+COLORS = ("#1f77b4", "#d62728", "#2ca02c", "#9467bd", "#ff7f0e", "#17becf", "#8c564b", "#7f7f7f")  # fixed chart palette (not data)
+
+
+def esc(v: Any) -> str:
+    return _E(str(v), quote=True)
+
+
+def _svg(ser: dict[str, Any], watermark: str | None) -> str:
+    cols = ser.get("columns") or {}
+    xs = ser.get("dates") or ser.get("x") or []
+    W, H, PAD = 720, 260, 44
+    arrs = {}
+    for name, vals in cols.items():
+        if isinstance(vals, list):
+            arrs[str(name)] = np.array([np.nan if (x is None or isinstance(x, (str, bool))) else float(x) for x in vals], float)
+    n = max((len(a) for a in arrs.values()), default=0)
+    allv = np.concatenate([a[np.isfinite(a)] for a in arrs.values()]) if arrs else np.array([])
+    if n < 2 or len(allv) == 0:
+        return f"<p><em>{esc('no plottable points')}</em></p>"
+    lo, hi = float(allv.min()), float(allv.max())
+    if hi == lo:
+        hi, lo = hi + 1.0, lo - 1.0
+    step = max(1, n // 500)
+    px = lambda i: PAD + (W - 2 * PAD) * i / (n - 1)  # noqa: E731
+    py = lambda v: H - PAD + (2 * PAD - H) * (v - lo) / (hi - lo)  # noqa: E731
+    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" role="img" aria-label="{esc(ser.get("title", ""))}">',
+             f'<rect width="{W}" height="{H}" fill="#fff" stroke="#ccc"/>']
+    legend = []
+    for k, (name, a) in enumerate(arrs.items()):
+        col = COLORS[k % len(COLORS)]
+        d, pen = [], False
+        for i in range(0, len(a), step):
+            if np.isfinite(a[i]):
+                d.append(f"{'L' if pen else 'M'}{px(i):.1f},{py(a[i]):.1f}")
+                pen = True
+            else:
+                pen = False
+        parts.append(f'<path d="{" ".join(d)}" fill="none" stroke="{col}" stroke-width="1.3"/>')
+        legend.append(f'<tspan fill="{col}">&#9632; {esc(name)}  </tspan>')
+    idx = {str(x): i for i, x in enumerate(xs)}
+    for m in ser.get("markers") or []:
+        if isinstance(m, dict) and str(m.get("x")) in idx and isinstance(m.get("price"), (int, float)) and lo <= m["price"] <= hi:
+            col = "#2ca02c" if m.get("side") == "buy" else "#d62728"
+            parts.append(f'<circle cx="{px(idx[str(m["x"])]):.1f}" cy="{py(m["price"]):.1f}" r="2.6" fill="{col}"/>')
+    parts += [f'<text x="{PAD}" y="14" font-size="11" fill="#333">{legend and "".join(legend)}</text>',
+              f'<text x="4" y="{PAD}" font-size="10" fill="#555">{esc(_num(hi))}</text>',
+              f'<text x="4" y="{H - PAD + 4}" font-size="10" fill="#555">{esc(_num(lo))}</text>']
+    if xs:
+        parts.append(f'<text x="{PAD}" y="{H - 8}" font-size="10" fill="#555">{esc(xs[0])}</text>')
+        parts.append(f'<text x="{W - PAD}" y="{H - 8}" font-size="10" fill="#555" text-anchor="end">{esc(xs[-1])}</text>')
+    if watermark:
+        parts.append(f'<text x="{W / 2}" y="{H / 2}" font-size="26" font-weight="700" fill="#c00" fill-opacity="0.22" '
+                     f'text-anchor="middle" transform="rotate(-12 {W / 2} {H / 2})">{esc(watermark)}</text>')
+        parts.append(f'<text x="{W - 6}" y="{H - 26}" font-size="10" fill="#c00" text-anchor="end">{esc(watermark)}</text>')
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def export_html(s: dict[str, Any]) -> bytes:
+    wm = s.get("watermark")
+    wm2 = s.get("watermark_secondary")
+    chart_mark = (f"{wm} / {wm2}" if wm2 else wm) if wm else None
+    h: list[str] = [
+        "<!doctype html>", '<html lang="en"><head><meta charset="utf-8">',
+        "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; img-src data:\">",
+        f"<title>{esc(s.get('title', ''))} - {esc(branding.HEADER)}</title>",
+        "<style>body{font:15px/1.5 system-ui,sans-serif;max-width:860px;margin:2rem auto;padding:0 1rem;color:#222}"
+        "table{border-collapse:collapse;margin:.5rem 0}td,th{border:1px solid #ccc;padding:.2rem .5rem;text-align:right}"
+        "th{background:#f3f3f3}td:first-child,th:first-child{text-align:left}.wm{background:#fff0f0;border:2px solid #c00;"
+        "color:#900;padding:.6rem 1rem;margin:1rem 0}.notice{background:#fff8e1;border-left:4px solid #e0a800;padding:.4rem .8rem;"
+        "margin:.6rem 0}pre{background:#f6f6f6;padding:.6rem;overflow:auto;white-space:pre-wrap}.small{color:#666;font-size:12px}"
+        "svg{max-width:100%;height:auto}</style></head><body>",
+        f"<!-- {esc(SAVE_MARKER)} -->", f"<h1>{esc(branding.HEADER)}</h1>"]
+    if wm:
+        h.append(f'<div class="wm"><strong>{esc(wm)}</strong>' + (f" &middot; <strong>{esc(wm2)}</strong>" if wm2 else "")
+                 + f"<br>{esc(s.get('banner', ''))}</div>")
+    h.append(f"<h2>{esc(s.get('title', ''))}</h2><ul>")
+    h += [f"<li><strong>{esc(k)}:</strong> {esc(v)}</li>" for k, v in _header_lines(s)] + ["</ul>"]
+    if s.get("notes"):
+        h.append(f"<h3>Notes</h3><p style=\"white-space:pre-wrap\">{esc(s['notes'])}</p>")
+    h += [f'<div class="notice">{esc(n)}</div>' for n in s.get("notices", [])]
+    h.append("<h3>Parameters (request)</h3><pre>" + esc(json.dumps(s.get("request", {}), indent=2, ensure_ascii=False)) + "</pre>")
+    h.append("<h3>Provenance</h3>" + "".join("<pre>" + esc(json.dumps(p, indent=2, ensure_ascii=False)) + "</pre>"
+                                              for p in s.get("provenance", [])))
+    res = _result(s)
+    h.append("<h3>Results</h3>")
+    for t in res.get("tables", []) or []:
+        h.append(f"<h4>{esc(t.get('title', ''))}</h4><table><tr>" + "".join(f"<th>{esc(c)}</th>" for c in t.get("columns", [])) + "</tr>")
+        for row in t.get("rows", []):
+            h.append("<tr>" + "".join(f"<td>{esc(_num(v))}</td>" for v in row) + "</tr>")
+        h.append("</table>")
+        if t.get("note"):
+            h.append(f'<p class="small">{esc(t["note"])}</p>')
+    for ser in res.get("series", []) or []:
+        h.append(f"<h4>{esc(ser.get('title', ''))}</h4>")
+        h.append(f"<p class=\"small\">{esc('omitted: ' + str(ser['omitted']))}</p>" if ser.get("omitted") else _svg(ser, chart_mark))
+    if res.get("text"):
+        h.append("<h3>Notes from the run</h3><ul>" + "".join(f"<li>{esc(t)}</li>" for t in res["text"]) + "</ul>")
+    if wm:
+        h.append(f'<div class="wm"><strong>{esc(wm)}</strong><br>{esc(s.get("banner", ""))}</div>')
+    h.append(f'<p class="small">{esc(branding.HEADER)} - saved research kept on this computer.</p></body></html>')
+    return "\n".join(h).encode("utf-8")
+
+
+def export(save_id: str, fmt: str) -> tuple[bytes, str, str]:
+    if fmt not in FORMATS:
+        raise InvalidInputError(f"format must be one of {sorted(FORMATS)}")
+    s = load(save_id)
+    body = {"json": export_json, "md": export_md, "html": export_html}[fmt](s)
+    return body, FORMATS[fmt], f"axiom-{validate_id(save_id)}.{fmt}"
+
+
+__all__ = ["create", "load", "list_saves", "delete", "export", "validate_id", "saves_dir", "SAVE_MARKER"]

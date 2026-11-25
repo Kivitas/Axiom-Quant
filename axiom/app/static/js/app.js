@@ -3,8 +3,10 @@ import { clear } from "./ui.js";
 
 const pages = {
   data: () => import("./data.js"),
+  chart: () => import("./chartpage.js"),
   analyses: () => import("./analyses.js"),
   lab: () => import("./lab.js"),
+  saved: () => import("./saved.js"),
   about: () => import("./about.js"),
 };
 const main = document.getElementById("main");

@@ -5,8 +5,15 @@ importable), is never stored on the object, never logged, and is redacted from e
 failed request raises a typed error; there is no fallback source, cache or stand-in. All HTTP goes through an injectable
 ``httpx.Client`` so tests can use ``httpx.MockTransport``.
 
-Common schema returned by ``fetch_series``: a DataFrame with a ``date`` column (datetime64, ascending, the only transformation
-applied besides numeric parsing) and either ``value`` or ``open/high/low/close[/volume/...]``. Missing values stay NaN.
+Common schema returned by ``fetch_series``: a DataFrame with a ``date`` column (datetime64, ascending, tz-naive; daily and
+coarser bars carry the calendar date, intraday bars the bar-open instant in UTC; the only transformation applied besides numeric
+parsing) and either ``value`` (macro/commodity series) or ``open/high/low/close/volume`` (+ extras such as ``adj_close``).
+Missing values stay NaN, including ``volume`` for instruments (FX, indices) whose provider does not report it.
+
+Multi-asset: ``fetch_series(symbol, start, end, *, asset_class, interval, **params)`` and ``search(q, asset_class)``. Each adapter
+declares ``SUPPORT`` (asset class -> intervals it really serves) and ``CAPABILITIES``; any other combination raises
+``UnsupportedRequestError`` before any request is made (never a silent substitute). ``search`` calls only the provider's own
+search endpoint (no local symbol list exists anywhere in this package).
 """
 
 from __future__ import annotations
@@ -68,6 +75,30 @@ class ProviderSchemaError(ProviderError):
     pass
 
 
+class UnsupportedRequestError(ProviderError):
+    """The provider (or the provider/asset_class/interval combination) is not supported. Never substituted by another source."""
+
+
+ASSET_CLASSES = ("stock", "etf", "index", "crypto", "fx", "commodity", "macro")
+INTERVALS = ("1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w", "1mo")
+_STANDARD = ("1m", "5m", "15m", "30m", "1h", "4h")  # documented as intraday
+
+
+def is_intraday(interval: str) -> bool:
+    return interval in _STANDARD
+
+
+def caps(support: dict[str, list[str]], search: bool, verified: str) -> dict[str, Any]:
+    """Build the CAPABILITIES dict from the SUPPORT matrix (asset class -> intervals)."""
+    used = {i for v in support.values() for i in v}
+    return {
+        "asset_classes": [c for c in ASSET_CLASSES if c in support],
+        "intervals": [i for i in INTERVALS if i in used],
+        "search": search,
+        "verified": verified,
+    }
+
+
 @dataclass(frozen=True)
 class ProviderProvenance:
     provider: str
@@ -99,6 +130,14 @@ def _iso(d: Any) -> str | None:
     return pd.Timestamp(d).strftime("%Y-%m-%d")
 
 
+def unix_s(d: Any, end: bool = False) -> int:
+    """UTC unix seconds for a date (``end=True``: the last second of that day when ``d`` has no time component)."""
+    t = pd.Timestamp(d)
+    t = t.tz_localize("UTC") if t.tzinfo is None else t.tz_convert("UTC")
+    off = 86399 if end and t == t.normalize() else 0
+    return int(t.timestamp()) + off
+
+
 def num(values: Any, field_name: str) -> pd.Series:
     """Strict numeric parse. None/''/'.' -> NaN (missing stays missing); anything else non-numeric -> schema error."""
     out = []
@@ -127,26 +166,35 @@ def need_list(obj: Any, where: str) -> list:
     return obj
 
 
-def rows_to_frame(rows: list, date_key: str, mapping: dict[str, str], where: str) -> pd.DataFrame:
-    """Build the common frame from a list of dict rows. ``mapping``: canonical column -> source key (all required)."""
-    dates, cols = [], {c: [] for c in mapping}
+def rows_to_frame(
+    rows: list, date_key: str, mapping: dict[str, str], where: str, opt: dict[str, str] | None = None,
+    intraday: bool = False, unit: str | None = None,
+) -> pd.DataFrame:  # fmt: skip
+    """Build the common frame from dict rows. ``mapping``: canonical column -> required source key; ``opt``: canonical column ->
+    source key that may be absent for the instrument (becomes NaN)."""
+    dates, cols = [], {c: [] for c in [*mapping, *(opt or {})]}
     for r in rows:
         if not isinstance(r, dict):
             raise ProviderSchemaError(f"schema drift: non-object row in {where}")
         dates.append(need(r, date_key, where))
         for c, src in mapping.items():
             cols[c].append(need(r, src, where))
-    return finish_frame(dates, cols, where)
+        for c, src in (opt or {}).items():
+            cols[c].append(r.get(src))
+    return finish_frame(dates, cols, where, unit, intraday)
 
 
-def finish_frame(dates: list, cols: dict[str, list], where: str, unit: str | None = None) -> pd.DataFrame:
+def finish_frame(
+    dates: list, cols: dict[str, list], where: str, unit: str | None = None, intraday: bool = False
+) -> pd.DataFrame:  # fmt: skip
     try:
-        d = pd.to_datetime(pd.Series(dates, dtype="object" if unit is None else None), unit=unit, utc=unit is not None)
-        if unit is not None:
-            d = d.dt.tz_localize(None).dt.normalize()
+        if intraday:  # instants: epoch (``unit``) or ISO strings / tz-aware timestamps; naive strings are taken as UTC
+            d = pd.to_datetime(pd.Series(dates, dtype=None if unit else "object"), unit=unit, utc=True).dt.tz_localize(None)
+        elif unit is not None:
+            d = pd.to_datetime(pd.Series(dates), unit=unit, utc=True).dt.tz_localize(None).dt.normalize()
         else:
-            d = pd.to_datetime(d.astype(str).str.slice(0, 10), format="%Y-%m-%d")
-    except (ValueError, TypeError):
+            d = pd.to_datetime(pd.Series(dates, dtype="object").astype(str).str.slice(0, 10), format="%Y-%m-%d")
+    except (ValueError, TypeError, OverflowError):
         raise ProviderSchemaError(f"schema drift: unparseable dates in {where}") from None
     df = pd.DataFrame({"date": d})
     for c, v in cols.items():
@@ -154,18 +202,54 @@ def finish_frame(dates: list, cols: dict[str, list], where: str, unit: str | Non
     return df.sort_values("date", kind="stable").reset_index(drop=True)
 
 
-def clip(df: pd.DataFrame, start: Any, end: Any) -> pd.DataFrame:
+def to_utc(stamps: list, tz: str, where: str) -> list:
+    """Naive local timestamp strings in IANA zone ``tz`` -> tz-aware UTC timestamps (schema error if the zone is unknown)."""
+    try:
+        s = pd.Series(pd.to_datetime(pd.Series(stamps, dtype="object")))
+        out = s.dt.tz_localize(tz, ambiguous="NaT", nonexistent="NaT").dt.tz_convert("UTC")
+        if out.isna().any():  # ambiguous/non-existent local times are never guessed
+            raise ValueError("ambiguous local time")
+        return list(out)
+    except Exception:  # unknown zone name, unparseable stamps
+        raise ProviderSchemaError(f"schema drift: cannot interpret timestamps/time zone in {where}") from None
+
+
+def clip(df: pd.DataFrame, start: Any, end: Any, intraday: bool = False) -> pd.DataFrame:
     if start is not None:
         df = df[df["date"] >= pd.Timestamp(start)]
     if end is not None:
-        df = df[df["date"] <= pd.Timestamp(end)]
+        e = pd.Timestamp(end)
+        if intraday and e == e.normalize():  # a date-only end includes that whole UTC day
+            df = df[df["date"] < e + pd.Timedelta(days=1)]
+        else:
+            df = df[df["date"] <= e]
     return df.reset_index(drop=True)
+
+
+def search_row(symbol: Any, name: Any, asset_class: str | None, exchange: Any, currency: Any, where: str) -> dict[str, Any]:
+    """One normalised search hit; every value is copied from the provider's response (None when it does not report it)."""
+    if not isinstance(symbol, str) or not symbol:
+        raise ProviderSchemaError(f"schema drift: search hit without a symbol in {where}")
+
+    def txt(v: Any) -> str | None:
+        return None if v is None else str(v)
+
+    return {
+        "symbol": symbol, "name": txt(name), "asset_class": asset_class, "exchange": txt(exchange), "currency": txt(currency),
+    }  # fmt: skip
+
+
+def keep_class(rows: list[dict], asset_class: str | None) -> list[dict]:
+    """Client-side filter on the asset class the provider itself reported (hits it did not classify are dropped)."""
+    return rows if asset_class is None else [r for r in rows if r["asset_class"] == asset_class]
 
 
 class Provider(ABC):
     name: str = ""
     env_var: str = ""
     terms_note: str = "UNVERIFIED: consult the provider's terms of service and rate limits."
+    SUPPORT: dict[str, list[str]] = {}  # asset class -> intervals this adapter really serves (everything else is refused)
+    CAPABILITIES: dict[str, Any] = {"asset_classes": [], "intervals": [], "search": False, "verified": "unverified"}
 
     def __init__(self, client: "httpx.Client | None" = None, timeout: float = 30.0):
         self._client = client
@@ -195,21 +279,46 @@ class Provider(ABC):
     def _redact(text: str, key: str) -> str:
         return text.replace(key, "***") if key else text
 
+    # --- support matrix -----------------------------------------------------------------------------------------
+    def unsupported(self, what: str) -> UnsupportedRequestError:
+        return UnsupportedRequestError(f"{self.name}: {what} is not supported by this adapter (no substitute is used)")
+
+    def check_support(self, asset_class: str, interval: str) -> None:
+        if asset_class not in ASSET_CLASSES:
+            raise self.unsupported(f"asset_class {str(asset_class)[:20]!r}")
+        if interval not in INTERVALS:
+            raise self.unsupported(f"interval {str(interval)[:20]!r}")
+        if asset_class not in self.SUPPORT:
+            raise self.unsupported(f"asset_class {asset_class!r} (supported: {', '.join(self.SUPPORT)})")
+        if interval not in self.SUPPORT[asset_class]:
+            raise self.unsupported(
+                f"interval {interval!r} for asset_class {asset_class!r} (supported: {', '.join(self.SUPPORT[asset_class])})"
+            )
+
     # --- adapter hooks ------------------------------------------------------------------------------------------
     @abstractmethod
-    def build_request(self, symbol: str, start: Any, end: Any, **params: Any) -> RequestSpec: ...
+    def build_request(
+        self, symbol: str, start: Any, end: Any, asset_class: str = "stock", interval: str = "1d", **params: Any
+    ) -> RequestSpec: ...  # fmt: skip
 
     def check_body(self, payload: Any) -> None:
         """Raise a typed error for the provider's error-in-200-body convention (default: none)."""
         return None
 
     @abstractmethod
-    def parse(self, payload: Any, symbol: str, start: Any, end: Any) -> pd.DataFrame: ...
+    def parse(
+        self, payload: Any, symbol: str, start: Any, end: Any, asset_class: str = "stock", interval: str = "1d"
+    ) -> pd.DataFrame: ...  # fmt: skip
 
-    # --- fetch --------------------------------------------------------------------------------------------------
-    def fetch_series(self, symbol: str, start: Any = None, end: Any = None, **params: Any) -> ProviderResult:
-        key = self._resolve_key()
-        spec = self.build_request(symbol, start, end, **params)
+    def build_search(self, q: str, asset_class: str | None) -> RequestSpec:
+        raise self.unsupported("symbol search (the provider has no search endpoint wired in this adapter)")
+
+    def parse_search(self, payload: Any, q: str, asset_class: str | None) -> list[dict[str, Any]]:
+        raise self.unsupported("symbol search")
+
+    # --- transport ----------------------------------------------------------------------------------------------
+    def _get(self, spec: RequestSpec, key: str, handler: Any) -> tuple[Any, bytes, dict[str, Any]]:
+        """GET ``spec`` with the key applied, map failures to typed redacted errors, then run ``handler(payload)``."""
         query = dict(spec.params)
         headers: dict[str, str] = {}
         if spec.key_param:
@@ -242,16 +351,49 @@ class Provider(ABC):
             raise ProviderSchemaError(f"{self.name}: response is not valid JSON") from None
         try:
             self.check_body(payload)
-            df = self.parse(payload, symbol, start, end)
+            out = handler(payload)
         except ProviderError as exc:
             msg = self._redact(str(exc), key)
             raise type(exc)(*([msg, exc.status] if isinstance(exc, ProviderRequestError) else [msg])) from None
-        prov = ProviderProvenance(
+        return out, raw, safe_params
+
+    def _provenance(self, spec: RequestSpec, params: dict[str, Any], raw: bytes, rows: int) -> ProviderProvenance:
+        return ProviderProvenance(
             provider=self.name,
             endpoint=spec.url,
-            params=safe_params,
+            params=params,
             retrieved_at=dt.datetime.now(dt.timezone.utc).isoformat(),
             response_sha256=hashlib.sha256(raw).hexdigest(),
-            rows=len(df),
+            rows=rows,
         )
-        return ProviderResult(df, prov)
+
+    # --- fetch / search -----------------------------------------------------------------------------------------
+    def fetch_series(
+        self, symbol: str, start: Any = None, end: Any = None, *, asset_class: str | None = None, interval: str = "1d",
+        **params: Any,
+    ) -> ProviderResult:  # fmt: skip
+        """``asset_class=None`` means the provider's default class: ``stock``, or ``macro`` for the macro-only adapters."""
+        asset_class = asset_class or ("stock" if "stock" in self.SUPPORT else next(iter(self.SUPPORT), "stock"))
+        self.check_support(asset_class, interval)  # before the key and the network: refusals need neither
+        key = self._resolve_key()
+        spec = self.build_request(symbol, start, end, asset_class, interval, **params)
+        df, raw, safe = self._get(spec, key, lambda p: self.parse(p, symbol, start, end, asset_class, interval))
+        safe = {**safe, "asset_class": asset_class, "interval": interval}
+        return ProviderResult(df, self._provenance(spec, safe, raw, len(df)))
+
+    def search_result(self, q: str, asset_class: str | None = None) -> tuple[list[dict[str, Any]], ProviderProvenance]:
+        """Symbol search through the provider's own endpoint; results and provenance. UnsupportedRequestError if none."""
+        if not self.CAPABILITIES.get("search"):
+            raise self.unsupported("symbol search (the provider has no search endpoint)")
+        if asset_class is not None and asset_class not in ASSET_CLASSES:
+            raise self.unsupported(f"asset_class {str(asset_class)[:20]!r}")
+        if not isinstance(q, str) or not q.strip():
+            raise ProviderRequestError(f"{self.name}: empty search query")
+        q = q.strip()
+        spec = self.build_search(q, asset_class)  # may raise UnsupportedRequestError for an asset class it cannot search
+        key = self._resolve_key()
+        rows, raw, safe = self._get(spec, key, lambda p: self.parse_search(p, q, asset_class))
+        return rows, self._provenance(spec, {**safe, "asset_class": asset_class}, raw, len(rows))
+
+    def search(self, q: str, asset_class: str | None = None) -> list[dict[str, Any]]:
+        return self.search_result(q, asset_class)[0]

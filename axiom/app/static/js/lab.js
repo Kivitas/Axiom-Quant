@@ -3,6 +3,8 @@ import { store } from "./store.js";
 import { el, clear, errorBox, field, uid, provenanceBlock, provBadge } from "./ui.js";
 import { paramFields, datasetColumns } from "./forms.js";
 import { renderResult } from "./results.js";
+import { saveControl } from "./save.js";
+import { strategyPanel } from "./strategy.js";
 
 export const SIM_MARK = "SIMULATION - not market data";
 export const REAL_MARK = "SIMULATED ON REAL DATA - no real orders";
@@ -91,22 +93,26 @@ async function renderLab(root) {
   const out = el("div", { "data-testid": "lab-output", style: "margin-top:16px" });
   const pureBtn = el("button", { type: "button", "aria-pressed": "true", "data-mode": "pure" }, "Pure simulation");
   const realBtn = el("button", { type: "button", "aria-pressed": "false", "data-mode": "real" }, "Simulation on real data");
-  const seg = el("div", { class: "seg", role: "group", "aria-label": "Simulation mode" }, pureBtn, realBtn);
+  const stratBtn = el("button", { type: "button", "aria-pressed": "false", "data-mode": "strategy" }, "Strategy tester");
+  const seg = el("div", { class: "seg", role: "group", "aria-label": "Simulation mode" }, pureBtn, realBtn, stratBtn);
   function setMode(m) {
     mode = m;
     pureBtn.setAttribute("aria-pressed", String(m === "pure"));
     realBtn.setAttribute("aria-pressed", String(m === "real"));
+    stratBtn.setAttribute("aria-pressed", String(m === "strategy"));
     buildForm();
   }
   pureBtn.addEventListener("click", () => setMode("pure"));
   realBtn.addEventListener("click", () => setMode("real"));
+  stratBtn.addEventListener("click", () => setMode("strategy"));
   root.append(el("div", { class: "row" }, seg), host, out);
 
   function buildForm() {
     clear(host);
     clear(out);
-    const real = mode === "real";
-    const list = sims.filter((s) => !!s.needs_dataset === real);
+    const strat = mode === "strategy";
+    const real = mode === "real" || strat;
+    const list = sims.filter((s) => (strat ? s.id === "strategy_tester" : !!s.needs_dataset === real && s.id !== "strategy_tester"));
     const card = el("section", { class: "card", style: "margin-top:12px", "aria-label": "Simulator settings" });
     host.append(card);
     if (real && !store.datasets.length) {
@@ -116,8 +122,13 @@ async function renderLab(root) {
         el("div", { class: "row" }, el("a", { class: "btn primary", href: "#/data" }, "Connect a provider"), el("a", { class: "btn", href: "#/data" }, "Upload a file"))));
       return;
     }
+    if (strat && list.length) {
+      card.append(el("p", { class: "muted" }, "Replays your loaded series through a trading rule. Signals use data through bar t and fill at bar t+1. Simulated trading only: no real orders."));
+      host.append(strategyPanel(out, list[0], store.datasets));
+      return;
+    }
     if (!list.length) {
-      card.append(el("div", { class: "notice" }, real ? "The server lists no simulators that run on real data." : "The server lists no pure simulators."));
+      card.append(el("div", { class: "notice" }, strat ? "The server lists no strategy tester." : real ? "The server lists no simulators that run on real data." : "The server lists no pure simulators."));
       return;
     }
     const simSel = el("select", { id: "sim-select" }, list.map((s) => el("option", { value: s.id }, s.title)));
@@ -165,6 +176,7 @@ async function renderLab(root) {
         const marks = [r.watermark || SIM_MARK];
         if (real) marks.push(REAL_MARK);
         out.append(el("div", { class: "sim-banner", "data-testid": "result-banner" }, r.banner || (real ? "simulated trading on real data - no real orders" : SIM_MARK)));
+        out.append(saveControl({ kind: "simulation", request: body, response: r }));
         renderResult(out, r.result, { watermark: marks });
         out.append(provenanceBlock(r.provenance));
       } catch (err) {

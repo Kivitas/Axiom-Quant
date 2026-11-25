@@ -3,6 +3,10 @@ import { store, refresh } from "./store.js";
 import { el, clear, errorBox, provBadge, provDetail, field, uid, fmtNum, emptyState } from "./ui.js";
 
 const PAGE = 25;
+const ASSET_CLASSES = ["stock", "etf", "index", "crypto", "fx", "commodity", "macro"];
+const INTERVALS = ["1d", "1h", "15m", "5m", "1m", "1w", "1mo"];
+let caps = null;
+let capsError = null;
 let flash = null;
 
 function providerCard(p, rerender) {
@@ -54,11 +58,87 @@ function providerCard(p, rerender) {
     el("span", { class: "badge " + (p.key_present ? "ok" : "off"), "data-testid": "key-status" }, p.key_present ? "key present" : "no key"),
   );
 
-  // fetch form
-  const sym = el("input", { id: uid("sym"), type: "text", required: true, autocomplete: "off", placeholder: "symbol / series id" });
+  // fetch form: asset class + interval + provider-driven symbol search; capability hints come from the server
+  const cap = caps && caps.providers && caps.providers[p.name];
+  const sym = el("input", { id: uid("sym"), type: "text", required: true, autocomplete: "off", placeholder: "symbol / series id", "data-testid": "symbol-input" });
   const start = el("input", { id: uid("start"), type: "date" });
   const end = el("input", { id: uid("end"), type: "date" });
-  const fetchBtn = el("button", { class: "btn", type: "submit" }, "Fetch");
+  const acId = uid("ac");
+  const ivId = uid("iv");
+  const acSel = el("select", { id: acId, "data-testid": "asset-class" }, ASSET_CLASSES.map((c) => el("option", { value: c }, c)));
+  const ivSel = el("select", { id: ivId, "data-testid": "interval" }, INTERVALS.map((c) => el("option", { value: c }, c)));
+  const hint = el("div", { class: "muted hint", "data-testid": "cap-hint", "aria-live": "polite" });
+  const fetchBtn = el("button", { class: "btn", type: "submit", "data-testid": "fetch-btn" }, "Fetch");
+  function applyCaps() {
+    if (cap) {
+      for (const o of acSel.options) o.disabled = Array.isArray(cap.asset_classes) && !cap.asset_classes.includes(o.value);
+      for (const o of ivSel.options) o.disabled = Array.isArray(cap.intervals) && !cap.intervals.includes(o.value);
+      if (acSel.selectedOptions[0] && acSel.selectedOptions[0].disabled) acSel.value = [...acSel.options].find((o) => !o.disabled)?.value ?? acSel.value;
+      if (ivSel.selectedOptions[0] && ivSel.selectedOptions[0].disabled) ivSel.value = [...ivSel.options].find((o) => !o.disabled)?.value ?? ivSel.value;
+    }
+    const bad = cap && ((acSel.selectedOptions[0] && acSel.selectedOptions[0].disabled) || (ivSel.selectedOptions[0] && ivSel.selectedOptions[0].disabled));
+    fetchBtn.disabled = !!bad;
+    clear(hint);
+    if (cap) {
+      hint.append("Supported here: " + (cap.asset_classes || []).join(", ") + " | " + (cap.intervals || []).join(", ") + ". ");
+      if (cap.verified === "unverified") hint.append(el("span", { class: "badge off", "data-testid": "unverified-badge", title: "These capabilities are not verified against the provider documentation" }, "unverified"));
+      else if (cap.verified) hint.append(el("span", { class: "badge ok" }, "verified: " + cap.verified));
+    } else if (capsError) hint.append("Capability hints unavailable: " + capsError.type + ": " + capsError.message);
+  }
+  acSel.addEventListener("change", applyCaps);
+  ivSel.addEventListener("change", applyCaps);
+  applyCaps();
+
+  // symbol search: shows only what the provider returns
+  const searchIn = el("input", { id: uid("q"), type: "search", autocomplete: "off", placeholder: "name or ticker", "data-testid": "search-input" });
+  const searchBtn = el("button", { class: "btn", type: "submit", "data-testid": "search-btn", disabled: cap && cap.search === false }, "Search");
+  const searchOut = el("div", { "data-testid": "search-results", "aria-live": "polite" });
+  const searchForm = el("form", { role: "search", onsubmit: async (e) => {
+    e.preventDefault();
+    clear(searchOut);
+    const q = searchIn.value.trim();
+    if (!q) return;
+    searchBtn.disabled = true;
+    searchOut.append(el("div", { class: "notice" }, "Searching " + p.name + "..."));
+    try {
+      const r = await getJSON("/api/providers/" + encodeURIComponent(p.name) + "/search?q=" + encodeURIComponent(q) + "&asset_class=" + encodeURIComponent(acSel.value));
+      clear(searchOut);
+      const res = r.results || [];
+      if (!res.length) {
+        searchOut.append(el("div", { class: "notice", "data-testid": "search-empty" }, p.name + " returned no results for \"" + q + "\"."));
+        return;
+      }
+      const tb = el("tbody");
+      for (const it of res) {
+        tb.append(el("tr", { "data-symbol": it.symbol },
+          el("td", { class: "mono", "data-label": "Symbol" }, it.symbol),
+          el("td", { "data-label": "Name" }, it.name || ""),
+          el("td", { "data-label": "Class" }, it.asset_class || ""),
+          el("td", { "data-label": "Exchange" }, it.exchange || ""),
+          el("td", { "data-label": "Ccy" }, it.currency || ""),
+          el("td", { "data-label": "Use" }, el("button", { class: "btn small", type: "button", onclick: () => {
+            sym.value = it.symbol;
+            if (it.asset_class) {
+              const o = [...acSel.options].find((x) => x.value === it.asset_class && !x.disabled);
+              if (o) acSel.value = o.value;
+            }
+            applyCaps();
+            sym.focus();
+          } }, "Use"))));
+      }
+      searchOut.append(el("div", { class: "tablewrap" }, el("table", { class: "stack-sm" },
+        el("thead", null, el("tr", null, ["Symbol", "Name", "Class", "Exchange", "Ccy", ""].map((h) => el("th", { scope: "col" }, h)))), tb)),
+      el("div", { class: "muted", style: "font-size:12px" }, "Results are exactly what " + p.name + " reported."));
+    } catch (err) {
+      clear(searchOut);
+      searchOut.append(errorBox(err));
+    } finally {
+      searchBtn.disabled = !!(cap && cap.search === false);
+    }
+  } },
+  el("div", { class: "row" }, field("Search symbols", searchIn, searchIn.id), el("div", null, searchBtn)),
+  cap && cap.search === false ? el("div", { class: "muted hint" }, p.name + " has no symbol search endpoint. Type the symbol directly.") : null);
+
   const result = el("div");
   const fetchForm = el(
     "form",
@@ -66,21 +146,24 @@ function providerCard(p, rerender) {
       e.preventDefault();
       clear(result);
       fetchBtn.disabled = true;
-      const body = { symbol: sym.value.trim() };
+      const body = { symbol: sym.value.trim(), asset_class: acSel.value, interval: ivSel.value };
       if (start.value) body.start = start.value;
       if (end.value) body.end = end.value;
       try {
         const r = await sendJSON("/api/providers/" + encodeURIComponent(p.name) + "/fetch", "POST", body);
-        flash = el("div", { class: "notice", role: "status", "data-testid": "flash" }, "Fetched dataset " + r.dataset_id + " from " + p.name + " (" + (r.preview_rows || []).length + " preview rows). ", provBadge(Array.isArray(r.provenance) ? r.provenance[0] : r.provenance));
+        flash = el("div", { class: "notice", role: "status", "data-testid": "flash" }, "Fetched dataset " + r.dataset_id + " from " + p.name + " (" + (r.preview_rows || []).length + " preview rows). ", provBadge(Array.isArray(r.provenance) ? r.provenance[0] : r.provenance),
+          " ", el("a", { href: "#/chart?ds=" + encodeURIComponent(r.dataset_id) }, "Open in Chart"));
         await refresh();
         rerender();
       } catch (err) {
         result.append(errorBox(err));
       } finally {
-        fetchBtn.disabled = false;
+        applyCaps();
       }
     } },
-    el("div", { class: "row" },
+    el("div", { class: "row" }, field("Asset class", acSel, acId), field("Interval", ivSel, ivId)),
+    hint,
+    el("div", { class: "row", style: "margin-top:8px" },
       field("Symbol", sym, sym.id), field("Start", start, start.id), field("End", end, end.id), el("div", null, fetchBtn)),
   );
   return el(
@@ -90,6 +173,9 @@ function providerCard(p, rerender) {
     p.env_var ? el("p", { class: "muted mono", style: "font-size:12px" }, "env: " + p.env_var + " | a typed key is sent once to the local server and kept in its memory only") : null,
     p.key_present ? el("div", { class: "row" }, forget) : keyForm,
     el("hr", { style: "border:0;border-top:1px solid var(--line);margin:12px 0" }),
+    searchForm,
+    searchOut,
+    el("div", { style: "height:10px" }),
     fetchForm,
     out,
     result,
@@ -206,6 +292,7 @@ function datasetTable(rerender) {
       el("td", { "data-label": "Provenance" }, provBadge(p), el("details", { class: "prov" }, el("summary", null, "details"), p ? provDetail(p) : null)),
       el("td", { "data-label": "Actions" }, el("div", { class: "row" },
         el("button", { class: "btn small", type: "button", onclick: () => { rawHost.hidden = false; viewRaw(rawHost, d, 0); } }, "View raw"),
+        el("a", { class: "btn small", href: "#/chart?ds=" + encodeURIComponent(d.id) }, "Chart"),
         el("button", { class: "btn small danger", type: "button", onclick: async () => {
           try { await api("/api/datasets/" + encodeURIComponent(d.id), { method: "DELETE" }); } catch (err) { wrap.prepend(errorBox(err)); return; }
           await refresh(); rerender();
@@ -218,6 +305,13 @@ function datasetTable(rerender) {
 }
 
 export async function render(root) {
+  try {
+    caps = await getJSON("/api/providers/capabilities");
+    capsError = null;
+  } catch (e) {
+    caps = null;
+    capsError = e;
+  }
   async function paint(opts = {}) {
     clear(root);
     root.append(el("div", { class: "page-head" }, el("div", null, el("h1", null, "Data"),

@@ -42,7 +42,7 @@ export function renderTable(t, opts = {}) {
   return el("div", null, title ? el("div", { class: "caption" }, title) : null, el("div", { class: "tablewrap", tabindex: 0 }, table));
 }
 
-function normSeries(s) {
+export function normSeries(s) {
   if (s.dates && s.columns) return { title: s.title || s.name || "", dates: s.dates, columns: s.columns };
   const x = s.x || s.index || s.dates || [];
   if (s.columns && !s.dates) return { title: s.title || s.name || "", dates: s.x || s.index || [], columns: s.columns, xLabel: s.x_label };

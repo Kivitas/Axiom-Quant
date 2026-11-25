@@ -10,6 +10,7 @@ from .base import (
     ProviderRequestError,
     ProviderResult,
     ProviderSchemaError,
+    UnsupportedRequestError,
 )  # fmt: skip
 from .eodhd import Eodhd
 from .finnhub import Finnhub
@@ -24,7 +25,9 @@ PROVIDERS: dict[str, type[Provider]] = {
     c.name: c for c in (FredApi, AlphaVantage, Tiingo, Polygon, TwelveData, Finnhub, NasdaqData, Eodhd, Fmp)
 }
 
+CAPABILITIES: dict[str, dict] = {name: cls.CAPABILITIES for name, cls in PROVIDERS.items()}
+
 __all__ = [
-    "PROVIDERS", "Provider", "ProviderError", "MissingApiKeyError", "ProviderRequestError", "ProviderRateLimitError",
+    "CAPABILITIES", "UnsupportedRequestError", "PROVIDERS", "Provider", "ProviderError", "MissingApiKeyError", "ProviderRequestError", "ProviderRateLimitError",
     "ProviderSchemaError", "ProviderProvenance", "ProviderResult",
 ]  # fmt: skip

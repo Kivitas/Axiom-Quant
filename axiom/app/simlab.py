@@ -15,6 +15,7 @@ from typing import Any, Callable
 
 import numpy as np
 
+from axiom.app import strategy
 from axiom.app.analyses import (
     CODE_VERSION,
     PAPER_PARAMS,
@@ -288,9 +289,12 @@ class Simulator:
     fn: Callable[[dict[str, Any], int, Resolved | None], dict[str, Any]]
     needs_dataset: bool = False
     accepts_dataset: bool = False
+    resolver: Callable[[AppState, dict[str, Any]], Resolved] | None = None  # custom dataset selection (default: one series)
+    list_params: dict[str, list[str]] | None = None  # list-of-choices parameters validated outside validate_params
 
     def meta(self) -> dict[str, Any]:
-        return {"id": self.id, "title": self.title, "description": self.description, "params": self.params,
+        lists = [{"name": k, "type": "list", "default": [], "choices": v} for k, v in (self.list_params or {}).items()]
+        return {"id": self.id, "title": self.title, "description": self.description, "params": self.params + lists,
                 "needs_dataset": self.needs_dataset, "accepts_dataset": self.accepts_dataset or self.needs_dataset}
 
 
@@ -331,6 +335,11 @@ SIMULATORS: dict[str, Simulator] = {s.id: s for s in [
               s_amplitude_estimation),
     Simulator("paper_trading", "Paper trading on your data", "Replays your dataset through a chosen rule with costs. No real orders.",
               PAPER_PARAMS + [SEED], s_paper_trading, needs_dataset=True),
+    Simulator("strategy_tester", "Strategy tester on your data",
+              "Backtests a rule (SMA/EMA/MACD cross, RSI/Bollinger reversion, Donchian breakout, momentum, vol target) on your OHLC(V) "
+              "series with fees, slippage and stops, against buy-and-hold. Simulated trading on real data - no real orders.",
+              strategy.PARAMS, strategy.s_strategy_tester, needs_dataset=True, resolver=strategy.resolve,
+              list_params=strategy.LIST_PARAMS),
 ]}
 
 
@@ -347,7 +356,20 @@ def run_simulation(state: AppState, body: Any) -> dict[str, Any]:
     seed = body.get("seed", 0)
     if isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed < 2**31:
         raise InvalidInputError("seed must be an integer in [0, 2^31)")
-    params = validate_params(sim.params, body.get("params"))
+    raw_params = body.get("params")
+    extra: dict[str, Any] = {}
+    if sim.list_params and isinstance(raw_params, dict):
+        raw_params = dict(raw_params)
+        for name, allowed in sim.list_params.items():
+            if name in raw_params:
+                v = raw_params.pop(name)
+                if v is None:
+                    v = []
+                if not isinstance(v, list) or not all(isinstance(x, str) and x in allowed for x in v) or len(set(v)) != len(v):
+                    raise InvalidInputError(f"parameter {name!r} must be a list of distinct names from {allowed}")
+                extra[name] = v
+    params = validate_params(sim.params, raw_params)
+    params.update(extra)
     if "seed" in params:  # a seed given inside params must agree with the top-level seed
         params["seed"] = seed
     did = body.get("dataset_id")
@@ -355,7 +377,7 @@ def run_simulation(state: AppState, body: Any) -> dict[str, Any]:
     if did is not None:
         if not (sim.accepts_dataset or sim.needs_dataset):
             raise InvalidInputError(f"simulator {sim.id!r} runs on typed parameters only and does not accept a dataset_id")
-        res = resolve_series(state, body)
+        res = (sim.resolver or resolve_series)(state, body)
     elif sim.needs_dataset:
         if len(state.datasets) == 0:
             raise NoDataError("paper trading replays your own data: connect a provider and fetch a series, or upload a file first")

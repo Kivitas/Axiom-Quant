@@ -3,6 +3,7 @@ import { store } from "./store.js";
 import { el, clear, errorBox, emptyState, field, uid, provenanceBlock } from "./ui.js";
 import { paramFields, datasetColumns, datasetSelect } from "./forms.js";
 import { renderResult } from "./results.js";
+import { saveControl } from "./save.js";
 
 export async function render(root) {
   clear(root);
@@ -81,7 +82,7 @@ export async function render(root) {
       try {
         const r = await sendJSON("/api/analyses/" + encodeURIComponent(a.id) + "/run", "POST", body);
         clear(out);
-        out.append(el("h2", null, a.title + ": result"));
+        out.append(el("h2", null, a.title + ": result"), saveControl({ kind: "analysis", request: { analysis: a.id, ...body }, response: r }));
         renderResult(out, r.result);
         out.append(provenanceBlock(r.provenance));
       } catch (err) {

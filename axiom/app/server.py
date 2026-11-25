@@ -7,6 +7,7 @@ nothing is substituted for a failed call. Provider keys stay in process memory a
 
 from __future__ import annotations
 
+import datetime as dt
 import logging
 import pathlib
 import re
@@ -16,12 +17,12 @@ import numpy as np
 import pandas as pd
 from fastapi import Body, FastAPI, File, Form, Query, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import axiom
-from axiom.app import analyses, simlab
+from axiom.app import analyses, branding, indicators, saves, simlab
 from axiom.app.state import (
     AppState,
     DatasetNotFoundError,
@@ -46,6 +47,8 @@ PREVIEW_ROWS = 20
 _SECRETISH = re.compile(r"(?i)(key|token|secret|password|auth)")
 _PARAM_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,40}$")
 _KEY_OK = re.compile(r"^[\x21-\x7e]{1,512}$")  # printable, no whitespace/control characters
+_TOKEN = re.compile(r"^[A-Za-z0-9_.-]{1,20}$")
+MAX_INDICATORS = 20
 
 
 BODY = Body(...)
@@ -164,8 +167,18 @@ def create_app(provider_factory: ProviderFactory | None = None, static_dir: path
 
     @app.exception_handler(ProviderError)
     async def _prov(request: Request, exc: ProviderError):
-        status = 401 if isinstance(exc, MissingApiKeyError) else 429 if isinstance(exc, ProviderRateLimitError) else 502
+        unsupported = any(c.__name__ == "UnsupportedRequestError" for c in type(exc).__mro__)
+        status = (401 if isinstance(exc, MissingApiKeyError) else 429 if isinstance(exc, ProviderRateLimitError)
+                  else 422 if unsupported else 502)
         return err(status, type(exc).__name__, str(exc))
+
+    @app.exception_handler(saves.SaveNotFoundError)
+    async def _snf(request: Request, exc: saves.SaveNotFoundError):
+        return err(404, "SaveNotFound", exc.args[0] if exc.args else "save not found")
+
+    @app.exception_handler(saves.SaveTooLargeError)
+    async def _stl(request: Request, exc: saves.SaveTooLargeError):
+        return err(413, "SaveTooLarge", str(exc))
 
     @app.exception_handler(Exception)
     async def _any(request: Request, exc: Exception):
@@ -180,7 +193,8 @@ def create_app(provider_factory: ProviderFactory | None = None, static_dir: path
     # ---- meta ----
     @app.get("/api/health")
     def health():
-        return _json(200, {"ok": True, "version": axiom.__version__, "code_version": analyses.CODE_VERSION})
+        return _json(200, {"ok": True, "version": axiom.__version__, "code_version": analyses.CODE_VERSION,
+                           "app": branding.APP_NAME, "developer": branding.DEVELOPER})
 
     @app.get("/api/state")
     def get_state():
@@ -226,11 +240,96 @@ def create_app(provider_factory: ProviderFactory | None = None, static_dir: path
                 raise _Err(422, "InvalidInput", f"parameter name {k!r} is not allowed (keys are never sent as parameters)")
             if not isinstance(v, (str, int, float, bool)) or (isinstance(v, str) and len(v) > 200):
                 raise _Err(422, "InvalidInput", f"parameter {k!r} must be a short string, number or boolean")
+        multi: dict[str, Any] = {}
+        for k in ("asset_class", "interval"):
+            v = body.get(k)
+            if v is None or v == "":
+                continue
+            if not isinstance(v, str) or not _TOKEN.match(v):
+                raise _Err(422, "InvalidInput", f"{k} must be a short string")
+            if k in extra:
+                raise _Err(422, "InvalidInput", f"give {k} at the top level, not inside params")
+            multi[k] = v
         prov = state.provider(name)
-        res = prov.fetch_series(symbol.strip(), dates["start"], dates["end"], **extra)  # typed errors propagate, no fallback
-        ds = state.datasets.add_provider_result(f"{name}:{symbol.strip()}", res)
+        # asset_class/interval go to the adapter, which raises UnsupportedRequestError (HTTP 422) for what it does not serve
+        res = prov.fetch_series(symbol.strip(), dates["start"], dates["end"], **multi, **extra)  # typed errors propagate, no fallback
+        label = f"{name}:{symbol.strip()}" + (f" ({multi['interval']})" if multi.get("interval") not in (None, "1d") else "")
+        ds = state.datasets.add_provider_result(label, res)
         return _json(200, {"dataset_id": ds.id, "label": ds.label, "columns": [str(c) for c in ds.data.columns],
                            "rows": int(ds.data.shape[0]), "preview_rows": preview_rows(ds.data), "provenance": _dataset_prov(ds)})
+
+    @app.get("/api/providers/capabilities")
+    def capabilities():
+        out = {}
+        for pname, cls in sorted(PROVIDERS.items()):
+            cap = dict(getattr(cls, "CAPABILITIES", None) or {})
+            out[pname] = {"asset_classes": list(cap.get("asset_classes", [])), "intervals": list(cap.get("intervals", [])),
+                          "search": bool(cap.get("search", False)), "verified": cap.get("verified", "unverified")}
+        return _json(200, {"providers": out})
+
+    @app.get("/api/providers/{name}/search")
+    def provider_search(name: str, q: str = Query("", max_length=100), asset_class: str | None = Query(None, max_length=20)):
+        _provider_name(name)
+        if not q.strip():
+            raise _Err(422, "InvalidInput", "q (search text) is required")
+        if asset_class is not None and not _TOKEN.match(asset_class):
+            raise _Err(422, "InvalidInput", "asset_class must be a short string")
+        rows, pv = state.provider(name).search_result(q.strip(), asset_class or None)  # provider's own endpoint only
+        keys = ("symbol", "name", "asset_class", "exchange", "currency")
+        prov = {"kind": "provider", "provider": pv.provider, "endpoint": pv.endpoint, "params": dict(pv.params),
+                "retrieved_at": pv.retrieved_at, "sha256": pv.response_sha256, "rows": int(pv.rows)}
+        return _json(200, {"results": [{k: r.get(k) for k in keys} for r in rows], "provenance": [prov]})
+
+    # ---- indicators ----
+    @app.post("/api/indicators")
+    def run_indicators(body: dict[str, Any] = BODY):
+        items = body.get("indicators")
+        if not isinstance(items, list) or not 1 <= len(items) <= MAX_INDICATORS:
+            raise _Err(422, "InvalidInput", f"indicators must be a list of 1 to {MAX_INDICATORS} items {{name, params}}")
+        res = indicators.load_bars(state, body)
+        cols = {k: res.frame[k].to_numpy(float) for k in res.frame.columns}
+        dates = res.frame.index.to_numpy() if res.has_dates else None
+        labels = indicators.x_labels(res.frame.index)
+        series, used = [], []
+        for it in items:
+            if not isinstance(it, dict) or not isinstance(it.get("name"), str):
+                raise _Err(422, "InvalidInput", "each indicator must be an object with a name")
+            out, p, spec = indicators.compute(it["name"], cols, dates, it.get("params"))
+            series.append({"title": f"{spec.label}({', '.join(str(v) for v in p.values())})", "panel": spec.panel,
+                           "columns": out, "x": labels, "dates": labels})
+            used.append({"name": spec.id, "params": p})
+        ds = res.datasets[0]
+        prov = _dataset_prov(ds) + [{
+            "kind": "indicators", "indicators": used, "column": res.names[0], "dataset_ids": [ds.id],
+            "dataset_sha256": [ds.provenance["sha256"]], "table_sha256": [ds.table_sha256], "code_version": analyses.CODE_VERSION,
+            "computed_at": dt.datetime.now(dt.timezone.utc).isoformat(), "notes": res.notes,
+            "note": "computed only from the dataset above; warm-up and missing values are null"}]
+        return _json(200, {"series": series, "provenance": prov})
+
+    # ---- saved research (local files) ----
+    @app.post("/api/saves")
+    def create_save(body: dict[str, Any] = BODY):
+        return _json(200, saves.create(state, body))
+
+    @app.get("/api/saves")
+    def list_saves():
+        return _json(200, saves.list_saves())
+
+    @app.get("/api/saves/{save_id}/export")
+    def export_save(save_id: str, format: str = Query("json")):  # noqa: A002
+        data, mime, fname = saves.export(save_id, format)
+        return Response(data, media_type=mime, headers={
+            "Content-Disposition": f'attachment; filename="{fname}"', "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"})
+
+    @app.get("/api/saves/{save_id}")
+    def get_save(save_id: str):
+        return _json(200, saves.load(save_id))
+
+    @app.delete("/api/saves/{save_id}")
+    def delete_save(save_id: str):
+        saves.delete(save_id)
+        return _json(200, {"deleted": save_id})
 
     # ---- uploads / datasets ----
     @app.post("/api/uploads")
@@ -238,6 +337,8 @@ def create_app(provider_factory: ProviderFactory | None = None, static_dir: path
                sort_by_date: bool = FORM_FALSE):
         content = file.file.read(MAX_BYTES + 1)
         name = file.filename or "upload"
+        if saves.SAVE_MARKER.encode() in content[:65536]:
+            raise UploadError("this file is AXIOM saved research (a simulation or analysis export), never data: it cannot be loaded as a dataset")
         sh: str | int | None = sheet if sheet not in (None, "") else None
         dc = date_column if date_column not in (None, "") else None
         up = parse_upload(name, content, date_column=dc, sheet=sh, sort_by_date=sort_by_date)

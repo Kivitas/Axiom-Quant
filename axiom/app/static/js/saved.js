@@ -1,0 +1,132 @@
+import { api, getJSON } from "./api.js";
+import { el, clear, errorBox, provenanceBlock } from "./ui.js";
+import { renderResult } from "./results.js";
+import { renderStrategy } from "./strategy.js";
+import { openDialog } from "./save.js";
+
+export const SIM_MARK = "SIMULATION - not market data";
+export const REAL_MARK = "SIMULATED ON REAL DATA - no real orders";
+const KIND = { analysis: "Analysis", simulation: "Simulation", strategy_test: "Strategy test" };
+const isSim = (k) => k === "simulation" || k === "strategy_test";
+
+function kindBadge(kind, watermark) {
+  const sim = isSim(kind) || !!watermark;
+  return el("span", { class: "badge " + (sim ? "simulation" : "provider"), "data-kind": kind },
+    (KIND[kind] || kind) + (sim ? " | SIMULATION" : ""));
+}
+
+function params() {
+  const q = location.hash.split("?")[1] || "";
+  return new URLSearchParams(q);
+}
+
+export function marksFor(save) {
+  const resp = save.response || {};
+  const prov = [].concat(resp.provenance || []);
+  const real = save.kind === "strategy_test" || prov.some((p) => p && p.kind === "simulation" && p.on_real_data);
+  const marks = [];
+  const base = save.watermark || resp.watermark || SIM_MARK;
+  marks.push(base);
+  if (real && base !== REAL_MARK) marks.push(REAL_MARK);
+  return marks;
+}
+
+async function openSave(root, id, ctx) {
+  clear(root);
+  root.append(el("div", { class: "page-head" }, el("div", null, el("h1", null, "Saved research"))));
+  let sv;
+  try {
+    sv = await getJSON("/api/saves/" + encodeURIComponent(id));
+  } catch (e) {
+    root.append(errorBox(e), el("p", null, el("a", { href: "#/saved" }, "Back to Saved")));
+    return;
+  }
+  const sim = isSim(sv.kind);
+  const resp = sv.response || {};
+  const view = el("article", { class: "card saved-view", "data-testid": "saved-view", "data-kind": sv.kind, "aria-label": "Saved result" });
+  root.append(el("p", null, el("a", { href: "#/saved" }, "< All saved")), view);
+  if (sim) {
+    view.append(el("div", { class: "sim-banner", role: "status", "data-testid": "saved-banner", style: "position:static" },
+      resp.banner || (sv.kind === "strategy_test" ? REAL_MARK : SIM_MARK),
+      el("small", null, "Saved simulation output. Read-only. Not provider or uploaded data and cannot be loaded as a dataset.")));
+  }
+  view.append(
+    el("div", { class: "brandline mono" }, "AXIOM by kivitas"),
+    el("div", { class: "row", style: "justify-content:space-between" }, el("h2", { style: "font-size:18px" }, sv.title || "(untitled)"), kindBadge(sv.kind, sv.watermark)),
+    el("p", { class: "muted mono", style: "font-size:12px" }, "id " + sv.save_id + " | saved " + sv.saved_at + (sv.code_version ? " | code " + sv.code_version : "")),
+    sv.notes ? el("div", { class: "notice", "data-testid": "saved-notes", style: "white-space:pre-wrap" }, sv.notes) : null,
+  );
+  if (sv.provider_notice || sv.notice) view.append(el("div", { class: "notice" }, sv.provider_notice || sv.notice));
+  const body = el("div", { "data-testid": "saved-result", style: "margin-top:12px" });
+  view.append(body);
+  try {
+    if (sv.kind === "strategy_test") renderStrategy(body, resp.result || {}, { watermark: marksFor(sv) });
+    else renderResult(body, resp.result || {}, { watermark: sim ? marksFor(sv) : null });
+  } catch (e) {
+    body.append(errorBox(e));
+  }
+  if (resp.provenance) view.append(provenanceBlock(resp.provenance));
+
+  const base = "/api/saves/" + encodeURIComponent(sv.save_id) + "/export?format=";
+  const del = el("button", { class: "btn danger", type: "button", "data-testid": "delete-save" }, "Delete");
+  del.addEventListener("click", () => confirmDelete(sv, () => { location.hash = "#/saved"; }));
+  view.append(el("div", { class: "row", style: "margin-top:16px" },
+    el("strong", null, "Export:"),
+    ["json", "md", "html"].map((f) => el("a", { class: "btn small", href: base + f, download: "", "data-export": f }, f.toUpperCase())),
+    el("div", { class: "spacer" }), del));
+}
+
+function confirmDelete(sv, done) {
+  const yes = el("button", { class: "btn danger", type: "button", "data-testid": "confirm-delete" }, "Delete permanently");
+  const no = el("button", { class: "btn", type: "button" }, "Keep");
+  const out = el("div", { "aria-live": "polite" });
+  const dlg = openDialog({
+    title: "Delete saved research?", labelId: "del-title",
+    body: el("div", null, el("p", null, "\"" + (sv.title || sv.save_id) + "\" will be removed from this computer."), out),
+    actions: el("div", { class: "row end" }, no, yes),
+  });
+  no.addEventListener("click", dlg.close);
+  yes.addEventListener("click", async () => {
+    yes.disabled = true;
+    try {
+      await api("/api/saves/" + encodeURIComponent(sv.save_id), { method: "DELETE" });
+      dlg.close();
+      done();
+    } catch (e) {
+      out.replaceChildren(errorBox(e));
+      yes.disabled = false;
+    }
+  });
+}
+
+export async function render(root, ctx) {
+  const id = params().get("id");
+  if (id) return openSave(root, id, ctx);
+  clear(root);
+  root.append(el("div", { class: "page-head" }, el("div", null, el("h1", null, "Saved research"),
+    el("p", null, "Results you saved on this computer. Provider rows are not stored; simulations stay marked."))));
+  let list;
+  try {
+    list = await getJSON("/api/saves");
+  } catch (e) {
+    root.append(errorBox(e));
+    return;
+  }
+  if (!list.length) {
+    root.append(el("div", { class: "empty", "data-testid": "saved-empty" }, el("h2", null, "Nothing saved yet"),
+      el("p", null, "Use Save on an analysis or simulation result to keep it here.")));
+    return;
+  }
+  const tb = el("tbody");
+  for (const it of list) {
+    tb.append(el("tr", { "data-save": it.save_id, "data-kind": it.kind },
+      el("td", { "data-label": "Title" }, el("a", { href: "#/saved?id=" + encodeURIComponent(it.save_id), "data-testid": "open-save" }, it.title || "(untitled)")),
+      el("td", { "data-label": "Kind" }, kindBadge(it.kind, it.watermark)),
+      el("td", { "data-label": "Saved", class: "mono" }, String(it.saved_at || "")),
+      el("td", { "data-label": "Actions" }, el("div", { class: "row" },
+        el("a", { class: "btn small", href: "#/saved?id=" + encodeURIComponent(it.save_id) }, "Open"),
+        el("button", { class: "btn small danger", type: "button", "data-testid": "row-delete", onclick: () => confirmDelete(it, () => render(root, ctx)) }, "Delete")))));
+  }
+  root.append(el("div", { class: "tablewrap" }, el("table", { class: "stack-sm", "data-testid": "saved-table" },
+    el("thead", null, el("tr", null, ["Title", "Kind", "Saved", "Actions"].map((h) => el("th", { scope: "col" }, h)))), tb)));
+}

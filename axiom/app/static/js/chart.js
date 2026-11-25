@@ -2,20 +2,21 @@
 // Colours are read from CSS custom properties and written as SVG attributes so exported SVG/PNG are self-contained.
 // An optional watermark (array of lines) is drawn diagonally and in the corners, and is part of every export.
 const NS = "http://www.w3.org/2000/svg";
+export const BRAND = "AXIOM by kivitas";
 const DATE_RE = /^\d{4}-\d{2}/;
 
-function s(tag, attrs, text) {
+export function s(tag, attrs, text) {
   const n = document.createElementNS(NS, tag);
   for (const [k, v] of Object.entries(attrs || {})) n.setAttribute(k, String(v));
   if (text !== undefined) n.textContent = text;
   return n;
 }
 
-function cssVar(name) {
+export function cssVar(name) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
-function niceTicks(lo, hi, want) {
+export function niceTicks(lo, hi, want) {
   if (!(hi > lo)) {
     const pad = Math.abs(lo) > 0 ? Math.abs(lo) * 0.1 : 1;
     lo -= pad;
@@ -34,7 +35,7 @@ function niceTicks(lo, hi, want) {
   return out;
 }
 
-function fmtTick(v, step) {
+export function fmtTick(v, step) {
   const d = step >= 1 ? 0 : Math.min(8, Math.ceil(-Math.log10(step)));
   const a = Math.abs(v);
   if (a >= 1e6 || (a > 0 && a < 1e-4)) return v.toExponential(1);
@@ -85,7 +86,7 @@ export function drawLineChart(container, spec) {
     const W = Math.max(holder.clientWidth || box.clientWidth - 16 || 320, 240);
     const compact = W < 520;
     const H = compact ? 280 : 360;
-    const m = { l: compact ? 44 : 58, r: 14, t: 14, b: 34 + 14 * wm.length };
+    const m = { l: compact ? 44 : 58, r: 14, t: 22, b: 34 + 14 * wm.length };
     // legend rows (inside the SVG so they export)
     const legendY0 = m.t;
     let lx = m.l;
@@ -122,6 +123,7 @@ export function drawLineChart(container, spec) {
     });
     root.append(s("title", null, (title || "chart") + (wm.length ? " - " + wm.join(" / ") : "")));
     root.append(s("rect", { x: 0, y: 0, width: W, height: H, fill: colors.bg }));
+    root.append(s("text", { x: W - 6, y: 10, "text-anchor": "end", "font-size": 10, "font-family": "system-ui, sans-serif", fill: colors.muted, "data-brand": "true" }, BRAND));
     if (!hasData) {
       root.append(s("text", { x: W / 2, y: H / 2, "text-anchor": "middle", fill: colors.muted }, "no values in response"));
       return root;
@@ -333,7 +335,7 @@ export function drawLineChart(container, spec) {
   return box;
 }
 
-function watermarkGroup(W, H, lines, colors, plot) {
+export function watermarkGroup(W, H, lines, colors, plot) {
   const g = s("g", { "data-watermark": "true", "pointer-events": "none", "font-family": "system-ui, sans-serif", "font-weight": 700 });
   const longest = Math.max(...lines.map((l) => l.length));
   const size = Math.max(12, Math.min(44, (W * 0.78) / (longest * 0.6)));

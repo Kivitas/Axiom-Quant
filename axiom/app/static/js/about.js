@@ -4,7 +4,7 @@ import { el, clear, errorBox, provenanceBlock } from "./ui.js";
 
 export async function render(root) {
   clear(root);
-  root.append(el("div", { class: "page-head" }, el("div", null, el("h1", null, "About / Provenance"))));
+  root.append(el("div", { class: "page-head" }, el("div", null, el("h1", null, "About / Provenance"), el("p", null, "AXIOM by kivitas"))));
   const policy = el("section", { class: "card" },
     el("h2", null, "Data policy"),
     el("ul", null,
@@ -19,7 +19,7 @@ export async function render(root) {
   root.append(el("section", { class: "card" }, el("h2", null, "Server"), ver));
   try {
     const h = await getJSON("/api/health");
-    ver.textContent = "status: " + (h.ok ? "ok" : "not ok") + " | version: " + h.version;
+    ver.textContent = "status: " + (h.ok ? "ok" : "not ok") + " | version: " + h.version + (h.app ? " | " + h.app + " by " + (h.developer || "kivitas") : "");
   } catch (e) {
     clear(ver);
     ver.append(errorBox(e));

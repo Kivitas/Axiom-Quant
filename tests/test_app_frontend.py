@@ -310,6 +310,7 @@ def test_upload_view_analyse(page, tmp_path):
     assert "series.csv" in prov and "code_version" in prov and "sha256" in prov and "window" in prov
     assert out.locator("[data-watermark]").count() == 0  # analyses are not simulations
     # hover tooltip shows values from the response
+    out.locator("svg").first.scroll_into_view_if_needed()
     box = out.locator("svg").first.bounding_box()
     page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     assert out.locator(".chart-tip").is_visible()

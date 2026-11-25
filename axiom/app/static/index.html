@@ -3,21 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AXIOM Research Workstation</title>
+<title>AXIOM by kivitas - Research Workstation</title>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
 <div class="shell" id="shell">
   <nav class="nav" aria-label="Main">
-    <div class="brand"><b>AXIOM</b><span>research workstation</span></div>
+    <div class="brand"><b>AXIOM</b><span>by kivitas</span></div>
     <a class="navlink" href="#/data" data-route="data">Data</a>
+    <a class="navlink" href="#/chart" data-route="chart">Chart</a>
     <a class="navlink" href="#/analyses" data-route="analyses">Analyses</a>
     <a class="navlink" href="#/lab" data-route="lab">Simulation Lab</a>
+    <a class="navlink" href="#/saved" data-route="saved">Saved</a>
     <a class="navlink" href="#/about" data-route="about">About / Provenance</a>
     <div class="spacer"></div>
     <button class="btn small" id="theme-toggle" type="button" aria-label="Toggle light or dark theme">Theme</button>
   </nav>
-  <main class="main" id="main" tabindex="-1" aria-live="polite"></main>
+  <div class="content">
+    <main class="main" id="main" tabindex="-1" aria-live="polite"></main>
+    <footer class="foot"><b>AXIOM</b> by kivitas <span class="muted">| research workstation, local only</span></footer>
+  </div>
 </div>
 <div id="overlay"></div>
 <noscript>This application needs JavaScript.</noscript>
