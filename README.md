@@ -2,7 +2,7 @@
 
 **A reproducible, physics-informed quantitative research platform.** Stochastic calculus, PDEs, quasi-Monte Carlo, Malliavin/likelihood-ratio Greeks, random matrix theory and rough volatility, each validated against a known answer and benchmarked with its failures reported.
 
-> **Status: v0.7 (Phases 1-7 complete; Phase 8 in progress: papers and data providers done, dashboard pending).** Phases 1-2 run on simulated data; Phase 3 adds real public data (FRED/ALFRED, Fama-French) pinned by SHA-256 in `data/MANIFEST.json`, kept strictly separate from simulations in every record. Nothing here is financial advice. See [LIMITATIONS.md](LIMITATIONS.md) and the full [roadmap](docs/PLAN.md).
+> **Status: v0.8 (Phases 1-8 complete; Phase 9 polish and publication pending).** Phases 1-2 run on simulated data; Phase 3 adds real public data (FRED/ALFRED, Fama-French) pinned by SHA-256 in `data/MANIFEST.json`, kept strictly separate from simulations in every record. Nothing here is financial advice. See [LIMITATIONS.md](LIMITATIONS.md) and the full [roadmap](docs/PLAN.md).
 
 ## What is implemented in v0.1
 
@@ -46,6 +46,7 @@
 | Gauge and Feynman analogies | FX triangle holonomy (simulated and real FRED and ECB data), perturbative expansion of an anharmonic process, loop and dynamic corrections | holonomy recovered to 1e-16; series coefficients match quadrature; **FRED crosses have zero holonomy by construction; the 20-38 bp gap to ECB crosses is a fixing-time effect, not arbitrage; the series is asymptotic** |
 | Data providers and uploads (app back end) | adapters for FRED, Alpha Vantage, Tiingo, Polygon, Twelve Data, Finnhub, Nasdaq Data Link, EODHD and FMP with the user's own key, typed errors, key redaction; CSV/Parquet/Excel upload parsing with hashes | 115 tests incl. policy enforcement; **no live calls were made (no keys here); only FRED, EODHD and Tiingo were checked against provider docs** |
 | Automated papers | number-bound LaTeX/Markdown papers: placeholders resolved from recorded runs, conditional prose, a hand-typed-number linter | three papers built; builds are byte-identical; **never compiled (no LaTeX engine installed)** |
+| Dashboard (research workstation) | local FastAPI server plus a dependency-free web UI: provider connection (your own key), file upload, nine analyses run only on your data, a permanently marked Simulation Lab (blocking not-real-data notice, watermark on every chart, optional replay of your own series as paper trading) | empty state by default; policy tests: no bundled data, no numeric literals, typed errors without fallback, keys never logged; end-to-end browser test against the real server; **no live provider call has been made (no keys here); the screenshots in `docs/figures/app_*` come from a test mock server and say so** |
 | Provenance | run registry, `synthetic` flag, code version in every record and figure | tests; figures are built only from recorded JSON |
 
 **Results** (figures and tables, generated from recorded runs): [docs/RESULTS.md](docs/RESULTS.md)
@@ -54,7 +55,7 @@
 
 ## Not implemented yet (see the roadmap)
 
-the dashboard (server and frontend, including the marked Simulation Lab), a LaTeX compile step, and the docs site. These are planned, not claimed. Halton sequences and Dupire local-vol calibration are also not in this release.
+a LaTeX compile step, the docs site, and live verification of the provider adapters. These are planned, not claimed. Halton sequences and Dupire local-vol calibration are also not in this release.
 
 ## Quickstart
 
@@ -64,6 +65,15 @@ make test         # unit and statistical tests (no network needed)
 make data         # (optional) pre-fetch the pinned real datasets
 make reproduce    # re-run all benchmarks, rebuild figures and docs/RESULTS.md
 ```
+
+## Running the dashboard
+
+```bash
+pip install -e '.[app]'   # or: pip install fastapi uvicorn python-multipart pandas pyarrow openpyxl
+python -m axiom.app --port 8765   # then open http://127.0.0.1:8765
+```
+
+It starts empty. Add a provider key (or set its environment variable, e.g. `FRED_API_KEY`) or upload a CSV/Parquet/Excel file. See [docs/APP_DATA_POLICY.md](docs/APP_DATA_POLICY.md).
 
 ## Design rules (enforced by tests where possible)
 

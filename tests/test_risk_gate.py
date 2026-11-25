@@ -22,7 +22,10 @@ from axiom.risk import gate_smt as S
 
 CI = dict(derandomize=True, database=None, deadline=None, suppress_health_check=list(HealthCheck))
 N_EX = 300  # examples per property test
-N_MUT = 600  # examples per mutant hunt
+# examples per mutant hunt.  Measured over 20 random seeds (2026-11-25): at 600 examples the hunt found the mutant in 19/20 (drop_cash_floor)
+# and 17/20 (breaker_ge) runs, so a derandomised 600-example run is seed-fragile (it flipped when unrelated modules were imported);
+# at 3000 examples every mutant was found in 6/6 seeds.
+N_MUT = 3000
 
 
 # ------------------------------------------------------------------------------------------------ independent checker

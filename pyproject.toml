@@ -23,6 +23,8 @@ bayes = ["jax>=0.4"]
 decide = ["torch>=2.2", "transformers>=4.40,<6"]
 # property-based testing and SMT verification of the risk gate and matching engine
 verify = ["hypothesis>=6", "z3-solver>=4.12"]
+app = ["fastapi>=0.110", "uvicorn>=0.29", "python-multipart>=0.0.9", "pandas>=2", "pyarrow", "openpyxl", "httpx>=0.27", "playwright"]
+quantum = ["sympy"]
 # optimal transport / topology / signature cross-checks (our implementations are validated against these)
 geometry = ["POT", "ripser", "gudhi"]
 # iisignature needs a C++ build: install with `pip install iisignature --no-build-isolation`
