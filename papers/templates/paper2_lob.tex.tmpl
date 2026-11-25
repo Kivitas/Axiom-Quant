@@ -1,0 +1,160 @@
+% Template: prose and structure only. Every number is a placeholder resolved from benchmarks/results/*.json.
+\title{A formally verified limit-order-book matching specification and a lock-free Rust engine}
+\author{AXIOM project (generated; number-bound to recorded runs)}
+\date{}
+\maketitle
+
+\begin{abstract}
+We specify price-time-priority matching for a limit order book as an executable model, state
+{{rec:p6lob_proofs.metrics.descriptions|len}} invariants, and ask the Z3 solver to prove them by bounded model checking.
+{{hook:p2_proof_tally}}
+A Rust matching engine is then tested for conformance against the same specification by differential testing on
+simulated order flow, and its lock-free queues are model-checked with loom on small models.
+{{if rec:lob_engine_verification.metrics.differential.all_identical == 1 and rec:lob_engine_mutants.metrics.all_caught == 1}}
+Every differential run produced output identical to the reference, and every engine mutant was caught.
+{{else}}
+At least one differential run disagreed with the reference or at least one engine mutant escaped; the tables below show which.
+{{endif}}
+All order flow is simulated; the latency figures come from a shared virtual machine and are not statements about
+dedicated hardware or real markets.
+\end{abstract}
+
+\section{Scope and what is claimed}
+The claim is narrow. The matching \emph{specification} satisfies the listed invariants \emph{within the bounds that were
+checked}; the Rust \emph{engine} agrees with the specification on the \emph{random} event streams that were tried; and the
+lock-free queues pass an exhaustive schedule search on \emph{small} models. None of these is a proof about the engine, about
+unbounded sizes, or about real exchange behaviour. Claims about what formal methods are generally good for are
+{{unv:widely repeated in the engineering literature}} and are not evidenced here.
+
+\section{The specification and its invariants}
+The model keeps both sides of the book as price levels holding first-in first-out queues of resting orders. An incoming order
+may be a limit order (good-till-cancel or immediate-or-cancel), a market order or a cancel. The invariants are listed in
+{{tabref:invariants}}. The headline check unrolls the specification for {{rec:p6lob_proofs.metrics.headline.k|int}} events
+on a book with {{rec:p6lob_proofs.config.P|int}} price levels and quantities up to {{rec:p6lob_proofs.config.QMAX|int}}; the solver
+used was Z3 version {{rec:p6lob_proofs.metrics.z3_version|str}}, and the whole headline check took
+{{rec:p6lob_proofs.metrics.headline.total_seconds|sig2}} seconds over {{rec:p6lob_proofs.metrics.headline.dag_nodes|int}} term-graph nodes.
+
+{{tab:invariants}}
+
+{{if rec:p6lob_proofs.metrics.headline.results|all == 0}}
+\paragraph{Not every invariant was proved.} At least one verdict in {{tabref:invariants}} is not \texttt{proved}. The
+specification should therefore not be described as verified until that entry is understood.
+{{endif}}
+
+{{fig:proved}}
+
+\paragraph{Arithmetic encodings} Quantity conservation was also checked with machine integers because overflow is a
+classical source of matching bugs. {{tabref:bitvector}} reports the outcome; entries with a precondition are conditional
+on it, and an entry reading \texttt{unknown} means the solver gave up, not that the property holds.
+
+{{tab:bitvector}}
+
+\section{Do the checks bite? Mutation testing}
+A verifier that never fails proves nothing, so the specification was mutated on purpose
+({{rec:p6lob_mutants.metrics.mutants|len}} mutants, listed in {{tabref:mutants}}). The unmutated specification was checked
+by the same random-testing procedure as a control: it was flagged as buggy in
+{{rec:p6lob_mutants.metrics.control_correct_spec[*].caught|count_true}} of {{rec:p6lob_mutants.metrics.control_correct_spec|len}} seeds.
+
+{{tab:mutants}}
+
+{{if rec:p6lob_mutants.metrics.mutants[*].z3_caught|all == 1}}
+Z3 returned a counterexample for every mutant, and the counterexample was replayed concretely in
+{{rec:p6lob_mutants.metrics.mutants[*].replay_confirmed|count_true}} of {{rec:p6lob_mutants.metrics.mutants|len}} cases.
+{{else}}
+Z3 did \emph{not} find a counterexample for at least one mutant; that mutant is a hole in the invariant set.
+{{endif}}
+{{if rec:p6lob_mutants.metrics.mutants[*].hypothesis.n_caught|sum < rec:p6lob_mutants.metrics.mutants[*].hypothesis.n_seeds|sum}}
+Random testing with a fixed budget was weaker than the solver: it missed some mutants in some seeds, which is the reason to
+use proofs here.
+{{else}}
+Random testing with the same fixed budget also caught every mutant in every seed, so on this small set it was not weaker than
+the solver; the solver's advantage is a guarantee at the bound rather than extra bug-finding power here.
+{{endif}}
+The set of mutants was chosen by the implementer and is small; it is a sanity check, not a coverage measure.
+
+{{fig:mutation}}
+
+\section{Conformance of the Rust engine}
+The engine's own test suite ran {{rec:lob_engine_verification.metrics.cargo_test.passed|int}} passing tests with
+{{rec:lob_engine_verification.metrics.cargo_test.failed|int}} failures and {{rec:lob_engine_verification.metrics.cargo_test.clippy_warnings|int}}
+linter warnings. A differential harness fed the same simulated event streams to the engine and to the reference model and
+compared every output line: {{rec:lob_engine_verification.metrics.differential.runs|len}} streams, in total
+{{rec:lob_engine_verification.metrics.differential.runs[*].input_events|sum|int}} input events and
+{{rec:lob_engine_verification.metrics.differential.total_output_lines|int}} output lines. Separately,
+{{rec:lob_engine_mutants.metrics.mutants[*].caught_by_differential|count_true}} of {{rec:lob_engine_mutants.metrics.mutants|len}}
+deliberate engine bugs were caught by the differential harness and
+{{rec:lob_engine_mutants.metrics.mutants[*].caught_by_rust_tests|count_true}} of {{rec:lob_engine_mutants.metrics.mutants|len}} by the unit tests.
+Differential testing is random, not exhaustive, and the simulated flow is not exchange data.
+
+\section{Lock-free queues}
+The single-producer and multi-producer queues were model-checked with loom, which explores thread interleavings
+exhaustively \emph{for small models}. The record holds {{rec:lob_engine_loom.metrics.models|len}} models, of which
+{{rec:lob_engine_loom.metrics.models[*].passed|count_true}} behaved as required; the required outcome includes failing on the
+deliberately broken variants, which is what shows that loom can see the ordering bugs in question. The longest model took
+{{rec:lob_engine_loom.metrics.models[*].loom_seconds|max|sig3}} seconds.
+
+\section{Latency, honestly}
+Measurements ran on {{rec:lob_engine_perf.metrics.runs[0].hw.logical_cpus|int}} shared virtual CPUs
+({{rec:lob_engine_perf.metrics.runs[0].hw.cpu_model|str}}); the record notes: ``{{rec:lob_engine_perf.metrics.caveat|str}}''. The timer
+itself costs a median of {{rec:lob_engine_perf.metrics.runs[0].clock.empty_median_ns|int}} ns per call, so the fastest
+operations are close to the measurement floor. {{tabref:latency}} shows the per-operation latencies and, in the last columns,
+how far the p99 latency moved between {{rec:lob_engine_perf.metrics.runs|len}} repeats of the same workload.
+
+{{tab:latency}}
+
+{{fig:latency}}
+
+{{tabref:queues}} compares the lock-free queues with a mutex-protected queue. 
+{{if rec:lob_engine_perf.metrics.runs[*].queues.mpmc.paced.queue_latency_ns.p99|mean < rec:lob_engine_perf.metrics.runs[*].queues.mutex.paced.queue_latency_ns.p99|mean}}
+Averaged over all repeats, the lock-free multi-producer queue had the lower p99 queue latency
+({{rec:lob_engine_perf.metrics.runs[*].queues.mpmc.paced.queue_latency_ns.p99|mean|round|int}} ns versus
+{{rec:lob_engine_perf.metrics.runs[*].queues.mutex.paced.queue_latency_ns.p99|mean|round|int}} ns for the mutex).
+{{else}}
+Averaged over all repeats, the lock-free multi-producer queue did \emph{not} have a lower p99 queue latency than
+the mutex ({{rec:lob_engine_perf.metrics.runs[*].queues.mpmc.paced.queue_latency_ns.p99|mean|round|int}} ns versus
+{{rec:lob_engine_perf.metrics.runs[*].queues.mutex.paced.queue_latency_ns.p99|mean|round|int}} ns).
+{{endif}}
+{{if rec:lob_engine_perf.metrics.runs[*].queues.mpmc.saturated_queue_only.msgs_per_s|mean > rec:lob_engine_perf.metrics.runs[*].queues.mutex.saturated_queue_only.msgs_per_s|mean}}
+Saturated throughput was higher for the lock-free queue on average.
+{{else}}
+Saturated throughput was not higher for the lock-free queue on average.
+{{endif}}
+Scheduler noise on a shared machine dominates the far tail, so these are statements about this machine and this synthetic
+workload only.
+
+{{tab:queues}}
+
+{{fig:queues}}
+
+\section{Limitations}
+\begin{itemize}
+\item The solver proves the \emph{specification}, at bounded size (up to {{rec:p6lob_proofs.config.bmc_N|max|int}} resting slots per
+side in the scaling study, small price and quantity ranges), not the Rust engine and not concurrency.
+\item Engine conformance rests on random differential testing and a small set of mutants chosen by the implementer; absence of
+a counterexample is not a proof.
+\item The loom models are small (few threads, few operations); the broken-variant checks show sensitivity but not coverage.
+\item Fuzzing was property-test based; a coverage-guided fuzzer was not available in the build environment.
+\item All order flow is synthetic. Nothing here is calibrated to, or says anything about, a real exchange, and the latency
+tails reflect a shared virtual machine.
+{{if rec:p6lob_mutants.code_version|endswith:+dirty == 1}}
+\item One record (code version {{meta:code:p6lob_mutants}}) was produced from a working tree with uncommitted
+changes; it should be regenerated from a clean commit before this paper is cited.
+{{endif}}
+\item The bounded unrolling depth for the headline result was {{rec:p6lob_proofs.metrics.headline.k|int}} events; behaviour
+beyond that depth is untested by the solver.
+\end{itemize}
+
+\section{Conclusion}
+{{if rec:p6lob_proofs.metrics.headline.results|all == 1 and rec:lob_engine_verification.metrics.differential.all_identical == 1}}
+Within the stated bounds, the specification satisfies all of its invariants, the checks detect the deliberate bugs, and the
+engine agrees with the specification on the simulated flow that was tried. That is a modest, bounded assurance, and the
+limitations above say exactly how modest.
+{{else}}
+The evidence is incomplete: at least one invariant verdict or differential run is not clean, so no assurance claim is made.
+{{endif}}
+
+\section*{Record provenance}
+{{provenance}}
+
+\section*{References}
+{{references}}

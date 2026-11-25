@@ -1,0 +1,89 @@
+{
+  "id": "paper2_lob",
+  "template": "paper2_lob.tex.tmpl",
+  "records": {
+    "p6lob_proofs": {},
+    "p6lob_mutants": {"allow_dirty": true},
+    "lob_engine_verification": {},
+    "lob_engine_loom": {},
+    "lob_engine_mutants": {},
+    "lob_engine_perf": {}
+  },
+  "allowed_prose_numbers": [],
+  "allowed_math_numbers": [],
+  "allowed_words": [],
+  "figures": {
+    "proved": {
+      "file": "lob_formal_proved_table.png",
+      "record": "p6lob_proofs",
+      "caption": "Z3 verdict per invariant and bound, as plotted from the proof record."
+    },
+    "mutation": {
+      "file": "lob_formal_mutation_results.png",
+      "record": "p6lob_mutants",
+      "caption": "Specification mutants: Z3 counterexamples versus a derandomised random-testing baseline."
+    },
+    "latency": {
+      "file": "lob_latency.png",
+      "record": "lob_engine_perf",
+      "caption": "Per-operation engine latency on simulated order flow ({{rec:lob_engine_perf.metrics.runs[0].meta.note|str}})."
+    },
+    "queues": {
+      "file": "lob_queues.png",
+      "record": "lob_engine_perf",
+      "caption": "Queue latency, lock-free versus mutex-protected, paced and saturated."
+    }
+  },
+  "tables": {
+    "invariants": {
+      "caption": "Invariants checked by Z3 at the headline bound (bounded model checking, unrolling the specification).",
+      "columns": ["id", "statement", "Z3 verdict", "seconds"],
+      "align": "llll",
+      "rows": [
+        {"foreach": [{"k": "I0"}, {"k": "I1"}, {"k": "I2"}, {"k": "I3"}, {"k": "I4"}, {"k": "I5"}, {"k": "I6"}, {"k": "I7"}],
+         "cells": ["<<k>>", "{{rec:p6lob_proofs.metrics.descriptions.<<k>>|str}}", "{{rec:p6lob_proofs.metrics.headline.results.<<k>>|str}}", "{{rec:p6lob_proofs.metrics.headline.seconds.<<k>>|sig2}}"]}
+      ],
+      "note": "Verdicts are read from the record; a verdict other than proved would appear here unchanged."
+    },
+    "bitvector": {
+      "caption": "Quantity-conservation checks in alternative arithmetic encodings.",
+      "columns": ["property", "encoding", "precondition", "verdict", "seconds"],
+      "align": "lllll",
+      "rows": [
+        {"foreach": [{"k": "0"}, {"k": "1"}, {"k": "2"}, {"k": "3"}, {"k": "4"}, {"k": "5"}, {"k": "6"}, {"k": "7"}],
+         "cells": ["{{rec:p6lob_proofs.metrics.bitvector[<<k>>].property|str}}", "{{rec:p6lob_proofs.metrics.bitvector[<<k>>].encoding|str}}", "{{rec:p6lob_proofs.metrics.bitvector[<<k>>].precondition|str}}", "{{rec:p6lob_proofs.metrics.bitvector[<<k>>].result|str}}", "{{rec:p6lob_proofs.metrics.bitvector[<<k>>].seconds|sig2}}"]}
+      ]
+    },
+    "mutants": {
+      "caption": "Mutants of the specification. Each is a deliberate bug; a verifier that cannot see it proves nothing.",
+      "columns": ["mutation", "Z3", "violated", "replay confirmed", "random testing caught (seeds)"],
+      "align": "lllll",
+      "rows": [
+        {"foreach": [{"k": "0"}, {"k": "1"}, {"k": "2"}, {"k": "3"}, {"k": "4"}, {"k": "5"}, {"k": "6"}, {"k": "7"}],
+         "cells": ["{{rec:p6lob_mutants.metrics.mutants[<<k>>].mutation|str}}", "{{rec:p6lob_mutants.metrics.mutants[<<k>>].z3_result|str}}", "{{rec:p6lob_mutants.metrics.mutants[<<k>>].z3_violated|str}}", "{{rec:p6lob_mutants.metrics.mutants[<<k>>].replay_confirmed|str}}", "{{rec:p6lob_mutants.metrics.mutants[<<k>>].hypothesis.n_caught|int}} of {{rec:p6lob_mutants.metrics.mutants[<<k>>].hypothesis.n_seeds|int}}"]}
+      ]
+    },
+    "latency": {
+      "caption": "Engine latency in nanoseconds per operation (first repeat; the final columns give the spread of p99 over all repeats).",
+      "columns": ["operation", "p50", "p99", "p99.99", "p99 min over repeats", "p99 max over repeats"],
+      "align": "lrrrrr",
+      "rows": [
+        {"foreach": [{"k": "limit_insert", "label": "limit insert"}, {"k": "marketable_limit", "label": "marketable limit"}, {"k": "cancel", "label": "cancel"}, {"k": "replace", "label": "replace"}],
+         "cells": ["<<label>>", "{{rec:lob_engine_perf.metrics.runs[0].latency_ns.<<k>>.p50|int}}", "{{rec:lob_engine_perf.metrics.runs[0].latency_ns.<<k>>.p99|int}}", "{{rec:lob_engine_perf.metrics.runs[0].latency_ns.<<k>>.p9999|int}}", "{{rec:lob_engine_perf.metrics.runs[*].latency_ns.<<k>>.p99|min|int}}", "{{rec:lob_engine_perf.metrics.runs[*].latency_ns.<<k>>.p99|max|int}}"]}
+      ]
+    },
+    "queues": {
+      "caption": "Queue comparison (first repeat), paced at a fixed inter-arrival gap, and saturated throughput.",
+      "columns": ["queue", "latency p50 (ns)", "p99 (ns)", "p99.9 (ns)", "saturated msgs/s"],
+      "align": "lrrrr",
+      "rows": [
+        {"foreach": [{"k": "spsc", "label": "lock-free SPSC"}, {"k": "mpmc", "label": "lock-free MPMC"}, {"k": "mutex", "label": "mutex-protected"}],
+         "cells": ["<<label>>", "{{rec:lob_engine_perf.metrics.runs[0].queues.<<k>>.paced.queue_latency_ns.p50|int}}", "{{rec:lob_engine_perf.metrics.runs[0].queues.<<k>>.paced.queue_latency_ns.p99|int}}", "{{rec:lob_engine_perf.metrics.runs[0].queues.<<k>>.paced.queue_latency_ns.p999|int}}", "{{rec:lob_engine_perf.metrics.runs[0].queues.<<k>>.saturated_queue_only.msgs_per_s|int}}"]}
+      ]
+    }
+  },
+  "references": [
+    {"key": "LIMITATIONS", "text": "AXIOM LIMITATIONS.md, items on the LOB engine and the formal specification (internal document).", "verified": true},
+    {"key": "CONTRIBUTING", "text": "AXIOM docs/CONTRIBUTING.md, integrity rules (internal document).", "verified": true}
+  ]
+}

@@ -1,0 +1,327 @@
+{
+ "id": "paper1_negative_results",
+ "template": "paper1_negative_results.tex.tmpl",
+ "records": {
+  "rmtr_real_crisis_25": {},
+  "wass_real_market": {},
+  "tda_real_regime": {},
+  "fisher_real_trigger": {},
+  "decision_pipeline_backtest": {},
+  "p5pf_real_oos_25": {}
+ },
+ "allowed_prose_numbers": [
+  "1926",
+  "1950",
+  "2026"
+ ],
+ "allowed_math_numbers": [],
+ "allowed_words": [],
+ "figures": {
+  "rmtr_roc": {
+   "file": "rmtr_roc.png",
+   "record": "rmtr_real_crisis_25",
+   "caption": "ROC curves of the eigenvalue statistics and volatility baselines for the drawdown label over the next {{rec:rmtr_real_crisis_25.config.horizon|int}} trading days (sample {{rec:rmtr_real_crisis_25.metrics.first|str}} to {{rec:rmtr_real_crisis_25.metrics.last|str}})."
+  },
+  "wass_auc": {
+   "file": "wass_event_study_auc.png",
+   "record": "wass_real_market",
+   "caption": "Wasserstein-distance statistic versus volatility baselines, event study and AUC."
+  },
+  "dpipe_sharpe": {
+   "file": "dpipe_sharpe.png",
+   "record": "decision_pipeline_backtest",
+   "caption": "Sharpe ratios of the decision-engine strategies and the baselines in the paper-trading window."
+  },
+  "p5pf_sharpe": {
+   "file": "p5pf_sharpe_dsr_25.png",
+   "record": "p5pf_real_oos_25",
+   "caption": "Sharpe ratios and deflated Sharpe ratios of the portfolio optimisers ({{rec:p5pf_real_oos_25.config.n_assets|int}} size/value portfolios)."
+  }
+ },
+ "tables": {
+  "ew": {
+   "caption": "Out-of-sample AUC for the label {{rec:rmtr_real_crisis_25.metrics.config_notes.label|str}} (higher score means higher risk, fixed a priori). Intervals are moving-block bootstrap intervals from the records.",
+   "columns": [
+    "statistic",
+    "family",
+    "AUC",
+    "interval low",
+    "interval high"
+   ],
+   "align": "llrrr",
+   "rows": [
+    {
+     "foreach": [
+      {
+       "k": "rv21",
+       "label": "rv21: trailing volatility, short window"
+      },
+      {
+       "k": "rv63",
+       "label": "rv63: trailing volatility, medium window"
+      },
+      {
+       "k": "rv250",
+       "label": "rv250: trailing volatility, long window"
+      },
+      {
+       "k": "mean_corr_63",
+       "label": "mean_corr_63: mean pairwise correlation"
+      },
+      {
+       "k": "share1_63",
+       "label": "share1_63: first-eigenvalue share"
+      },
+      {
+       "k": "ar_63",
+       "label": "ar_63: absorption ratio"
+      }
+     ],
+     "cells": [
+      "<<label>>",
+      "random-matrix panel",
+      "{{rec:rmtr_real_crisis_25.metrics.auc[\"from_1950|expanding_rank\"].auc.<<k>>.auc|fix3}}",
+      "{{rec:rmtr_real_crisis_25.metrics.auc[\"from_1950|expanding_rank\"].auc.<<k>>.lo|fix3}}",
+      "{{rec:rmtr_real_crisis_25.metrics.auc[\"from_1950|expanding_rank\"].auc.<<k>>.hi|fix3}}"
+     ]
+    },
+    {
+     "cells": [
+      "W1: Wasserstein statistic",
+      "optimal transport",
+      "{{rec:wass_real_market.metrics.auc[\"dd10|1931+|all_days\"].auc.W1.auc|fix3}}",
+      "{{rec:wass_real_market.metrics.auc[\"dd10|1931+|all_days\"].auc.W1.lo|fix3}}",
+      "{{rec:wass_real_market.metrics.auc[\"dd10|1931+|all_days\"].auc.W1.hi|fix3}}"
+     ]
+    },
+    {
+     "cells": [
+      "rv21 on the Wasserstein sample",
+      "baseline",
+      "{{rec:wass_real_market.metrics.auc[\"dd10|1931+|all_days\"].auc.rv21.auc|fix3}}",
+      "{{rec:wass_real_market.metrics.auc[\"dd10|1931+|all_days\"].auc.rv21.lo|fix3}}",
+      "{{rec:wass_real_market.metrics.auc[\"dd10|1931+|all_days\"].auc.rv21.hi|fix3}}"
+     ]
+    }
+   ],
+   "note": "Samples differ between the random-matrix rows (from {{rec:rmtr_real_crisis_25.metrics.auc[\"from_1950|expanding_rank\"].start|str}}) and the Wasserstein rows; compare within a sample only."
+  },
+  "tda": {
+   "caption": "Does a persistent-homology feature add out-of-sample AUC over a volatility baseline? Permutation test of the gain.",
+   "columns": [
+    "specification",
+    "baseline AUC",
+    "AUC with topology",
+    "gain",
+    "permutation p"
+   ],
+   "align": "lrrrr",
+   "rows": [
+    {
+     "foreach": [
+      {
+       "k": "ports6_w50_h1_L1|rv",
+       "label": "landscape L1 norm, volatility baseline"
+      },
+      {
+       "k": "ports6_w50_h1_L1|rv+lambda1+mean_corr",
+       "label": "landscape L1 norm, volatility plus eigenvalue baseline"
+      }
+     ],
+     "cells": [
+      "<<label>>",
+      "{{rec:tda_real_regime.metrics.incremental_logit[\"<<k>>\"].auc_baseline|fix3}}",
+      "{{rec:tda_real_regime.metrics.incremental_logit[\"<<k>>\"].auc_with_tda|fix3}}",
+      "{{rec:tda_real_regime.metrics.incremental_logit[\"<<k>>\"].auc_gain|fix3}}",
+      "{{rec:tda_real_regime.metrics.incremental_logit[\"<<k>>\"].perm_p|fix2}}"
+     ]
+    }
+   ]
+  },
+  "pipeline": {
+   "caption": "Paper-trading comparison of decision-engine strategies with buy-and-hold and trailing-volatility targeting (net of the primary cost assumption).",
+   "columns": [
+    "strategy",
+    "Sharpe",
+    "interval low",
+    "interval high",
+    "max drawdown",
+    "mean exposure"
+   ],
+   "align": "lrrrrr",
+   "rows": [
+    {
+     "foreach": [
+      {
+       "k": "bh",
+       "label": "buy and hold"
+      },
+      {
+       "k": "tvt",
+       "label": "trailing-volatility targeting"
+      },
+      {
+       "k": "eng_r1",
+       "label": "engine, task r1"
+      },
+      {
+       "k": "eng_r4",
+       "label": "engine, task r4"
+      },
+      {
+       "k": "eng_r1_abs_fb50",
+       "label": "engine r1 with abstention and fallback exposure"
+      },
+      {
+       "k": "combined_abs_fb50",
+       "label": "combined with abstention and fallback exposure"
+      }
+     ],
+     "cells": [
+      "<<label>>",
+      "{{rec:decision_pipeline_backtest.metrics.strategies.<<k>>.sharpe|fix2}}",
+      "{{rec:decision_pipeline_backtest.metrics.strategies.<<k>>.sharpe_boot_ci[0]|fix2}}",
+      "{{rec:decision_pipeline_backtest.metrics.strategies.<<k>>.sharpe_boot_ci[1]|fix2}}",
+      "{{rec:decision_pipeline_backtest.metrics.strategies.<<k>>.max_drawdown|pct1}}",
+      "{{rec:decision_pipeline_backtest.metrics.strategies.<<k>>.mean_exposure|pct0}}"
+     ]
+    }
+   ],
+   "note": "Intervals are bootstrap intervals; every paired interval against the baselines is in the text."
+  },
+  "paired": {
+   "caption": "Paired Sharpe-difference intervals of selected strategies against both baselines.",
+   "columns": [
+    "strategy",
+    "versus",
+    "Sharpe difference",
+    "interval low",
+    "interval high"
+   ],
+   "align": "llrrr",
+   "rows": [
+    {
+     "foreach": [
+      {
+       "k": "eng_r1",
+       "label": "engine, task r1"
+      },
+      {
+       "k": "eng_r4",
+       "label": "engine, task r4"
+      },
+      {
+       "k": "eng_r1_abs_fb50",
+       "label": "engine r1 with abstention and fallback exposure"
+      }
+     ],
+     "cells": [
+      "<<label>>",
+      "buy and hold",
+      "{{rec:decision_pipeline_backtest.metrics.strategies.<<k>>.vs_bh.sharpe_diff|fix2}}",
+      "{{rec:decision_pipeline_backtest.metrics.strategies.<<k>>.vs_bh.ci[0]|fix2}}",
+      "{{rec:decision_pipeline_backtest.metrics.strategies.<<k>>.vs_bh.ci[1]|fix2}}"
+     ]
+    },
+    {
+     "foreach": [
+      {
+       "k": "eng_r1",
+       "label": "engine, task r1"
+      },
+      {
+       "k": "eng_r4",
+       "label": "engine, task r4"
+      },
+      {
+       "k": "eng_r1_abs_fb50",
+       "label": "engine r1 with abstention and fallback exposure"
+      }
+     ],
+     "cells": [
+      "<<label>>",
+      "trailing-volatility targeting",
+      "{{rec:decision_pipeline_backtest.metrics.strategies.<<k>>.vs_tvt.sharpe_diff|fix2}}",
+      "{{rec:decision_pipeline_backtest.metrics.strategies.<<k>>.vs_tvt.ci[0]|fix2}}",
+      "{{rec:decision_pipeline_backtest.metrics.strategies.<<k>>.vs_tvt.ci[1]|fix2}}"
+     ]
+    }
+   ]
+  },
+  "portfolio": {
+   "caption": "Out-of-sample Sharpe ratios (annualised, net of the primary cost assumption) of selected optimisers against equal weighting, with paired tests and the selection-adjusted deflated Sharpe ratio on active returns.",
+   "columns": [
+    "portfolio",
+    "Sharpe",
+    "interval low",
+    "interval high",
+    "paired diff interval low",
+    "Holm p",
+    "active DSR"
+   ],
+   "align": "lrrrrrr",
+   "rows": [
+    {
+     "cells": [
+      "equal weighting",
+      "{{rec:p5pf_real_oos_25.metrics.strategies.ew.stats.sharpe|fix2}}",
+      "{{rec:p5pf_real_oos_25.metrics.strategies.ew.sharpe_boot_ci[0]|fix2}}",
+      "{{rec:p5pf_real_oos_25.metrics.strategies.ew.sharpe_boot_ci[1]|fix2}}",
+      "-",
+      "-",
+      "-"
+     ]
+    },
+    {
+     "foreach": [
+      {
+       "k": "hrp_lw",
+       "label": "hierarchical risk parity"
+      },
+      {
+       "k": "rp_lw",
+       "label": "risk parity"
+      },
+      {
+       "k": "minvar_lo_lw",
+       "label": "minimum variance, long-only"
+      },
+      {
+       "k": "minvar_ls_lw",
+       "label": "minimum variance, long-short"
+      },
+      {
+       "k": "maxsharpe_lo_lw",
+       "label": "maximum Sharpe, long-only"
+      },
+      {
+       "k": "voltarget_ew",
+       "label": "volatility-targeted equal weight"
+      }
+     ],
+     "cells": [
+      "<<label>>",
+      "{{rec:p5pf_real_oos_25.metrics.strategies.<<k>>.stats.sharpe|fix2}}",
+      "{{rec:p5pf_real_oos_25.metrics.strategies.<<k>>.sharpe_boot_ci[0]|fix2}}",
+      "{{rec:p5pf_real_oos_25.metrics.strategies.<<k>>.sharpe_boot_ci[1]|fix2}}",
+      "{{rec:p5pf_real_oos_25.metrics.strategies.<<k>>.vs_ew.boot_ci[0]|fix3}}",
+      "{{rec:p5pf_real_oos_25.metrics.strategies.<<k>>.vs_ew.p_holm|sig2}}",
+      "{{rec:p5pf_real_oos_25.metrics.strategies.<<k>>.dsr_active.n.dsr|sig2}}"
+     ]
+    }
+   ]
+  }
+ },
+ "references": [
+  {
+   "key": "LIMITATIONS",
+   "text": "AXIOM LIMITATIONS.md, items on early-warning claims, specification counts, decision tasks, portfolios and the decision pipeline (internal document).",
+   "verified": true
+  },
+  {
+   "key": "CONTRIBUTING",
+   "text": "AXIOM docs/CONTRIBUTING.md, integrity rules (internal document).",
+   "verified": true
+  }
+ ]
+}

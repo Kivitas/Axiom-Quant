@@ -1,0 +1,193 @@
+% Template: prose and structure only. Every number is a placeholder resolved from benchmarks/results/*.json.
+\title{Negative results in market prediction: early-warning signals, decision engines and portfolio construction versus simple baselines}
+\author{AXIOM project (generated; number-bound to recorded runs)}
+\date{}
+\maketitle
+
+\begin{abstract}
+We test several families of ideas against simple baselines on public US equity data from {{rec:rmtr_real_crisis_25.metrics.first|str}} to
+{{rec:rmtr_real_crisis_25.metrics.last|str}}: (i) crash early-warning statistics built from random-matrix, topological,
+optimal-transport and Fisher-information ideas; (ii) a calibrated, abstaining decision-engine pipeline paper-traded
+against buy-and-hold and trailing-volatility targeting; and (iii) covariance-based portfolio optimisers against equal
+weighting. {{hook:p1_ew_tally}} {{hook:p1_pipeline_tally}} {{hook:p1_portfolio_tally}}
+{{if rec:wass_real_market.metrics.auc["dd10|1931+|all_days"].diff["W1 - rv21"].lo > 0}}
+The optimal-transport statistic had a paired AUC advantage over trailing volatility whose interval excludes zero.
+{{else}}
+No paired AUC comparison of an early-warning statistic with trailing volatility had an interval excluding zero.
+{{endif}}
+The paper reports what did and did not clear its bar, with the numbers that show it; it is not a recommendation of any
+strategy.
+\end{abstract}
+
+\section{Scope and honesty rules}
+Every number in this paper is read from a recorded run of the AXIOM code base; the build fails if prose contains a
+hand-typed number, if a record is missing, stale or a smoke run, or if a placeholder does not resolve. Prose that rests on
+literature rather than on a computation carries an UNVERIFIED marker and no citation, because no literature claim could be
+verified in the environment that produced this paper. The data are public daily return series of US stock portfolios
+(pinned by hash in the repository); nothing here is simulated in this paper, but the study is one market, one sample, and
+a small number of independent crises. See the Limitations section before citing anything.
+
+\section{Early-warning signals versus trailing volatility}
+The idea under test is that statistics of the cross-section of returns (eigenvalue concentration, absorption ratio),
+of persistent-homology landscapes, of Wasserstein distances between return distributions, or of Fisher-information spikes
+rise before large drawdowns, earlier or better than realised volatility does. That such signals work is
+{{unv:a common claim in the early-warning literature}} and is the hypothesis, not a finding here.
+
+\paragraph{Design} Scores use data through the evaluation day only; labels look at the next
+{{rec:rmtr_real_crisis_25.config.horizon|int}} trading days; ranks and fits use the past only. The random-matrix study
+covers {{rec:rmtr_real_crisis_25.metrics.n_days|int}} trading days with {{rec:rmtr_real_crisis_25.metrics.n_episodes["0.1"]|int}} drawdown
+episodes of at least the first threshold; the number of statistic and window specifications scored was
+{{rec:rmtr_real_crisis_25.metrics.n_specifications|int}} for that record and {{rec:tda_real_regime.metrics.n_tda_specifications_scored|int}} for the topological one, and no
+multiplicity correction is applied, so a nominally positive cell must be read as suggestive at most.
+
+{{tab:ew}}
+
+{{hook:p1_ew_tally}}
+
+{{fig:rmtr_roc}}
+
+\paragraph{Optimal transport} The Wasserstein statistic W1 had AUC {{rec:wass_real_market.metrics.auc["dd10|1931+|all_days"].auc.W1.auc|fix3}}
+against {{rec:wass_real_market.metrics.auc["dd10|1931+|all_days"].auc.rv21.auc|fix3}} for short-window volatility on the same sample; the paired
+difference was {{rec:wass_real_market.metrics.auc["dd10|1931+|all_days"].diff["W1 - rv21"].diff|fix3}} with a bootstrap interval from
+{{rec:wass_real_market.metrics.auc["dd10|1931+|all_days"].diff["W1 - rv21"].lo|fix3}} to
+{{rec:wass_real_market.metrics.auc["dd10|1931+|all_days"].diff["W1 - rv21"].hi|fix3}}.
+{{if rec:wass_real_market.metrics.auc["dd10|1931+|all_days"].diff["W1 - rv21"].lo > 0}}
+The interval excludes zero, so on this definition and sample the statistic carried information beyond short-window volatility;
+whether that generalises to other markets or definitions is not tested here.
+{{else}}
+The interval includes zero, so this study cannot distinguish the statistic from trailing volatility.
+{{endif}}
+
+{{fig:wass_auc}}
+
+\paragraph{Topology} {{tabref:tda}} asks whether adding a persistent-homology feature improves out-of-sample AUC over a
+volatility baseline, against a permutation null.
+{{if rec:tda_real_regime.metrics.incremental_logit["ports6_w50_h1_L1|rv"].perm_p < 0.05}}
+For the first specification the gain was nominally significant under the permutation test; with the number of
+specifications scored it should be read as suggestive.
+{{else}}
+For the first specification the gain was not distinguishable from the permutation null.
+{{endif}}
+
+{{tab:tda}}
+
+\paragraph{Fisher information} The Fisher-based trigger was compared with volatility through partial correlations of
+its score with forward drawdown, controlling for trailing volatility. For the first trigger variant the partial
+correlation was {{rec:fisher_real_trigger.metrics.correlations.fwd_dd.T1.partial_x_y_given_z.est|fix3}} (interval
+{{rec:fisher_real_trigger.metrics.correlations.fwd_dd.T1.partial_x_y_given_z.lo|fix3}} to
+{{rec:fisher_real_trigger.metrics.correlations.fwd_dd.T1.partial_x_y_given_z.hi|fix3}}) and for the second it was
+{{rec:fisher_real_trigger.metrics.correlations.fwd_dd.T2.partial_x_y_given_z.est|fix3}} (interval
+{{rec:fisher_real_trigger.metrics.correlations.fwd_dd.T2.partial_x_y_given_z.lo|fix3}} to
+{{rec:fisher_real_trigger.metrics.correlations.fwd_dd.T2.partial_x_y_given_z.hi|fix3}}).
+{{if rec:fisher_real_trigger.metrics.correlations.fwd_dd.T1.partial_x_y_given_z.lo > 0 and rec:fisher_real_trigger.metrics.correlations.fwd_dd.T2.partial_x_y_given_z.hi < 0}}
+Both variants have partial correlations of opposite sign with intervals excluding zero, which is not a consistent
+early-warning signal: one variant points the wrong way.
+{{else}}
+The variants do not both exclude zero with opposite signs; see the intervals.
+{{endif}}
+The trigger fired on about {{rec:fisher_real_trigger.metrics.alarm_base_rates.T1.alarm_day_fraction|pct1}} of days
+(first variant){{if rec:fisher_real_trigger.metrics.alarm_base_rates.T1.alarm_day_fraction > 0.05}}, far from a rare-event alarm{{endif}}.
+
+\paragraph{Reading the early-warning evidence}
+{{if rec:wass_real_market.metrics.auc["dd10|1931+|all_days"].diff["W1 - rv21"].lo > 0}}
+The Wasserstein statistic beats trailing volatility on a paired AUC comparison; the sample holds few independent crises.
+{{elif rec:fisher_real_trigger.metrics.correlations.fwd_dd.T1.partial_x_y_given_z.lo > 0}}
+No statistic beats trailing volatility on a paired AUC comparison with an interval excluding zero. One Fisher-trigger
+variant does show a small positive partial correlation with forward drawdown given volatility
+{{if rec:fisher_real_trigger.metrics.correlations.fwd_dd.T2.partial_x_y_given_z.hi < 0}}
+while the other variant's is negative{{endif}}; with this many specifications tried, that is at most suggestive.
+{{else}}
+None of the statistics tested beats trailing volatility with an interval excluding zero. This is a
+negative result for these definitions on this sample; it does not show the ideas fail elsewhere.
+{{endif}}
+
+\section{A decision-engine pipeline versus simple baselines}
+A typed-task decision engine produces calibrated probabilities, conformal sets and an abstain option; a policy turns them
+into an exposure between cash and fully invested, which is paper-traded daily over {{rec:decision_pipeline_backtest.metrics.strategies.bh.cost_0bps.n_days|int}}
+days ({{rec:decision_pipeline_backtest.config.end|str}} is the last day) with decisions every
+{{rec:decision_pipeline_backtest.config.decision_step_days|int}} days. {{rec:decision_pipeline_backtest.metrics.n_trials|int}} strategy variants were tried and
+the count is reported; the probability of backtest overfitting over those variants was
+{{rec:decision_pipeline_backtest.metrics.pbo.pbo|fix2}}.
+
+{{tab:pipeline}}
+
+{{tab:paired}}
+
+{{hook:p1_pipeline_tally}}
+{{if rec:decision_pipeline_backtest.metrics.strategies.eng_r1.mean_exposure < rec:decision_pipeline_backtest.metrics.strategies.tvt.mean_exposure}}
+The engine strategies run at lower average exposure than trailing-volatility targeting (for example
+{{rec:decision_pipeline_backtest.metrics.strategies.eng_r1.mean_exposure|pct0}} against
+{{rec:decision_pipeline_backtest.metrics.strategies.tvt.mean_exposure|pct0}}), so smaller drawdowns may mostly reflect lower exposure rather than timing.
+{{endif}}
+{{if rec:decision_pipeline_backtest.metrics.strategies.eng_r1.sharpe < rec:decision_pipeline_backtest.metrics.strategies.tvt.sharpe}}
+The primary engine strategy had a lower Sharpe ratio than trailing-volatility targeting.
+{{else}}
+The primary engine strategy had a Sharpe ratio at least that of trailing-volatility targeting, within wide intervals.
+{{endif}}
+
+{{fig:dpipe_sharpe}}
+
+\section{Portfolio construction versus equal weighting}
+Optimisers (minimum variance, risk parity, hierarchical risk parity, maximum Sharpe and others, with shrunk or sample
+covariances) were compared out of sample on monthly rebalances ({{rec:p5pf_real_oos_25.metrics.n_rebalances|int}} rebalance dates) of
+{{rec:p5pf_real_oos_25.config.n_assets|int}} value-weighted portfolios, with proportional costs and no market impact. {{rec:p5pf_real_oos_25.metrics.n_trials.candidates|int}}
+candidate optimisers were tried; the selected best by net Sharpe was {{rec:p5pf_real_oos_25.metrics.best_candidate_by_net_sharpe|str}}, and
+the probability of backtest overfitting across candidates was {{rec:p5pf_real_oos_25.metrics.pbo_candidates.pbo|fix2}}.
+
+{{tab:portfolio}}
+
+{{hook:p1_portfolio_tally}}
+{{if rec:p5pf_real_oos_25.metrics.strategies.minvar_ls_lw.vs_ew.boot_ci[0] > 0 and rec:p5pf_real_oos_25.metrics.strategies.minvar_ls_lw.dsr_active.n.dsr < 0.5}}
+The best candidate beats equal weighting in the paired test, but its active-return deflated Sharpe, which charges the number
+of candidates tried, is {{rec:p5pf_real_oos_25.metrics.strategies.minvar_ls_lw.dsr_active.n.dsr|sig2}}: the pairwise win is
+not evidence that a selected optimiser would have beaten equal weighting in advance.
+{{else}}
+The best candidate's paired test and its selection-adjusted deflated Sharpe do not tell the contradictory story seen
+elsewhere in this study; read {{tabref:portfolio}}.
+{{endif}}
+The plain deflated Sharpe tests only whether Sharpe exceeds zero; over a century of data every strategy including equal
+weighting passes it (equal-weight Sharpe {{rec:p5pf_real_oos_25.metrics.strategies.ew.stats.sharpe|fix2}}), which is why the active-return version is reported.
+
+{{fig:p5pf_sharpe}}
+
+\section{Limitations}
+\begin{itemize}
+\item One market and a few clusters of crises: the drawdown episodes concentrate in a handful of periods, so effective
+sample size is far below the day count. Intervals that exclude or include zero are statements about this sample.
+\item Specification counts are large (see above) and no multiplicity correction is applied to the early-warning tables.
+\item The decision-engine study covers a short paper-trading window with few independent crises and
+{{rec:decision_pipeline_backtest.metrics.n_trials|int}} variants tried; positions are applied at the decision day's close.
+\item Portfolio costs exclude market impact and short-selling fees, and survivorship in the French portfolios is
+{{unv:not established here}}.
+\item Public series are the latest pinned vintages; revisions can change results. Nothing here is investment advice.
+\item Negative results are conditional on the definitions tested; other definitions, markets or higher-frequency data are untested.
+\end{itemize}
+
+\section{Conclusion}
+{{if rec:wass_real_market.metrics.auc["dd10|1931+|all_days"].diff["W1 - rv21"].lo > 0}}
+One early-warning statistic cleared a paired comparison against trailing volatility; that is a single nominal success among
+many specifications and awaits replication on other data.
+{{else}}
+No early-warning statistic cleared a paired AUC comparison against trailing volatility.
+{{endif}}
+{{if val:p1_n_engine_wins == 0}}
+No engine variant had a positive paired Sharpe difference with an interval excluding zero against either simple baseline.
+{{else}}
+Some engine variants had a positive paired Sharpe difference with an interval excluding zero against a simple baseline; the
+tables show which, and the number of variants tried is reported.
+{{endif}}
+{{if val:p1_n_ew_paired_wins == 0}}
+No optimiser beat equal weighting in a paired test.
+{{elif val:p1_n_ew_survivors == 0}}
+Several optimisers beat equal weighting in a paired test, but none keeps a deflated Sharpe on active returns above the bar
+once the number of candidates tried is charged, so the apparent edge is not evidence of an edge known in advance.
+{{else}}
+Some optimisers beat equal weighting in a paired test and keep a deflated Sharpe on active returns above the bar; the
+table shows which.
+{{endif}}
+
+\section*{Record provenance}
+{{provenance}}
+
+\section*{References}
+{{references}}

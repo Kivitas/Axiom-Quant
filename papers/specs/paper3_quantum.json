@@ -1,0 +1,382 @@
+{
+ "id": "paper3_quantum",
+ "template": "paper3_quantum.tex.tmpl",
+ "records": {
+  "p7qfin_qae_scaling": {},
+  "p7qfin_qae_validation": {},
+  "p7qfin_qaoa": {},
+  "p7qfin_qubo_baselines": {},
+  "p7tnet_compress": {},
+  "p7tnet_pde": {
+   "optional": true
+  },
+  "p7tnet_pde_rank": {
+   "optional": true
+  }
+ },
+ "allowed_prose_numbers": [],
+ "allowed_math_numbers": [],
+ "allowed_words": [],
+ "figures": {
+  "qae_scaling": {
+   "file": "qfin_qae_scaling.png",
+   "record": "p7qfin_qae_scaling",
+   "caption": "Error versus number of amplitude-estimation applications (classically simulated), with Monte Carlo for comparison."
+  },
+  "qubo": {
+   "file": "qfin_qubo_methods.png",
+   "record": "p7qfin_qubo_baselines",
+   "caption": "Classical solvers on cardinality-constrained portfolio QUBO instances."
+  },
+  "qaoa": {
+   "file": "qfin_qaoa_scaling.png",
+   "record": "p7qfin_qaoa",
+   "caption": "QAOA (classically simulated statevector) versus depth and size."
+  },
+  "tnet": {
+   "file": "tnet_compress.png",
+   "record": "p7tnet_compress",
+   "caption": "Tensor-train compression of option-pricing arrays: parameters versus accuracy."
+  }
+ },
+ "tables": {
+  "queries": {
+   "caption": "Evaluations needed to reach a target error in the amplitude (not in price), from the fitted scaling laws. Units differ: Monte Carlo counts samples, the quantum columns count applications of the state-preparation circuit.",
+   "columns": [
+    "target error",
+    "Monte Carlo samples",
+    "MLAE applications",
+    "QAE (median error) applications"
+   ],
+   "align": "rrrr",
+   "rows": [
+    {
+     "foreach": [
+      {
+       "k": "0"
+      },
+      {
+       "k": "1"
+      },
+      {
+       "k": "2"
+      },
+      {
+       "k": "3"
+      }
+     ],
+     "cells": [
+      "{{rec:p7qfin_qae_scaling.metrics.queries_needed[<<k>>].eps_a|sig1}}",
+      "{{rec:p7qfin_qae_scaling.metrics.queries_needed[<<k>>].mc|sig3}}",
+      "{{rec:p7qfin_qae_scaling.metrics.queries_needed[<<k>>].mlae|sig3}}",
+      "{{rec:p7qfin_qae_scaling.metrics.queries_needed[<<k>>].qae_median|sig3}}"
+     ]
+    }
+   ]
+  },
+  "resources": {
+   "caption": "Resource counts for the amplitude-estimation circuit with uniformly-controlled-rotation loading. Formula counts, not transpiled; not hardware numbers.",
+   "columns": [
+    "loading qubits",
+    "total qubits",
+    "Grover calls",
+    "CX gates in one loading circuit",
+    "CX total (controlled gate undecomposed)"
+   ],
+   "align": "rrrrr",
+   "rows": [
+    {
+     "foreach": [
+      {
+       "k": "0"
+      },
+      {
+       "k": "4"
+      },
+      {
+       "k": "7"
+      }
+     ],
+     "cells": [
+      "{{rec:p7qfin_qae_scaling.metrics.resources[<<k>>].n|int}}",
+      "{{rec:p7qfin_qae_scaling.metrics.resources[<<k>>].total_qubits|int}}",
+      "{{rec:p7qfin_qae_scaling.metrics.resources[<<k>>].grover_calls|int}}",
+      "{{rec:p7qfin_qae_scaling.metrics.resources[<<k>>].cx_A|int}}",
+      "{{rec:p7qfin_qae_scaling.metrics.resources[<<k>>].cx_total_noMCZ|sig3}}"
+     ]
+    }
+   ]
+  },
+  "bias": {
+   "caption": "Discretisation error of the loaded payoff: the price implied by the loaded distribution against the closed-form Black-Scholes price, by number of qubits and truncation width.",
+   "columns": [
+    "truncation width",
+    "loading qubits",
+    "implied price",
+    "absolute error"
+   ],
+   "align": "rrrr",
+   "rows": [
+    {
+     "foreach": [
+      {
+       "k": "1"
+      },
+      {
+       "k": "3"
+      },
+      {
+       "k": "5"
+      },
+      {
+       "k": "7"
+      },
+      {
+       "k": "9"
+      },
+      {
+       "k": "11"
+      },
+      {
+       "k": "13"
+      },
+      {
+       "k": "15"
+      },
+      {
+       "k": "17"
+      },
+      {
+       "k": "19"
+      },
+      {
+       "k": "21"
+      },
+      {
+       "k": "23"
+      }
+     ],
+     "cells": [
+      "{{rec:p7qfin_qae_validation.metrics.bias_table[<<k>>].width|fix1}}",
+      "{{rec:p7qfin_qae_validation.metrics.bias_table[<<k>>].n|int}}",
+      "{{rec:p7qfin_qae_validation.metrics.bias_table[<<k>>].price_disc|fix3}}",
+      "{{rec:p7qfin_qae_validation.metrics.bias_table[<<k>>].abs_err|sci1}}"
+     ]
+    }
+   ],
+   "note": "Closed-form price for reference: {{rec:p7qfin_qae_validation.metrics.bs_price|fix4}}."
+  },
+  "qubo": {
+   "caption": "Classical solvers on random cardinality-constrained portfolio instances (factor covariance). Entries count instances solved to the exact optimum, or give the mean fraction of restarts reaching it.",
+   "columns": [
+    "assets",
+    "held",
+    "instances",
+    "greedy",
+    "greedy + swaps",
+    "exact MILP",
+    "annealing (swap moves)",
+    "simulated quantum annealing",
+    "uniform feasible sampling"
+   ],
+   "align": "rrrrrrrrr",
+   "rows": [
+    {
+     "foreach": [
+      {
+       "k": "0"
+      },
+      {
+       "k": "1"
+      },
+      {
+       "k": "2"
+      },
+      {
+       "k": "3"
+      },
+      {
+       "k": "4"
+      }
+     ],
+     "cells": [
+      "{{rec:p7qfin_qubo_baselines.metrics.rows[<<k>>].n|int}}",
+      "{{rec:p7qfin_qubo_baselines.metrics.rows[<<k>>].K|int}}",
+      "{{rec:p7qfin_qubo_baselines.metrics.rows[<<k>>].instances|len}}",
+      "{{rec:p7qfin_qubo_baselines.metrics.rows[<<k>>].instances[*].greedy_ok|count_true}}",
+      "{{rec:p7qfin_qubo_baselines.metrics.rows[<<k>>].instances[*].greedy_swap_ok|count_true}}",
+      "{{rec:p7qfin_qubo_baselines.metrics.rows[<<k>>].instances[*].milp_ok|count_true}}",
+      "{{rec:p7qfin_qubo_baselines.metrics.rows[<<k>>].instances[*].sa_swap_success|mean|fix2}}",
+      "{{rec:p7qfin_qubo_baselines.metrics.rows[<<k>>].instances[*].sqa_success|mean|fix2}}",
+      "{{rec:p7qfin_qubo_baselines.metrics.rows[<<k>>].instances[*].uniform_success_feasible|mean|sig2}}"
+     ]
+    }
+   ]
+  },
+  "qaoa": {
+   "caption": "QAOA on the same portfolio QUBO (exact statevector simulation, deepest depth tried). Probability of sampling the optimum, against uniform sampling over all bitstrings and over feasible portfolios.",
+   "columns": [
+    "assets",
+    "held",
+    "depth",
+    "QAOA P(optimum)",
+    "uniform, all",
+    "uniform, feasible",
+    "QAOA P(feasible)"
+   ],
+   "align": "rrrrrrr",
+   "rows": [
+    {
+     "foreach": [
+      {
+       "k": "0"
+      },
+      {
+       "k": "1"
+      },
+      {
+       "k": "2"
+      },
+      {
+       "k": "3"
+      },
+      {
+       "k": "4"
+      },
+      {
+       "k": "5"
+      },
+      {
+       "k": "6"
+      },
+      {
+       "k": "7"
+      },
+      {
+       "k": "8"
+      }
+     ],
+     "cells": [
+      "{{rec:p7qfin_qaoa.metrics.rows[<<k>>].n|int}}",
+      "{{rec:p7qfin_qaoa.metrics.rows[<<k>>].K|int}}",
+      "{{rec:p7qfin_qaoa.metrics.rows[<<k>>].qaoa[-1].p|int}}",
+      "{{rec:p7qfin_qaoa.metrics.rows[<<k>>].qaoa[-1].p_opt|sig2}}",
+      "{{rec:p7qfin_qaoa.metrics.rows[<<k>>].uniform_p_opt_all|sig2}}",
+      "{{rec:p7qfin_qaoa.metrics.rows[<<k>>].uniform_p_opt_feasible|sig2}}",
+      "{{rec:p7qfin_qaoa.metrics.rows[<<k>>].qaoa[-1].p_feas|fix2}}"
+     ]
+    }
+   ]
+  },
+  "tt": {
+   "caption": "Tensor-train (quantum-inspired, fully classical) compression of d-asset option-pricing value arrays at loose and tight accuracy targets.",
+   "columns": [
+    "array",
+    "dense entries",
+    "parameters (loose)",
+    "compression (loose)",
+    "parameters (tight)",
+    "compression (tight)"
+   ],
+   "align": "lrrrrr",
+   "rows": [
+    {
+     "foreach": [
+      {
+       "k": "0"
+      },
+      {
+       "k": "1"
+      },
+      {
+       "k": "2"
+      },
+      {
+       "k": "3"
+      },
+      {
+       "k": "4"
+      },
+      {
+       "k": "5"
+      }
+     ],
+     "cells": [
+      "{{rec:p7tnet_compress.metrics.cases[<<k>>].kind|str}}",
+      "{{rec:p7tnet_compress.metrics.cases[<<k>>].dense_size|int}}",
+      "{{rec:p7tnet_compress.metrics.cases[<<k>>].eps_rows[0].nparams|int}}",
+      "{{rec:p7tnet_compress.metrics.cases[<<k>>].dense_size|div:rec:p7tnet_compress.metrics.cases[<<k>>].eps_rows[0].nparams|sig3}}",
+      "{{rec:p7tnet_compress.metrics.cases[<<k>>].eps_rows[-1].nparams|int}}",
+      "{{rec:p7tnet_compress.metrics.cases[<<k>>].dense_size|div:rec:p7tnet_compress.metrics.cases[<<k>>].eps_rows[-1].nparams|sig3}}"
+     ]
+    }
+   ]
+  },
+  "qtt": {
+   "caption": "Quantised tensor trains for one-dimensional functions: bond rank needed at machine-precision accuracy.",
+   "columns": [
+    "function",
+    "grid points",
+    "max bond rank",
+    "parameters",
+    "relative error"
+   ],
+   "align": "lrrrr",
+   "rows": [
+    {
+     "foreach": [
+      {
+       "k": "0"
+      },
+      {
+       "k": "1"
+      },
+      {
+       "k": "2"
+      },
+      {
+       "k": "3"
+      },
+      {
+       "k": "4"
+      },
+      {
+       "k": "20"
+      },
+      {
+       "k": "21"
+      },
+      {
+       "k": "22"
+      },
+      {
+       "k": "23"
+      },
+      {
+       "k": "24"
+      }
+     ],
+     "cells": [
+      "{{rec:p7tnet_compress.metrics.qtt[<<k>>].function|str}}",
+      "{{rec:p7tnet_compress.metrics.qtt[<<k>>].dense_size|int}}",
+      "{{rec:p7tnet_compress.metrics.qtt[<<k>>].max_rank|int}}",
+      "{{rec:p7tnet_compress.metrics.qtt[<<k>>].nparams|int}}",
+      "{{rec:p7tnet_compress.metrics.qtt[<<k>>].rel_err|sci1}}"
+     ]
+    }
+   ]
+  }
+ },
+ "references": [
+  {
+   "key": "LIMITATIONS",
+   "text": "AXIOM LIMITATIONS.md, quantum and tensor-network items (internal document).",
+   "verified": true
+  },
+  {
+   "key": "CONTRIBUTING",
+   "text": "AXIOM docs/CONTRIBUTING.md, Phase 7 addendum on classical simulation and baselines (internal document).",
+   "verified": true
+  }
+ ]
+}
