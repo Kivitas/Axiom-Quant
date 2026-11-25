@@ -32,3 +32,11 @@ user's own API key, or (b) a file the user uploads for analysis.**
 - A test that every provider adapter raises (not returns data) when the key is missing or the request fails.
 - A test that uploaded-file provenance (SHA-256, name, time) is attached to every derived output.
 - A CI check that no API key or token pattern appears anywhere in git history or logs.
+
+## Owner decisions (2026-11-25)
+- **Providers:** all of them (FRED, Alpha Vantage, Tiingo, Polygon, and others added as adapters); each needs the user's own key.
+- **Simulation Lab: YES, permanently marked.** It is a separate area; opening it first shows a blocking notice that its output is **not real
+  market data**. Every chart carries a "SIMULATION - not market data" watermark. Two modes only: (a) pure simulation on parameters the user types;
+  (b) **simulation on real data** (provider/uploaded series replayed through a simulator, e.g. paper trading), where the data panel shows its
+  provider provenance and the result is labelled "simulated trading on real data - no real orders". Output of either mode is never exported
+  or displayed as provider or uploaded data.
