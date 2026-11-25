@@ -10,3 +10,4 @@ data/raw/
 data/decisions/
 engine/target/
 *.whl
+docs/site/
