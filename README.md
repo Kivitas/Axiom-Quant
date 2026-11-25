@@ -99,6 +99,11 @@ axiom/
   statphys/    Ising and Potts samplers and analysis
   mc/          QMC (Sobol + scrambling + Brownian bridge), Greeks
   rmt/         random matrix theory
+  decide/ execution/ portfolio/ decision pipeline (RHEN + Arlo head), execution, portfolio construction
+  lob/ formal/ Python reference order book, Z3 specification (Rust engine is in engine/)
+  quantum/ games/ gauge/ QAE, QUBO/QAOA, tensor networks; game theory; gauge and Feynman analogies
+  paper/       number-bound paper builder (papers/ holds templates, specs and generated output)
+  app/         dashboard server, uploads, analyses, Simulation Lab, static frontend
   viz/         figures from recorded results only
 benchmarks/    run_all.py, phase2_*.py and recorded results (JSON)
 scripts/       build_report.py

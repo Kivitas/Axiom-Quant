@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below. Authorship fields are placeholders until the owner sets them."
+title: "AXIOM: a quantitative research platform with recorded, reproducible results"
+type: software
+authors:
+  - name: "AXIOM contributors"
+license: MIT
+repository-code: "UNSET: add the GitHub URL when published"
+abstract: "Research code for pricing, statistical physics, econometrics, decision engines, a verified order-book specification, quantum-inspired methods and a no-fabricated-data dashboard. Many results are negative and are reported as such."
