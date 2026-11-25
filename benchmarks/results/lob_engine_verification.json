@@ -1,0 +1,254 @@
+{
+  "code_version": "aa697eba2fe90aa7082928f068c313ec9f3c5d48",
+  "config": {
+    "flow": "SIMULATED order flow (Hawkes arrivals, random-walk mid, random event mix); not market data",
+    "quick": false,
+    "what": "cargo test + differential"
+  },
+  "created_utc": "2026-11-24T10:29:35+00:00",
+  "environment": {
+    "numpy": "2.5.5",
+    "platform": "Linux-6.18.44-fc-v819-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "scipy": "1.18.1"
+  },
+  "metrics": {
+    "cargo_test": {
+      "binaries": [
+        {
+          "binary": "unittests",
+          "failed": 0,
+          "passed": 7,
+          "tests": {
+            "mpmc::tests::fifo_single_thread_and_full": "ok",
+            "mpmc::tests::layout_cache_line_padding": "ok",
+            "mpmc::tests::multi_thread_no_loss_no_dup": "ok",
+            "spsc::tests::drops_remaining_items": "ok",
+            "spsc::tests::fifo_and_full": "ok",
+            "spsc::tests::layout_cache_line_padding": "ok",
+            "spsc::tests::threaded_transfer_preserves_order": "ok"
+          }
+        },
+        {
+          "binary": "unittests",
+          "failed": 0,
+          "passed": 0,
+          "tests": {}
+        },
+        {
+          "binary": "unittests",
+          "failed": 0,
+          "passed": 0,
+          "tests": {}
+        },
+        {
+          "binary": "tests/alloc.rs",
+          "failed": 0,
+          "passed": 1,
+          "tests": {
+            "process_does_not_allocate": "ok"
+          }
+        },
+        {
+          "binary": "tests/fuzz.rs",
+          "failed": 0,
+          "passed": 2,
+          "tests": {
+            "mutational_fuzz_engine_never_panics_and_keeps_invariants": "ok",
+            "parser_fuzz_never_panics": "ok"
+          }
+        },
+        {
+          "binary": "tests/loom_queues.rs",
+          "failed": 0,
+          "passed": 0,
+          "tests": {}
+        },
+        {
+          "binary": "tests/properties.rs",
+          "failed": 0,
+          "passed": 8,
+          "tests": {
+            "deterministic_replay": "ok",
+            "ioc_fok_semantics": "ok",
+            "never_crossed_fifo_structure": "ok",
+            "price_time_priority": "ok",
+            "quantity_conservation_and_fill_bounds": "ok",
+            "rejects_are_clean": "ok",
+            "replace_priority_rule": "ok",
+            "small_pool_exhaustion": "ok"
+          }
+        },
+        {
+          "binary": "tests/semantics.rs",
+          "failed": 0,
+          "passed": 3,
+          "tests": {
+            "fifo_and_partial_fill_at_maker_price": "ok",
+            "fok_post_only_market_and_errors": "ok",
+            "replace_rules": "ok"
+          }
+        },
+        {
+          "binary": "tests/simd_props.rs",
+          "failed": 0,
+          "passed": 0,
+          "tests": {
+            "bitmap_scans_match_scalar": "ok",
+            "notional_sum_matches_scalar": "ok"
+          }
+        }
+      ],
+      "clippy_returncode": 0,
+      "clippy_warnings": 0,
+      "failed": 0,
+      "passed": 21,
+      "returncode": 0,
+      "skipped": false
+    },
+    "differential": {
+      "all_identical": true,
+      "flow_label": "SIMULATED order flow (Hawkes arrivals, random-walk mid, random event mix); not market data",
+      "runs": [
+        {
+          "fills": 1386,
+          "identical": true,
+          "input_events": 3954,
+          "output_kinds": {
+            "ack": 2477,
+            "cancel": 715,
+            "fill": 1386,
+            "reduce": 3,
+            "reject": 936,
+            "snap": 40
+          },
+          "output_lines": 5557,
+          "seed": 0,
+          "snapshots": 40
+        },
+        {
+          "fills": 1504,
+          "identical": true,
+          "input_events": 4328,
+          "output_kinds": {
+            "ack": 2737,
+            "cancel": 815,
+            "fill": 1504,
+            "reduce": 3,
+            "reject": 991,
+            "snap": 43
+          },
+          "output_lines": 6093,
+          "seed": 1,
+          "snapshots": 43
+        },
+        {
+          "fills": 1850,
+          "identical": true,
+          "input_events": 4915,
+          "output_kinds": {
+            "ack": 3113,
+            "cancel": 840,
+            "fill": 1850,
+            "reduce": 2,
+            "reject": 1200,
+            "snap": 49
+          },
+          "output_lines": 7054,
+          "seed": 2,
+          "snapshots": 49
+        },
+        {
+          "fills": 1745,
+          "identical": true,
+          "input_events": 4744,
+          "output_kinds": {
+            "ack": 2965,
+            "cancel": 845,
+            "fill": 1745,
+            "reduce": 3,
+            "reject": 1183,
+            "snap": 47
+          },
+          "output_lines": 6788,
+          "seed": 3,
+          "snapshots": 47
+        },
+        {
+          "fills": 1513,
+          "identical": true,
+          "input_events": 4230,
+          "output_kinds": {
+            "ack": 2707,
+            "cancel": 779,
+            "fill": 1513,
+            "reduce": 7,
+            "reject": 966,
+            "snap": 42
+          },
+          "output_lines": 6014,
+          "seed": 4,
+          "snapshots": 42
+        },
+        {
+          "fills": 1605,
+          "identical": true,
+          "input_events": 4612,
+          "output_kinds": {
+            "ack": 2889,
+            "cancel": 838,
+            "fill": 1605,
+            "reduce": 3,
+            "reject": 1114,
+            "snap": 46
+          },
+          "output_lines": 6495,
+          "seed": 5,
+          "snapshots": 46
+        },
+        {
+          "fills": 1531,
+          "identical": true,
+          "input_events": 4239,
+          "output_kinds": {
+            "ack": 2716,
+            "cancel": 767,
+            "fill": 1531,
+            "reduce": 3,
+            "reject": 967,
+            "snap": 42
+          },
+          "output_lines": 6026,
+          "seed": 6,
+          "snapshots": 42
+        },
+        {
+          "fills": 1609,
+          "identical": true,
+          "input_events": 4498,
+          "output_kinds": {
+            "ack": 2796,
+            "cancel": 794,
+            "fill": 1609,
+            "reduce": 3,
+            "reject": 1117,
+            "snap": 45
+          },
+          "output_lines": 6364,
+          "seed": 7,
+          "snapshots": 45
+        }
+      ],
+      "total_output_lines": 50391
+    },
+    "wall_s": 3.1508877277374268
+  },
+  "name": "lob_engine_verification",
+  "provenance": {
+    "note": "Rust-vs-Python differential on Hawkes-driven simulated flow; cargo test counts",
+    "seed": 12345,
+    "source": "AXIOM lob_engine (Rust engine + Python oracle), simulated order flow",
+    "synthetic": true
+  },
+  "run_id": "f93086e35be2"
+}

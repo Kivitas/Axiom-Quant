@@ -1,0 +1,106 @@
+{
+  "code_version": "aa697eba2fe90aa7082928f068c313ec9f3c5d48",
+  "config": {
+    "flow": "SIMULATED order flow (Hawkes arrivals, random-walk mid, random event mix); not market data",
+    "quick": false,
+    "what": "mutation check"
+  },
+  "created_utc": "2026-11-24T10:30:38+00:00",
+  "environment": {
+    "numpy": "2.5.5",
+    "platform": "Linux-6.18.44-fc-v819-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "scipy": "1.18.1"
+  },
+  "metrics": {
+    "all_caught": true,
+    "mutants": {
+      "mutant_fifo": {
+        "caught_by_differential": true,
+        "caught_by_rust_tests": true,
+        "description": "new order joins the HEAD of its level queue (LIFO)",
+        "differential_detail": {
+          "first_mismatch_line": 100,
+          "seed": 0
+        },
+        "rust_tests_failed": [
+          "fifo_and_partial_fill_at_maker_price",
+          "mutational_fuzz_engine_never_panics_and_keeps_invariants",
+          "never_crossed_fifo_structure",
+          "replace_priority_rule",
+          "replace_rules",
+          "small_pool_exhaustion"
+        ]
+      },
+      "mutant_ioc": {
+        "caught_by_differential": true,
+        "caught_by_rust_tests": true,
+        "description": "IOC remainder rests on the book instead of being cancelled",
+        "differential_detail": {
+          "first_mismatch_line": 349,
+          "seed": 0
+        },
+        "rust_tests_failed": [
+          "ioc_fok_semantics",
+          "mutational_fuzz_engine_never_panics_and_keeps_invariants",
+          "small_pool_exhaustion"
+        ]
+      },
+      "mutant_lock": {
+        "caught_by_differential": true,
+        "caught_by_rust_tests": true,
+        "description": "matching uses strict < / > so a crossing limit at the touch price rests (locked book)",
+        "differential_detail": {
+          "first_mismatch_line": 197,
+          "seed": 0
+        },
+        "rust_tests_failed": [
+          "ioc_fok_semantics",
+          "mutational_fuzz_engine_never_panics_and_keeps_invariants",
+          "never_crossed_fifo_structure",
+          "replace_rules",
+          "small_pool_exhaustion"
+        ]
+      },
+      "mutant_price": {
+        "caught_by_differential": true,
+        "caught_by_rust_tests": true,
+        "description": "fills execute at the taker's limit price instead of the maker's price",
+        "differential_detail": {
+          "first_mismatch_line": 170,
+          "seed": 0
+        },
+        "rust_tests_failed": [
+          "fifo_and_partial_fill_at_maker_price",
+          "mutational_fuzz_engine_never_panics_and_keeps_invariants",
+          "price_time_priority",
+          "small_pool_exhaustion"
+        ]
+      },
+      "mutant_prio": {
+        "caught_by_differential": true,
+        "caught_by_rust_tests": true,
+        "description": "replace keeps time priority even when the size is increased",
+        "differential_detail": {
+          "first_mismatch_line": 411,
+          "seed": 2
+        },
+        "rust_tests_failed": [
+          "mutational_fuzz_engine_never_panics_and_keeps_invariants",
+          "quantity_conservation_and_fill_bounds",
+          "replace_priority_rule",
+          "replace_rules",
+          "small_pool_exhaustion"
+        ]
+      }
+    }
+  },
+  "name": "lob_engine_mutants",
+  "provenance": {
+    "note": "deliberate bugs in feature-gated copies",
+    "seed": 12345,
+    "source": "AXIOM lob_engine (Rust engine + Python oracle), simulated order flow",
+    "synthetic": true
+  },
+  "run_id": "3f352c2df7f8"
+}

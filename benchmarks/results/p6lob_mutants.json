@@ -1,0 +1,1988 @@
+{
+  "code_version": "3002343b5454f4bcc8221d115ff8ddc9e6c2f993+dirty",
+  "config": {
+    "P": 4,
+    "QMAX": 3,
+    "bmc_N": 3,
+    "hypothesis_budget": 400,
+    "hypothesis_max_events": 8,
+    "hypothesis_seeds": [
+      11,
+      22,
+      33,
+      44,
+      55
+    ],
+    "k": 3,
+    "quick": false
+  },
+  "created_utc": "2026-11-24T10:16:42+00:00",
+  "environment": {
+    "numpy": "2.5.5",
+    "platform": "Linux-6.18.44-fc-v819-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "scipy": "1.18.1"
+  },
+  "metrics": {
+    "control_correct_spec": [
+      {
+        "caught": false,
+        "examples_run": 400,
+        "seed": 11
+      },
+      {
+        "caught": false,
+        "examples_run": 400,
+        "seed": 22
+      },
+      {
+        "caught": false,
+        "examples_run": 400,
+        "seed": 33
+      },
+      {
+        "caught": false,
+        "examples_run": 400,
+        "seed": 44
+      },
+      {
+        "caught": false,
+        "examples_run": 400,
+        "seed": 55
+      }
+    ],
+    "mutants": [
+      {
+        "correct_spec_clean": true,
+        "events": [
+          [
+            "limit",
+            "B",
+            2,
+            2,
+            "GTC"
+          ],
+          [
+            "limit",
+            "S",
+            1,
+            3,
+            "GTC"
+          ],
+          [
+            "limit",
+            "S",
+            3,
+            3,
+            "GTC"
+          ]
+        ],
+        "hypothesis": {
+          "budget": 400,
+          "n_caught": 5,
+          "n_seeds": 5,
+          "runs": [
+            {
+              "caught": true,
+              "examples_run": 55,
+              "seed": 11
+            },
+            {
+              "caught": true,
+              "examples_run": 102,
+              "seed": 22
+            },
+            {
+              "caught": true,
+              "examples_run": 61,
+              "seed": 33
+            },
+            {
+              "caught": true,
+              "examples_run": 61,
+              "seed": 44
+            },
+            {
+              "caught": true,
+              "examples_run": 21,
+              "seed": 55
+            }
+          ]
+        },
+        "mutation": "fill_at_incoming_price",
+        "one_step": {
+          "I0": "proved",
+          "I1": "proved",
+          "I2": "proved",
+          "I3": "counterexample",
+          "I4": "counterexample",
+          "I5": "counterexample",
+          "I6": "proved",
+          "I7": "proved"
+        },
+        "one_step_example": {
+          "event": [
+            "limit",
+            "S",
+            1,
+            3,
+            "IOC"
+          ],
+          "pre": {
+            "asks": [
+              [
+                3,
+                5,
+                1
+              ],
+              [
+                4,
+                3,
+                2
+              ],
+              [
+                4,
+                4,
+                2
+              ]
+            ],
+            "bids": [
+              [
+                2,
+                1,
+                1
+              ],
+              [
+                2,
+                2,
+                1
+              ],
+              [
+                2,
+                6,
+                2
+              ]
+            ],
+            "nxt": 7
+          },
+          "property": "I3",
+          "replay_violated": [
+            "I3",
+            "I4"
+          ]
+        },
+        "replay_confirmed": true,
+        "replay_violated": [
+          "I3",
+          "I4"
+        ],
+        "trace": [
+          {
+            "cancelled": 0,
+            "event": [
+              "limit",
+              "B",
+              2,
+              2,
+              "GTC"
+            ],
+            "fills": [],
+            "post": {
+              "asks": [],
+              "bids": [
+                [
+                  2,
+                  0,
+                  2
+                ]
+              ],
+              "nxt": 1
+            },
+            "pre": {
+              "asks": [],
+              "bids": [],
+              "nxt": 0
+            },
+            "rested": 2,
+            "violated": []
+          },
+          {
+            "cancelled": 0,
+            "event": [
+              "limit",
+              "S",
+              1,
+              3,
+              "GTC"
+            ],
+            "fills": [
+              [
+                0,
+                1,
+                2
+              ]
+            ],
+            "post": {
+              "asks": [
+                [
+                  1,
+                  1,
+                  1
+                ]
+              ],
+              "bids": [],
+              "nxt": 2
+            },
+            "pre": {
+              "asks": [],
+              "bids": [
+                [
+                  2,
+                  0,
+                  2
+                ]
+              ],
+              "nxt": 1
+            },
+            "rested": 1,
+            "violated": [
+              "I3",
+              "I4"
+            ]
+          },
+          {
+            "cancelled": 0,
+            "event": [
+              "limit",
+              "S",
+              3,
+              3,
+              "GTC"
+            ],
+            "fills": [],
+            "post": {
+              "asks": [
+                [
+                  1,
+                  1,
+                  1
+                ],
+                [
+                  3,
+                  2,
+                  3
+                ]
+              ],
+              "bids": [],
+              "nxt": 3
+            },
+            "pre": {
+              "asks": [
+                [
+                  1,
+                  1,
+                  1
+                ]
+              ],
+              "bids": [],
+              "nxt": 2
+            },
+            "rested": 3,
+            "violated": []
+          }
+        ],
+        "z3_caught": true,
+        "z3_result": "counterexample",
+        "z3_seconds": 0.3014965139998367,
+        "z3_violated": [
+          "I3",
+          "I4"
+        ]
+      },
+      {
+        "correct_spec_clean": true,
+        "events": [
+          [
+            "limit",
+            "B",
+            3,
+            1,
+            "GTC"
+          ],
+          [
+            "limit",
+            "B",
+            3,
+            1,
+            "GTC"
+          ],
+          [
+            "market",
+            "S",
+            1
+          ]
+        ],
+        "hypothesis": {
+          "budget": 400,
+          "n_caught": 5,
+          "n_seeds": 5,
+          "runs": [
+            {
+              "caught": true,
+              "examples_run": 34,
+              "seed": 11
+            },
+            {
+              "caught": true,
+              "examples_run": 118,
+              "seed": 22
+            },
+            {
+              "caught": true,
+              "examples_run": 105,
+              "seed": 33
+            },
+            {
+              "caught": true,
+              "examples_run": 15,
+              "seed": 44
+            },
+            {
+              "caught": true,
+              "examples_run": 116,
+              "seed": 55
+            }
+          ]
+        },
+        "mutation": "lifo_in_level",
+        "one_step": {
+          "I0": "proved",
+          "I1": "proved",
+          "I2": "proved",
+          "I3": "proved",
+          "I4": "proved",
+          "I5": "counterexample",
+          "I6": "proved",
+          "I7": "proved"
+        },
+        "one_step_example": {
+          "event": [
+            "limit",
+            "S",
+            2,
+            2,
+            "IOC"
+          ],
+          "pre": {
+            "asks": [],
+            "bids": [
+              [
+                1,
+                0,
+                1
+              ],
+              [
+                3,
+                1,
+                1
+              ],
+              [
+                3,
+                2,
+                3
+              ]
+            ],
+            "nxt": 5
+          },
+          "property": "I5",
+          "replay_violated": [
+            "I5"
+          ]
+        },
+        "replay_confirmed": true,
+        "replay_violated": [
+          "I5"
+        ],
+        "trace": [
+          {
+            "cancelled": 0,
+            "event": [
+              "limit",
+              "B",
+              3,
+              1,
+              "GTC"
+            ],
+            "fills": [],
+            "post": {
+              "asks": [],
+              "bids": [
+                [
+                  3,
+                  0,
+                  1
+                ]
+              ],
+              "nxt": 1
+            },
+            "pre": {
+              "asks": [],
+              "bids": [],
+              "nxt": 0
+            },
+            "rested": 1,
+            "violated": []
+          },
+          {
+            "cancelled": 0,
+            "event": [
+              "limit",
+              "B",
+              3,
+              1,
+              "GTC"
+            ],
+            "fills": [],
+            "post": {
+              "asks": [],
+              "bids": [
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  1
+                ]
+              ],
+              "nxt": 2
+            },
+            "pre": {
+              "asks": [],
+              "bids": [
+                [
+                  3,
+                  0,
+                  1
+                ]
+              ],
+              "nxt": 1
+            },
+            "rested": 1,
+            "violated": []
+          },
+          {
+            "cancelled": 0,
+            "event": [
+              "market",
+              "S",
+              1
+            ],
+            "fills": [
+              [
+                1,
+                3,
+                1
+              ]
+            ],
+            "post": {
+              "asks": [],
+              "bids": [
+                [
+                  3,
+                  0,
+                  1
+                ]
+              ],
+              "nxt": 3
+            },
+            "pre": {
+              "asks": [],
+              "bids": [
+                [
+                  3,
+                  0,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  1
+                ]
+              ],
+              "nxt": 2
+            },
+            "rested": 0,
+            "violated": [
+              "I5"
+            ]
+          }
+        ],
+        "z3_caught": true,
+        "z3_result": "counterexample",
+        "z3_seconds": 0.2599625020000076,
+        "z3_violated": [
+          "I5"
+        ]
+      },
+      {
+        "correct_spec_clean": true,
+        "events": [
+          [
+            "limit",
+            "B",
+            2,
+            3,
+            "GTC"
+          ],
+          [
+            "limit",
+            "S",
+            2,
+            1,
+            "GTC"
+          ],
+          [
+            "limit",
+            "B",
+            1,
+            3,
+            "IOC"
+          ]
+        ],
+        "hypothesis": {
+          "budget": 400,
+          "n_caught": 5,
+          "n_seeds": 5,
+          "runs": [
+            {
+              "caught": true,
+              "examples_run": 35,
+              "seed": 11
+            },
+            {
+              "caught": true,
+              "examples_run": 152,
+              "seed": 22
+            },
+            {
+              "caught": true,
+              "examples_run": 62,
+              "seed": 33
+            },
+            {
+              "caught": true,
+              "examples_run": 86,
+              "seed": 44
+            },
+            {
+              "caught": true,
+              "examples_run": 91,
+              "seed": 55
+            }
+          ]
+        },
+        "mutation": "locked_book_allowed",
+        "one_step": {
+          "I0": "proved",
+          "I1": "counterexample",
+          "I2": "proved",
+          "I3": "proved",
+          "I4": "proved",
+          "I5": "proved",
+          "I6": "proved",
+          "I7": "proved"
+        },
+        "one_step_example": {
+          "event": [
+            "limit",
+            "S",
+            1,
+            2,
+            "GTC"
+          ],
+          "pre": {
+            "asks": [
+              [
+                2,
+                2,
+                1
+              ],
+              [
+                3,
+                0,
+                3
+              ]
+            ],
+            "bids": [
+              [
+                1,
+                3,
+                3
+              ],
+              [
+                1,
+                4,
+                1
+              ],
+              [
+                1,
+                5,
+                1
+              ]
+            ],
+            "nxt": 6
+          },
+          "property": "I1",
+          "replay_violated": [
+            "I1"
+          ]
+        },
+        "replay_confirmed": true,
+        "replay_violated": [
+          "I1"
+        ],
+        "trace": [
+          {
+            "cancelled": 0,
+            "event": [
+              "limit",
+              "B",
+              2,
+              3,
+              "GTC"
+            ],
+            "fills": [],
+            "post": {
+              "asks": [],
+              "bids": [
+                [
+                  2,
+                  0,
+                  3
+                ]
+              ],
+              "nxt": 1
+            },
+            "pre": {
+              "asks": [],
+              "bids": [],
+              "nxt": 0
+            },
+            "rested": 3,
+            "violated": []
+          },
+          {
+            "cancelled": 0,
+            "event": [
+              "limit",
+              "S",
+              2,
+              1,
+              "GTC"
+            ],
+            "fills": [],
+            "post": {
+              "asks": [
+                [
+                  2,
+                  1,
+                  1
+                ]
+              ],
+              "bids": [
+                [
+                  2,
+                  0,
+                  3
+                ]
+              ],
+              "nxt": 2
+            },
+            "pre": {
+              "asks": [],
+              "bids": [
+                [
+                  2,
+                  0,
+                  3
+                ]
+              ],
+              "nxt": 1
+            },
+            "rested": 1,
+            "violated": [
+              "I1"
+            ]
+          },
+          {
+            "cancelled": 3,
+            "event": [
+              "limit",
+              "B",
+              1,
+              3,
+              "IOC"
+            ],
+            "fills": [],
+            "post": {
+              "asks": [
+                [
+                  2,
+                  1,
+                  1
+                ]
+              ],
+              "bids": [
+                [
+                  2,
+                  0,
+                  3
+                ]
+              ],
+              "nxt": 3
+            },
+            "pre": {
+              "asks": [
+                [
+                  2,
+                  1,
+                  1
+                ]
+              ],
+              "bids": [
+                [
+                  2,
+                  0,
+                  3
+                ]
+              ],
+              "nxt": 2
+            },
+            "rested": 0,
+            "violated": [
+              "I1"
+            ]
+          }
+        ],
+        "z3_caught": true,
+        "z3_result": "counterexample",
+        "z3_seconds": 0.32764794500008065,
+        "z3_violated": [
+          "I1"
+        ]
+      },
+      {
+        "correct_spec_clean": true,
+        "events": [
+          [
+            "limit",
+            "B",
+            1,
+            1,
+            "GTC"
+          ],
+          [
+            "limit",
+            "B",
+            1,
+            1,
+            "IOC"
+          ],
+          [
+            "limit",
+            "B",
+            1,
+            1,
+            "IOC"
+          ]
+        ],
+        "hypothesis": {
+          "budget": 400,
+          "n_caught": 5,
+          "n_seeds": 5,
+          "runs": [
+            {
+              "caught": true,
+              "examples_run": 8,
+              "seed": 11
+            },
+            {
+              "caught": true,
+              "examples_run": 4,
+              "seed": 22
+            },
+            {
+              "caught": true,
+              "examples_run": 11,
+              "seed": 33
+            },
+            {
+              "caught": true,
+              "examples_run": 35,
+              "seed": 44
+            },
+            {
+              "caught": true,
+              "examples_run": 22,
+              "seed": 55
+            }
+          ]
+        },
+        "mutation": "ioc_remainder_rests",
+        "one_step": {
+          "I0": "proved",
+          "I1": "proved",
+          "I2": "proved",
+          "I3": "proved",
+          "I4": "proved",
+          "I5": "proved",
+          "I6": "proved",
+          "I7": "counterexample"
+        },
+        "one_step_example": {
+          "event": [
+            "limit",
+            "S",
+            2,
+            2,
+            "IOC"
+          ],
+          "pre": {
+            "asks": [
+              [
+                4,
+                0,
+                1
+              ],
+              [
+                4,
+                1,
+                3
+              ]
+            ],
+            "bids": [
+              [
+                1,
+                4,
+                3
+              ],
+              [
+                1,
+                5,
+                3
+              ],
+              [
+                3,
+                3,
+                1
+              ]
+            ],
+            "nxt": 6
+          },
+          "property": "I7",
+          "replay_violated": [
+            "I7"
+          ]
+        },
+        "replay_confirmed": true,
+        "replay_violated": [
+          "I7"
+        ],
+        "trace": [
+          {
+            "cancelled": 0,
+            "event": [
+              "limit",
+              "B",
+              1,
+              1,
+              "GTC"
+            ],
+            "fills": [],
+            "post": {
+              "asks": [],
+              "bids": [
+                [
+                  1,
+                  0,
+                  1
+                ]
+              ],
+              "nxt": 1
+            },
+            "pre": {
+              "asks": [],
+              "bids": [],
+              "nxt": 0
+            },
+            "rested": 1,
+            "violated": []
+          },
+          {
+            "cancelled": 0,
+            "event": [
+              "limit",
+              "B",
+              1,
+              1,
+              "IOC"
+            ],
+            "fills": [],
+            "post": {
+              "asks": [],
+              "bids": [
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  1
+                ]
+              ],
+              "nxt": 2
+            },
+            "pre": {
+              "asks": [],
+              "bids": [
+                [
+                  1,
+                  0,
+                  1
+                ]
+              ],
+              "nxt": 1
+            },
+            "rested": 1,
+            "violated": [
+              "I7"
+            ]
+          },
+          {
+            "cancelled": 0,
+            "event": [
+              "limit",
+              "B",
+              1,
+              1,
+              "IOC"
+            ],
+            "fills": [],
+            "post": {
+              "asks": [],
+              "bids": [
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  2,
+                  1
+                ]
+              ],
+              "nxt": 3
+            },
+            "pre": {
+              "asks": [],
+              "bids": [
+                [
+                  1,
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  1,
+                  1
+                ]
+              ],
+              "nxt": 2
+            },
+            "rested": 1,
+            "violated": [
+              "I7"
+            ]
+          }
+        ],
+        "z3_caught": true,
+        "z3_result": "counterexample",
+        "z3_seconds": 0.2827643040000112,
+        "z3_violated": [
+          "I7"
+        ]
+      },
+      {
+        "correct_spec_clean": true,
+        "events": [
+          [
+            "cancel",
+            0
+          ],
+          [
+            "limit",
+            "B",
+            4,
+            1,
+            "GTC"
+          ],
+          [
+            "market",
+            "S",
+            3
+          ]
+        ],
+        "hypothesis": {
+          "budget": 400,
+          "n_caught": 5,
+          "n_seeds": 5,
+          "runs": [
+            {
+              "caught": true,
+              "examples_run": 35,
+              "seed": 11
+            },
+            {
+              "caught": true,
+              "examples_run": 48,
+              "seed": 22
+            },
+            {
+              "caught": true,
+              "examples_run": 19,
+              "seed": 33
+            },
+            {
+              "caught": true,
+              "examples_run": 72,
+              "seed": 44
+            },
+            {
+              "caught": true,
+              "examples_run": 68,
+              "seed": 55
+            }
+          ]
+        },
+        "mutation": "double_count_fill",
+        "one_step": {
+          "I0": "proved",
+          "I1": "proved",
+          "I2": "counterexample",
+          "I3": "proved",
+          "I4": "proved",
+          "I5": "proved",
+          "I6": "proved",
+          "I7": "proved"
+        },
+        "one_step_example": {
+          "event": [
+            "limit",
+            "S",
+            3,
+            3,
+            "GTC"
+          ],
+          "pre": {
+            "asks": [
+              [
+                4,
+                0,
+                1
+              ],
+              [
+                4,
+                1,
+                2
+              ],
+              [
+                4,
+                2,
+                1
+              ]
+            ],
+            "bids": [
+              [
+                1,
+                5,
+                2
+              ],
+              [
+                2,
+                3,
+                3
+              ],
+              [
+                3,
+                4,
+                1
+              ]
+            ],
+            "nxt": 6
+          },
+          "property": "I2",
+          "replay_violated": [
+            "I2"
+          ]
+        },
+        "replay_confirmed": true,
+        "replay_violated": [
+          "I2"
+        ],
+        "trace": [
+          {
+            "cancelled": 0,
+            "event": [
+              "cancel",
+              0
+            ],
+            "fills": [],
+            "post": {
+              "asks": [],
+              "bids": [],
+              "nxt": 1
+            },
+            "pre": {
+              "asks": [],
+              "bids": [],
+              "nxt": 0
+            },
+            "rested": 0,
+            "violated": []
+          },
+          {
+            "cancelled": 0,
+            "event": [
+              "limit",
+              "B",
+              4,
+              1,
+              "GTC"
+            ],
+            "fills": [],
+            "post": {
+              "asks": [],
+              "bids": [
+                [
+                  4,
+                  1,
+                  1
+                ]
+              ],
+              "nxt": 2
+            },
+            "pre": {
+              "asks": [],
+              "bids": [],
+              "nxt": 1
+            },
+            "rested": 1,
+            "violated": []
+          },
+          {
+            "cancelled": 1,
+            "event": [
+              "market",
+              "S",
+              3
+            ],
+            "fills": [
+              [
+                1,
+                4,
+                1
+              ]
+            ],
+            "post": {
+              "asks": [],
+              "bids": [],
+              "nxt": 3
+            },
+            "pre": {
+              "asks": [],
+              "bids": [
+                [
+                  4,
+                  1,
+                  1
+                ]
+              ],
+              "nxt": 2
+            },
+            "rested": 0,
+            "violated": [
+              "I2"
+            ]
+          }
+        ],
+        "z3_caught": true,
+        "z3_result": "counterexample",
+        "z3_seconds": 0.3856063069999891,
+        "z3_violated": [
+          "I2"
+        ]
+      },
+      {
+        "correct_spec_clean": true,
+        "events": [
+          [
+            "limit",
+            "S",
+            2,
+            1,
+            "GTC"
+          ],
+          [
+            "limit",
+            "S",
+            1,
+            1,
+            "GTC"
+          ],
+          [
+            "limit",
+            "B",
+            2,
+            3,
+            "GTC"
+          ]
+        ],
+        "hypothesis": {
+          "budget": 400,
+          "n_caught": 5,
+          "n_seeds": 5,
+          "runs": [
+            {
+              "caught": true,
+              "examples_run": 90,
+              "seed": 11
+            },
+            {
+              "caught": true,
+              "examples_run": 135,
+              "seed": 22
+            },
+            {
+              "caught": true,
+              "examples_run": 105,
+              "seed": 33
+            },
+            {
+              "caught": true,
+              "examples_run": 148,
+              "seed": 44
+            },
+            {
+              "caught": true,
+              "examples_run": 123,
+              "seed": 55
+            }
+          ]
+        },
+        "mutation": "skip_price_priority",
+        "one_step": {
+          "I0": "proved",
+          "I1": "proved",
+          "I2": "proved",
+          "I3": "proved",
+          "I4": "counterexample",
+          "I5": "proved",
+          "I6": "proved",
+          "I7": "proved"
+        },
+        "one_step_example": {
+          "event": [
+            "market",
+            "S",
+            3
+          ],
+          "pre": {
+            "asks": [
+              [
+                3,
+                3,
+                1
+              ],
+              [
+                4,
+                4,
+                2
+              ]
+            ],
+            "bids": [
+              [
+                1,
+                1,
+                1
+              ],
+              [
+                1,
+                2,
+                1
+              ],
+              [
+                2,
+                6,
+                3
+              ]
+            ],
+            "nxt": 7
+          },
+          "property": "I4",
+          "replay_violated": [
+            "I4"
+          ]
+        },
+        "replay_confirmed": true,
+        "replay_violated": [
+          "I4"
+        ],
+        "trace": [
+          {
+            "cancelled": 0,
+            "event": [
+              "limit",
+              "S",
+              2,
+              1,
+              "GTC"
+            ],
+            "fills": [],
+            "post": {
+              "asks": [
+                [
+                  2,
+                  0,
+                  1
+                ]
+              ],
+              "bids": [],
+              "nxt": 1
+            },
+            "pre": {
+              "asks": [],
+              "bids": [],
+              "nxt": 0
+            },
+            "rested": 1,
+            "violated": []
+          },
+          {
+            "cancelled": 0,
+            "event": [
+              "limit",
+              "S",
+              1,
+              1,
+              "GTC"
+            ],
+            "fills": [],
+            "post": {
+              "asks": [
+                [
+                  1,
+                  1,
+                  1
+                ],
+                [
+                  2,
+                  0,
+                  1
+                ]
+              ],
+              "bids": [],
+              "nxt": 2
+            },
+            "pre": {
+              "asks": [
+                [
+                  2,
+                  0,
+                  1
+                ]
+              ],
+              "bids": [],
+              "nxt": 1
+            },
+            "rested": 1,
+            "violated": []
+          },
+          {
+            "cancelled": 0,
+            "event": [
+              "limit",
+              "B",
+              2,
+              3,
+              "GTC"
+            ],
+            "fills": [
+              [
+                0,
+                2,
+                1
+              ],
+              [
+                1,
+                1,
+                1
+              ]
+            ],
+            "post": {
+              "asks": [],
+              "bids": [
+                [
+                  2,
+                  2,
+                  1
+                ]
+              ],
+              "nxt": 3
+            },
+            "pre": {
+              "asks": [
+                [
+                  1,
+                  1,
+                  1
+                ],
+                [
+                  2,
+                  0,
+                  1
+                ]
+              ],
+              "bids": [],
+              "nxt": 2
+            },
+            "rested": 1,
+            "violated": [
+              "I4"
+            ]
+          }
+        ],
+        "z3_caught": true,
+        "z3_result": "counterexample",
+        "z3_seconds": 0.4695823140000357,
+        "z3_violated": [
+          "I4"
+        ]
+      },
+      {
+        "correct_spec_clean": true,
+        "events": [
+          [
+            "limit",
+            "S",
+            1,
+            1,
+            "GTC"
+          ],
+          [
+            "limit",
+            "B",
+            3,
+            2,
+            "GTC"
+          ],
+          [
+            "limit",
+            "B",
+            1,
+            1,
+            "GTC"
+          ]
+        ],
+        "hypothesis": {
+          "budget": 400,
+          "n_caught": 5,
+          "n_seeds": 5,
+          "runs": [
+            {
+              "caught": true,
+              "examples_run": 33,
+              "seed": 11
+            },
+            {
+              "caught": true,
+              "examples_run": 18,
+              "seed": 22
+            },
+            {
+              "caught": true,
+              "examples_run": 17,
+              "seed": 33
+            },
+            {
+              "caught": true,
+              "examples_run": 14,
+              "seed": 44
+            },
+            {
+              "caught": true,
+              "examples_run": 21,
+              "seed": 55
+            }
+          ]
+        },
+        "mutation": "partial_off_by_one",
+        "one_step": {
+          "I0": "proved",
+          "I1": "proved",
+          "I2": "counterexample",
+          "I3": "proved",
+          "I4": "proved",
+          "I5": "proved",
+          "I6": "counterexample",
+          "I7": "proved"
+        },
+        "one_step_example": {
+          "event": [
+            "market",
+            "S",
+            3
+          ],
+          "pre": {
+            "asks": [
+              [
+                4,
+                0,
+                1
+              ],
+              [
+                4,
+                3,
+                3
+              ]
+            ],
+            "bids": [
+              [
+                1,
+                2,
+                3
+              ],
+              [
+                1,
+                5,
+                1
+              ],
+              [
+                3,
+                4,
+                1
+              ]
+            ],
+            "nxt": 6
+          },
+          "property": "I2",
+          "replay_violated": [
+            "I2",
+            "I6"
+          ]
+        },
+        "replay_confirmed": true,
+        "replay_violated": [
+          "I2",
+          "I6"
+        ],
+        "trace": [
+          {
+            "cancelled": 0,
+            "event": [
+              "limit",
+              "S",
+              1,
+              1,
+              "GTC"
+            ],
+            "fills": [],
+            "post": {
+              "asks": [
+                [
+                  1,
+                  0,
+                  1
+                ]
+              ],
+              "bids": [],
+              "nxt": 1
+            },
+            "pre": {
+              "asks": [],
+              "bids": [],
+              "nxt": 0
+            },
+            "rested": 1,
+            "violated": []
+          },
+          {
+            "cancelled": 0,
+            "event": [
+              "limit",
+              "B",
+              3,
+              2,
+              "GTC"
+            ],
+            "fills": [
+              [
+                0,
+                1,
+                1
+              ]
+            ],
+            "post": {
+              "asks": [
+                [
+                  1,
+                  0,
+                  -1
+                ]
+              ],
+              "bids": [
+                [
+                  3,
+                  1,
+                  1
+                ]
+              ],
+              "nxt": 2
+            },
+            "pre": {
+              "asks": [
+                [
+                  1,
+                  0,
+                  1
+                ]
+              ],
+              "bids": [],
+              "nxt": 1
+            },
+            "rested": 1,
+            "violated": [
+              "I2",
+              "I6"
+            ]
+          },
+          {
+            "cancelled": 0,
+            "event": [
+              "limit",
+              "B",
+              1,
+              1,
+              "GTC"
+            ],
+            "fills": [],
+            "post": {
+              "asks": [
+                [
+                  1,
+                  0,
+                  -1
+                ]
+              ],
+              "bids": [
+                [
+                  1,
+                  2,
+                  1
+                ],
+                [
+                  3,
+                  1,
+                  1
+                ]
+              ],
+              "nxt": 3
+            },
+            "pre": {
+              "asks": [
+                [
+                  1,
+                  0,
+                  -1
+                ]
+              ],
+              "bids": [
+                [
+                  3,
+                  1,
+                  1
+                ]
+              ],
+              "nxt": 2
+            },
+            "rested": 1,
+            "violated": [
+              "I6"
+            ]
+          }
+        ],
+        "z3_caught": true,
+        "z3_result": "counterexample",
+        "z3_seconds": 0.27262870899994596,
+        "z3_violated": [
+          "I2",
+          "I6"
+        ]
+      },
+      {
+        "correct_spec_clean": true,
+        "events": [
+          [
+            "limit",
+            "S",
+            2,
+            1,
+            "GTC"
+          ],
+          [
+            "limit",
+            "B",
+            1,
+            3,
+            "GTC"
+          ],
+          [
+            "market",
+            "S",
+            1
+          ]
+        ],
+        "hypothesis": {
+          "budget": 400,
+          "n_caught": 5,
+          "n_seeds": 5,
+          "runs": [
+            {
+              "caught": true,
+              "examples_run": 90,
+              "seed": 11
+            },
+            {
+              "caught": true,
+              "examples_run": 55,
+              "seed": 22
+            },
+            {
+              "caught": true,
+              "examples_run": 30,
+              "seed": 33
+            },
+            {
+              "caught": true,
+              "examples_run": 86,
+              "seed": 44
+            },
+            {
+              "caught": true,
+              "examples_run": 67,
+              "seed": 55
+            }
+          ]
+        },
+        "mutation": "ignore_limit",
+        "one_step": {
+          "I0": "proved",
+          "I1": "proved",
+          "I2": "proved",
+          "I3": "counterexample",
+          "I4": "proved",
+          "I5": "proved",
+          "I6": "proved",
+          "I7": "proved"
+        },
+        "one_step_example": {
+          "event": [
+            "limit",
+            "S",
+            3,
+            2,
+            "GTC"
+          ],
+          "pre": {
+            "asks": [
+              [
+                3,
+                2,
+                1
+              ],
+              [
+                3,
+                3,
+                3
+              ],
+              [
+                4,
+                4,
+                1
+              ]
+            ],
+            "bids": [
+              [
+                1,
+                0,
+                3
+              ],
+              [
+                2,
+                1,
+                3
+              ]
+            ],
+            "nxt": 5
+          },
+          "property": "I3",
+          "replay_violated": [
+            "I3"
+          ]
+        },
+        "replay_confirmed": true,
+        "replay_violated": [
+          "I3"
+        ],
+        "trace": [
+          {
+            "cancelled": 0,
+            "event": [
+              "limit",
+              "S",
+              2,
+              1,
+              "GTC"
+            ],
+            "fills": [],
+            "post": {
+              "asks": [
+                [
+                  2,
+                  0,
+                  1
+                ]
+              ],
+              "bids": [],
+              "nxt": 1
+            },
+            "pre": {
+              "asks": [],
+              "bids": [],
+              "nxt": 0
+            },
+            "rested": 1,
+            "violated": []
+          },
+          {
+            "cancelled": 0,
+            "event": [
+              "limit",
+              "B",
+              1,
+              3,
+              "GTC"
+            ],
+            "fills": [
+              [
+                0,
+                2,
+                1
+              ]
+            ],
+            "post": {
+              "asks": [],
+              "bids": [
+                [
+                  1,
+                  1,
+                  2
+                ]
+              ],
+              "nxt": 2
+            },
+            "pre": {
+              "asks": [
+                [
+                  2,
+                  0,
+                  1
+                ]
+              ],
+              "bids": [],
+              "nxt": 1
+            },
+            "rested": 2,
+            "violated": [
+              "I3"
+            ]
+          },
+          {
+            "cancelled": 0,
+            "event": [
+              "market",
+              "S",
+              1
+            ],
+            "fills": [
+              [
+                1,
+                1,
+                1
+              ]
+            ],
+            "post": {
+              "asks": [],
+              "bids": [
+                [
+                  1,
+                  1,
+                  1
+                ]
+              ],
+              "nxt": 3
+            },
+            "pre": {
+              "asks": [],
+              "bids": [
+                [
+                  1,
+                  1,
+                  2
+                ]
+              ],
+              "nxt": 2
+            },
+            "rested": 0,
+            "violated": []
+          }
+        ],
+        "z3_caught": true,
+        "z3_result": "counterexample",
+        "z3_seconds": 0.30169368899987603,
+        "z3_violated": [
+          "I3"
+        ]
+      }
+    ],
+    "z3_version": "5.4.1"
+  },
+  "name": "p6lob_mutants",
+  "provenance": {
+    "note": "mutation testing of the spec; replay of Z3 counterexamples on the mutated executable spec",
+    "seed": 0,
+    "source": "AXIOM formal spec (Z3 + executable Python model); no market data",
+    "synthetic": true
+  },
+  "run_id": "fdaa730edafb"
+}

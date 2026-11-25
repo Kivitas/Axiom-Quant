@@ -2,7 +2,7 @@
 
 **A reproducible, physics-informed quantitative research platform.** Stochastic calculus, PDEs, quasi-Monte Carlo, Malliavin/likelihood-ratio Greeks, random matrix theory and rough volatility, each validated against a known answer and benchmarked with its failures reported.
 
-> **Status: v0.5 (Phases 1-5 complete; Phases 6-9 planned).** Phases 1-2 run on simulated data; Phase 3 adds real public data (FRED/ALFRED, Fama-French) pinned by SHA-256 in `data/MANIFEST.json`, kept strictly separate from simulations in every record. Nothing here is financial advice. See [LIMITATIONS.md](LIMITATIONS.md) and the full [roadmap](docs/PLAN.md).
+> **Status: v0.6 (Phases 1-6 complete; Phases 7-9 planned).** Phases 1-2 run on simulated data; Phase 3 adds real public data (FRED/ALFRED, Fama-French) pinned by SHA-256 in `data/MANIFEST.json`, kept strictly separate from simulations in every record. Nothing here is financial advice. See [LIMITATIONS.md](LIMITATIONS.md) and the full [roadmap](docs/PLAN.md).
 
 ## What is implemented in v0.1
 
@@ -38,6 +38,8 @@
 | Decision engines (RHEN, Arlo-style head) | RHEN pinned as a git submodule (MIT, unmodified) with a typed wrapper; a standalone MIT port of the Arlo latent-slot head on frozen encoders (a small text encoder and a numeric-token encoder), a hybrid with temperature scaling, conformal sets, free-energy out-of-distribution scoring and a `validated` status saved with the checkpoint | pre-registered hypotheses with failures reported: **RHEN trained from scratch on a CPU budget shows no skill on the full 15-number state (the likeliest cause is the length of the rendered state; RHEN at scale or pretrained is untested); the Arlo-style head matches logistic regression on the informative volatility task (AUROC 0.80 vs 0.79, within wide intervals) at about 1 ms per decision; option-set attention and eight slots did not reliably help; free-energy scoring detects the simulated distribution shift (AUROC 0.85 vs 0.52 for max-softmax)** |
 | Decision pipeline and audit | past-only evidence -> engine (chosen by validation log-loss) -> calibration -> conformal set -> abstention gate -> policy (EXECUTE/ABSTAIN/BLOCKED) -> paper-trading backtest with costs on real data; every decision is an HMAC-signed RHEN action card in a Merkle ledger | prefix-invariance (no look-ahead); my independent recomputation of buy-and-hold; five tamper tests fail verification as required; **nothing beats buy-and-hold or trailing-volatility targeting, the engines gain mostly through lower exposure, abstention shows no reliable net utility gain, and simulated-tail augmentation is inconclusive** |
 | Formally verified risk gate | a deterministic gate (short ban, per-asset/gross/net/leverage caps, cash floor, drawdown breaker, VaR/ES scaling, fat-finger and price-collar holds, malformed-input rejection) that no engine can override | Hypothesis properties (idempotence, never-looser under the breaker, no NaN outputs, ...) and **Z3 proofs of the linear core at 2-3 assets**, with mutation testing: every broken variant yields a Z3 counterexample; zero violations over a long real-data backtest and 30,000 adversarial fuzz trials of my own. **The VaR step, holds, floating point and general n are tested, not proven** |
+| Rust limit-order-book engine | price-time-priority matching engine in Rust (`engine/`), lock-free SPSC/MPMC queues, SIMD scan, loom model checking, differential testing against a Python reference | cargo tests, proptest, loom (6 models pass, 2 deliberately broken variants rejected); **~96 ns p50 limit insert; lock-free queues win the median tick-to-trade but not the p99+ tails on this shared VM; SIMD gave no clear end-to-end win** |
+| Formally verified matching spec | Z3 model of the book with invariants I0-I7, one-step inductive proofs and bounded model checking; the Rust engine is replayed against the spec | **8/8 deliberately broken variants caught by Z3 and replay-confirmed; 0 differences over 400 random streams (3,603 fills); finding: the 32-bit running counter needs a precondition. Only the spec is proven, at bounded size, not the Rust code** |
 | Provenance | run registry, `synthetic` flag, code version in every record and figure | tests; figures are built only from recorded JSON |
 
 **Results** (figures and tables, generated from recorded runs): [docs/RESULTS.md](docs/RESULTS.md)
@@ -46,7 +48,7 @@
 
 ## Not implemented yet (see the roadmap)
 
-the Rust matching engine, quantum algorithms (QAE/QAOA), game theory, and the automated paper builder. These are planned, not claimed. Halton sequences and Dupire local-vol calibration are also not in this release.
+quantum algorithms (QAE/QAOA, tensor networks), game theory, the gauge/Feynman models, the app, and the automated paper builder (Phase 7 in progress). These are planned, not claimed. Halton sequences and Dupire local-vol calibration are also not in this release.
 
 ## Quickstart
 

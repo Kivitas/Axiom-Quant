@@ -4247,3 +4247,226 @@ GARCH-t returns for 4 assets, 2500 days, two crash gaps (all assets, {'1000': -0
 - **Descriptive only.** Gated vs ungated differences on one history and one fixed rule say how the gate changes drawdown and costs, not that it improves out-of-sample returns; Sharpe standard errors above are wide.
 
 
+
+# Phase 6
+
+## Limit-order-book engine, lock-free queues and SIMD (Rust)
+
+**All order flow here is SIMULATED** (Hawkes arrivals, random-walk mid, random event mix; see `axiom/lob/flow.py`). Nothing is estimated from or evidence about a real market, there is no exchange protocol or network, and the timings come from a shared cloud VM: they are **not** production or colocated-exchange numbers.
+
+**What was built** (`engine/`, Rust std only): a price-time-priority matching engine (limit, market, IOC, FOK, post-only, cancel, replace) on a fixed array-indexed price ladder with an occupancy bitmap, per-level FIFO queues, a slab order pool and an open-addressing id table (no heap allocation after construction: verified with a counting allocator). The array ladder is the fast path because the tick range is bounded: insert/cancel/best-price are O(1) array accesses, at the cost of memory proportional to the tick range and rejecting prices outside it. Replace rule: same price and size not increased keeps time priority; any price change or size increase is cancel/replace and goes to the back of the queue. Self-trade policy: the protocol has no participant identity, so there is no self-trade prevention (a documented limitation). Also a bounded SPSC ring (Lamport, cached indices), a bounded MPMC queue (Vyukov), both on `std::sync::atomic` with 64-byte padding (layout proved by `size_of`/`align_of`/`offset_of` tests), a `Mutex<VecDeque>` baseline, and AVX2 kernels (bitmap scans, fill notional sums) with runtime detection and scalar fallbacks.
+
+### Verification
+
+* `cargo test`: 21 passed, 0 failed across 9 test binaries (unit/layout tests, proptest properties, deterministic fuzzer, allocation test, hand-derived semantics, SIMD-vs-scalar properties); clippy warnings: 0.
+* Differential test (Rust CLI vs. the pure-Python oracle `axiom/lob/reference.py`, Hawkes-driven flow with snapshots every 100 events): 8 streams, 50,391 output lines (acks, fills, cancels, rejects, snapshots with per-level FIFO order), all identical: **True**. Hypothesis-generated and adversarial streams are in `tests/test_lob_engine.py`.
+* The fuzzer is a seeded, deterministic *mutational* fuzzer written for this repo (boundary-value dictionary, duplicate/deleted/swapped commands, id collisions, unknown ids, tiny pool; plus byte-level parser mutation). It is NOT libFuzzer/cargo-fuzz (no nightly toolchain) and has no coverage feedback.
+
+| loom model | exploration | outcome | loom time |
+|---|---|---|---|
+| `catches_broken_mpmc_relaxed_publish` | BROKEN MPMC (Relaxed seq publish, 1P/1C x2): loom must report a violation | rejected by loom, as required | 0.0 s |
+| `catches_broken_spsc_relaxed_tail_store` | BROKEN SPSC (Relaxed tail store, cap 2, 2 items): loom must report a violation | rejected by loom, as required | 0.0 s |
+| `mpmc_1_producer_2_consumers` | MPMC cap 2, 1 producer x2, 2 consumers x1 try-once + drain; exhaustive | passes | 17.7 s |
+| `mpmc_2_producers_1_consumer` | MPMC cap 2, 2 producers x1, 1 consumer x2 (spinning); exhaustive | passes | 28.7 s |
+| `mpmc_2_producers_2_consumers` | MPMC cap 2, 2 producers x1, 2 consumers x1 try-once + drain; preemption bound 2 (NOT exhaustive) | passes | 3.2 s |
+| `mpmc_wraparound_single_pair` | MPMC cap 2, 1 producer / 1 consumer, 3 items (cell reuse on 2nd lap); exhaustive | passes | 0.0 s |
+| `spsc_three_items_wraparound` | SPSC cap 2, 3 items (ring wraps, producer blocks when full); exhaustive | passes | 0.7 s |
+| `spsc_two_items` | SPSC cap 2, producer pushes 2, consumer pops 2 (spinning); exhaustive | passes | 0.0 s |
+
+| mutant (deliberate bug) | failing Rust tests | caught by Rust tests | caught by Rust-vs-Python differential |
+|---|---|---|---|
+| `mutant_fifo`: new order joins the HEAD of its level queue (LIFO) | fifo_and_partial_fill_at_maker_price, mutational_fuzz_engine_never_panics_and_keeps_invariants, never_crossed_fifo_structure, replace_priority_rule, replace_rules, small_pool_exhaustion | True | True |
+| `mutant_ioc`: IOC remainder rests on the book instead of being cancelled | ioc_fok_semantics, mutational_fuzz_engine_never_panics_and_keeps_invariants, small_pool_exhaustion | True | True |
+| `mutant_lock`: matching uses strict < / > so a crossing limit at the touch price rests (locked book) | ioc_fok_semantics, mutational_fuzz_engine_never_panics_and_keeps_invariants, never_crossed_fifo_structure, replace_rules, small_pool_exhaustion | True | True |
+| `mutant_price`: fills execute at the taker's limit price instead of the maker's price | fifo_and_partial_fill_at_maker_price, mutational_fuzz_engine_never_panics_and_keeps_invariants, price_time_priority, small_pool_exhaustion | True | True |
+| `mutant_prio`: replace keeps time priority even when the size is increased | mutational_fuzz_engine_never_panics_and_keeps_invariants, quantity_conservation_and_fill_bounds, replace_priority_rule, replace_rules, small_pool_exhaustion | True | True |
+
+![loom and mutation results](figures/lob_verification.png)
+
+### Measurement setup (read this first)
+
+* CPU: Intel(R) Xeon(R) Processor @ 2.10GHz, 4 logical CPUs (shared VM, hypervisor flag present: True); flags of interest present: constant_tsc, nonstop_tsc, sse4_2, avx, hypervisor, avx2, bmi2, avx512f, avx512bw, avx512vl; kernel 6.18.44-fc-v819; code built for baseline x86-64 (no `target-cpu=native`), AVX2 used via runtime detection.
+* Machine load (`/proc/loadavg`, 1/5/15 min, run 1): before `0.87 1.15 1.29 1/116 10126`, mid-run `0.87 1.15 1.29 1/116 10126`, after `0.96 1.16 1.29 1/115 10144`. These are kernel exponentially smoothed averages refreshed every ~5 s (coarse; the fraction is runnable/total tasks), and they include this benchmark's own busy threads. Python-side before/after the whole batch: `0.87 1.15 1.29 1/115 10125` / `1.21 1.21 1.30 1/112 10320`.
+* Thread pinning with `sched_setaffinity`: 6 of 10 repeats pinned (main/producer/consumer on CPUs 0/1/2); the rest unpinned. Pinning does not isolate the cores from the hypervisor or from other jobs on the VM.
+* Timer: `Instant::now` (CLOCK_MONOTONIC, clocksource `tsc`). Calibrated by timing an empty section back to back (200,000 samples): min 30 ns, median 45 ns, p99 59 ns, p99.99 3777 ns; smallest non-zero delta 30 ns. Reported latencies are RAW (not overhead-subtracted), so every per-event figure includes roughly the median overhead; the p99.99/max tails include the timer's own tail.
+* 10 full repeats of the whole benchmark (same seed), so the spread below is machine variability, not sampling of the flow.
+
+### Engine latency per path
+
+Pre-warmed book of 30 levels/side x 8 orders. Per iteration: insert (non-crossing), cancel of a random live order, cancel/replace (price change, loses priority), marketable 1-lot limit crossing the touch (depth restored untimed). Median over pinned repeats (min-max).
+
+| path | samples | p50 ns | p90 ns | p99 ns | p99.9 ns | p99.99 ns | max ns |
+|---|---|---|---|---|---|---|---|
+| limit insert | 200,000 | 82 (80-103) | 156 (151-191) | 348 (333-392) | 444 (432-483) | 14,843 (12,991-23,743) | 49,679 (26,207-5,816,319) |
+| marketable limit | 200,000 | 84 (79-102) | 151 (132-184) | 313 (234-364) | 444 (398-501) | 15,479 (13,903-24,879) | 112,959 (27,631-2,242,559) |
+| cancel | 152,910 | 146 (138-198) | 230 (194-305) | 418 (317-504) | 550 (493-765) | 19,559 (13,879-40,959) | 192,319 (34,943-3,174,399) |
+| replace (cancel/replace) | 153,056 | 82 (81-133) | 137 (122-247) | 262 (207-437) | 454 (376-569) | 15,563 (6,527-25,599) | 144,319 (36,831-1,490,943) |
+
+![latency histograms](figures/lob_latency.png)
+
+### Single-thread throughput
+
+* Dense book (prices within 30 ticks of mid): **27.61 (23.40-29.80) M events/s** (median, min-max over pinned repeats); sparse book (1900 ticks): 23.53 (18.91-26.42) M events/s.
+* The stream is a random mix (45% limit incl. IOC/FOK/post-only, 12% market, 28% cancel, 15% replace); about half of the cancels/replaces target ids that are no longer live and are rejected cheaply, so this is a mixed-work rate, not a pure matching rate: output mix in the dense run: 835,070 acks, 632,197 fills, 169,488 cancels, 0 reduces, 664,670 rejects.
+
+![throughput and variability](figures/lob_variability.png)
+
+### Queues: SPSC vs MPMC vs Mutex<VecDeque>
+
+One producer and one consumer thread, capacity 1024; the producer is open-loop paced at 100,000 msg/s and stamps each message just before the enqueue call; the consumer stamps on dequeue and after the engine finished matching it (tick-to-trade = enqueue stamp to end of matching, one monotonic clock for both threads, two timer reads of overhead). Saturated runs have no pacing. Median over pinned repeats (min-max).
+
+| queue | queue transit p50 ns | transit p99 ns | tick-to-trade p50 ns | t2t p99 ns | t2t p99.9 ns | t2t p99.99 ns | saturated queue-only Mmsg/s | saturated with matching Mmsg/s |
+|---|---|---|---|---|---|---|---|---|
+| SPSC ring | 310 (295-340) | 22,599 (8,255-4,284,415) | 499 (454-572) | 23,143 (8,495-4,288,511) | 171,135 (67,583-12,099,583) | 367,615 (150,655-12,877,823) | 5.24 (4.90-5.81) | 3.49 (2.75-3.79) |
+| MPMC (Vyukov) | 338 (320-352) | 133,599 (9,703-5,545,983) | 527 (487-564) | 134,303 (10,223-5,545,983) | 798,975 (111,743-13,377,535) | 1,146,623 (445,439-14,147,583) | 5.44 (4.61-5.72) | 3.69 (3.28-4.05) |
+| Mutex<VecDeque> | 456 (130-522) | 71,471 (3,565-5,046,271) | 660 (317-752) | 71,727 (3,841-5,046,271) | 687,167 (41,439-5,398,527) | 1,378,303 (162,047-5,406,719) | 2.16 (1.67-5.82) | 2.30 (2.02-4.56) |
+
+Same table for the 4 UNPINNED repeats (tick-to-trade ns, median (min-max)); pinning is not obviously better on a shared VM because a pinned thread cannot migrate away from a busy core:
+
+| queue | t2t p50 | t2t p99 | t2t p99.9 | saturated queue-only Mmsg/s |
+|---|---|---|---|---|
+| SPSC ring | 514 (468-538) | 65,039 (5,139-1,010,687) | 1,756,159 (237,311-3,006,463) | 4.91 (4.49-5.57) |
+| MPMC (Vyukov) | 516 (447-543) | 280,639 (24,671-880,127) | 1,901,567 (70,143-7,565,311) | 4.94 (4.49-5.29) |
+| Mutex<VecDeque> | 680 (654-723) | 116,175 (20,639-59,113,471) | 1,031,167 (132,351-59,375,615) | 3.11 (1.97-3.63) |
+
+Reading (derived from the table above, median over pinned repeats): saturated queue-only throughput: SPSC vs mutex is faster here (2.42x); MPMC vs mutex is faster here (2.52x). Median tick-to-trade (mutex/lock-free ratio of medians): SPSC is faster here (1.32x), MPMC is faster here (1.25x). p99 tick-to-trade: SPSC (mutex/SPSC ratio of medians) is faster here (3.10x). Tail percentiles (p99.9 and beyond) are dominated by VM scheduling/hypervisor noise and vary by orders of magnitude between repeats and between queues for reasons unrelated to the queue algorithm, so they do not rank the queues; see the variability figure.
+
+![queue comparison](figures/lob_queues.png)
+
+### SIMD (AVX2) vs scalar
+
+Both AVX2 kernels are checked bit-for-bit against the scalar code with proptest (`tests/simd_props.rs`) and the equality flag was re-checked in every benchmark run (all equal: True).
+
+| empty words before hit | scalar first_set ns | AVX2 first_set ns | speedup |
+|---|---|---|---|
+| 0 | 2.2 | 1.8 | 1.19x |
+| 1 | 2.3 | 4.0 | 0.59x |
+| 4 | 5.8 | 6.9 | 0.85x |
+| 16 | 16.4 | 10.2 | 1.61x |
+| 64 | 49.3 | 14.5 | 3.41x |
+| 256 | 134.1 | 47.3 | 2.84x |
+| 1000 | 420.7 | 160.9 | 2.61x |
+
+| fills per batch | scalar ns/fill | AVX2 ns/fill | speedup |
+|---|---|---|---|
+| 16 | 0.360 | 0.321 | 1.12x |
+| 256 | 0.275 | 0.189 | 1.45x |
+| 4096 | 0.263 | 0.183 | 1.44x |
+| 65536 | 0.256 | 0.192 | 1.33x |
+
+End to end (single-thread engine, medians): dense book scalar 28.14 vs AVX2 27.61 M events/s (0.98x); sparse book scalar 25.88 vs AVX2 23.53 M events/s (0.91x). Where the best price moves only a few words (the realistic dense case) the vector path is no faster than the scalar loop (it can be slower: setup and the scalar head/tail handling dominate); it pays off only when the next occupied level is tens of words away, which a realistic book almost never needs. The batch notional sum gains only on batches of a few hundred fills or more.
+
+![SIMD vs scalar](figures/lob_simd.png)
+
+### Where this does not work / limits
+
+* No real exchange protocol, no network stack, no market data: events are JSONL-parsed or built in memory; one instrument; integer ticks within a bounded range (prices outside `[1, ticks-1]` are rejected); no participant identity, hence no self-trade prevention; no iceberg/stop/auction orders; the flow is simulated and the mid does not react to it.
+* Timings are from a shared 4-vCPU virtual machine with other jobs running and no guaranteed core isolation. Pinning with `sched_setaffinity` does not stop hypervisor preemption. Tail percentiles (p99.9 and above) and `max` include VM scheduling noise and the timer's own tail and must not be read as properties of the engine or the queues. Do not compare these numbers with published colocated-exchange latencies.
+* Raw timings include about the median timer overhead stated above; histograms are HdrHistogram with 3 significant digits.
+* loom explores interleavings of small models (2-4 threads, capacity-2 rings, 2-3 items) under its C11-style memory model, exhaustively for the models marked so and only preemption-bounded for the 4-thread model. It does not cover large capacities or long runs, hardware-specific behaviour (TSO vs ARM), `compare_exchange_weak` spurious failure paths (strong CAS is used under loom), nor the SIMD and matching code. Passing loom is evidence, not proof, for the real queues; the threaded std tests add only stress coverage. The broken (Relaxed) variants being rejected shows the models are sensitive to the ordering argument, for the specific Relaxed bugs tried.
+* The mutation check uses 5 hand-written bugs; catching them does not prove absence of other bugs. The deterministic fuzzer has no coverage feedback and is not libFuzzer.
+* Throughput is for a mixed stream with many cheap rejects; it is not a pure matching rate, and a single run of 2M events takes well under a second, so cache/branch state is warm.
+
+
+## Limit order book: formal verification of the matching specification (Z3), mutation testing
+
+> `axiom/formal/lob_model.py` is a ~150-line executable specification of a price-time-priority limit order book; `axiom/formal/lob_smt.py` encodes one matching step (and sequences of steps) in Z3 for a BOUNDED book and proves safety invariants. Everything here is a statement about the SPECIFICATION, not about the Rust engine or any other implementation. No market data is involved (synthetic=True).
+
+| record | run id | code version |
+|---|---|---|
+| p6lob_proofs | `1a0f238dc53c` | `aa697eba2fe9` |
+| p6lob_mutants | `fdaa730edafb` | `3002343b5454` |
+
+### 1. What is proved (Z3 5.4.1)
+
+Model: k resting-order slots per side, integer prices in [1, 4], quantities in [0, 3], sequence numbers as time stamps, one event per step (GTC limit, IOC limit, market, cancel; buy and sell by the same encoding); a leftover that finds no free slot is rejected and reported as cancelled. The matching loop is unrolled k times. Invariants (proved as: negation UNSAT):
+
+- **I0**: well-formed: distinct sequence numbers, seq < nxt, prices/quantities in bounds
+- **I1**: book not crossed (best bid < best ask)
+- **I2**: quantity conservation (incoming = fills + rested + cancelled; book total moves by exactly fills/rested/cancelled)
+- **I3**: every fill is at the resting order's price and within the incoming limit
+- **I4**: price priority (no fill at a worse price while a better resting price had quantity left)
+- **I5**: time priority (no fill while an older order at the same price had quantity left)
+- **I6**: no negative quantities; fills > 0 and <= both orders' remaining quantity
+- **I7**: IOC / market orders never rest
+
+I0 (well-formed) and I1 (not crossed) are state invariants, so a successful one-step proof makes them *inductive for the bounded model*; I2 to I7 are properties of the step, proved from every state satisfying I0 and I1 (reachable or not). I3 to I6 are defined over the *reported* fills and the pre-state remaining quantities, independently of how the transition computes them.
+
+![proved / unknown table](figures/lob_formal_proved_table.png)
+
+| k | formula DAG nodes | total solver s (I0..I7) | slowest invariant s | results |
+|---|---|---|---|---|
+| 1 | 199 | 0.0 | 0.0 | {'proved': 8} |
+| 2 | 448 | 1.3 | 0.3 | {'proved': 8} |
+| 3 | 809 | 3.7 | 1.1 | {'proved': 8} |
+| 4 | 1288 | 8.5 | 3.0 | {'proved': 8} |
+| 5 | 1891 | 13.7 | 2.8 | {'proved': 8} |
+
+Bigger price/quantity ranges (k = 3):
+
+| P | QMAX | total solver s | results |
+|---|---|---|---|
+| 4 | 3 | 4.2 | {'proved': 8} |
+| 8 | 7 | 4.3 | {'proved': 8} |
+| 16 | 15 | 3.9 | {'proved': 8} |
+| 64 | 63 | 4.5 | {'proved': 8} |
+
+**Bounded model checking** from the EMPTY book: for every sequence of N events (all kinds, all prices/quantities/cancel targets in range), I0..I7 hold after every event. Cell = result (solver time):
+
+| k \ N | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| 1 | proved (0.0s) | proved (0.0s) | proved (0.1s) | proved (0.1s) | proved (0.3s) |
+| 2 | proved (0.0s) | proved (0.0s) | proved (0.6s) | proved (2.6s) | proved (7.3s) |
+| 3 | proved (0.0s) | proved (0.2s) | proved (0.8s) | proved (3.4s) | proved (11.7s) |
+| 4 | proved (0.0s) | proved (0.4s) | proved (1.0s) | proved (4.3s) | proved (16.9s) |
+
+0 BMC cell(s) hit the 45 s timeout and are **unknown, not proved** (none: every cell in the grid was decided).
+
+![solver scaling](figures/lob_formal_solver_scaling.png)
+
+### 2. 32-bit quantities: what overflow does
+
+| property | encoding | precondition | result | s |
+|---|---|---|---|---|
+| U32_CONS | integer, quantities in [0,2^32-1] (exact; no-underflow argument) | none | proved | 0.6 |
+| U32_DEPTH | integer, quantities in [0,2^32-1] with mod 2^32 | none | counterexample | 3.6 |
+| U32_DEPTH | integer, quantities in [0,2^32-1] with mod 2^32 | sum(own side) + Q <= 2^32-1 | proved | 3.7 |
+| BV_DEPTH | bit-vector, 32-bit quantities, free (non-deterministic) maker selection | none | counterexample | 2.5 |
+| BV_CONS | bit-vector, 2-bit quantities, free (non-deterministic) maker selection | none | proved | 1.1 |
+| BV_CONS | bit-vector, 3-bit quantities, free (non-deterministic) maker selection | none | proved | 17.0 |
+| BV_DEPTH | bit-vector, 8-bit quantities, free (non-deterministic) maker selection | sum(own side) + Q <= 2^32-1 | proved | 13.1 |
+| BV_CONS | bit-vector, 8-bit quantities, free (non-deterministic) maker selection | none | unknown | 45.0 |
+
+- **Conservation (`*_CONS`)** needs no precondition: every machine subtraction in the step has minuend >= subtrahend (fill <= both remainders, proved as I6) and the single addition is the leftover (<= Q), so unsigned wrap-around cannot occur per order. The 32-bit proof is the exact-integer one (the mod-2^32 formulation timed out) plus this argument; bit-blasting was decided only at tiny widths (rows above, and the unknown ones are not claimed).
+- **Depth counter (`*_DEPTH`)**: a running per-side depth total kept in 32 bits (as engines do for O(1) depth/risk queries) is NOT provable unconstrained: Z3 finds a book whose own-side depth plus the incoming quantity exceeds 2^32 - 1 (the counter wraps and no longer equals the sum of the slots). It becomes provable under the exact precondition *sum of resting quantity on the order's own side + incoming quantity <= 2^32 - 1*. A genuine finding about the *design* choice of a 32-bit aggregate, not a bug in the specification.
+
+### 3. Mutation testing
+
+Eight deliberately broken variants of the matching rules (the same bug in the Z3 transition and in the executable spec). For each: Z3 bounded model checking from the empty book (k = 3, N = 3), the counterexample decoded into an event sequence and **replayed on the mutated executable spec** with the independent Python checker, and Hypothesis (random streams up to 8 events, 400 examples per seed, 5 fixed seeds; detection is probabilistic).
+
+![mutation results](figures/lob_formal_mutation_results.png)
+
+| mutant | Z3 | Z3 s | invariants violated (Z3) | replay on mutated spec | the same sequence on the CORRECT spec | one-step (k=3) invariants with counterexample | Hypothesis caught |
+|---|---|---|---|---|---|---|---|
+| fill_at_incoming_price | caught | 0.30 | I3,I4 | confirmed: I3,I4 | clean | I3,I4,I5 | 5/5 seeds |
+| lifo_in_level | caught | 0.26 | I5 | confirmed: I5 | clean | I5 | 5/5 seeds |
+| locked_book_allowed | caught | 0.33 | I1 | confirmed: I1 | clean | I1 | 5/5 seeds |
+| ioc_remainder_rests | caught | 0.28 | I7 | confirmed: I7 | clean | I7 | 5/5 seeds |
+| double_count_fill | caught | 0.39 | I2 | confirmed: I2 | clean | I2 | 5/5 seeds |
+| skip_price_priority | caught | 0.47 | I4 | confirmed: I4 | clean | I4 | 5/5 seeds |
+| partial_off_by_one | caught | 0.27 | I2,I6 | confirmed: I2,I6 | clean | I2,I6 | 5/5 seeds |
+| ignore_limit | caught | 0.30 | I3 | confirmed: I3 | clean | I3 | 5/5 seeds |
+
+Hypothesis misses (mutant, seed) within the budget: none. Control: the correct spec produced 0 false alarm(s) in 5 seeds. Z3 returned a counterexample for 8/8 mutants, and every decoded sequence replayed as a genuine violation: True.
+
+![annotated counterexample](figures/lob_formal_counterexample.png)
+
+### 4. Where this does not work / limits
+
+- Only the **specification** is proven, for a **bounded** model (small k, P, QMAX; N-event sequences). Nothing is proven about unbounded depth or size, the Rust engine, any production code, concurrency, fees, tick/lot rules, order modification, hidden/iceberg orders. Self-trade prevention is ignored (stated in the spec). The link between `lob_model.py` and the Z3 relation is by construction plus a differential test on random streams (for the correct spec and all mutants), not a verified compiler.
+- One-step inductiveness proves that I0/I1 are preserved from every well-formed state of the bounded model; it says nothing about states with more than k orders, or about quantities above QMAX other than the 32-bit rows in section 2. A full-capacity side rejects a leftover (modelled, reported as cancelled).
+- Timeouts are 'unknown'. The BMC grid and the one-step scaling show how fast the cost grows; larger k and N are not claimed.
+- 'Price priority' and 'time priority' are checked as stated in the docstring (against the reported fills); they are only as meaningful as that definition. The sequence-number counter and the 6-bit price/sequence widths used in the bit-vector rows are not themselves overflow-checked.
+- Hypothesis detection is a statement about these 5 seeds and this budget, not a general detection probability.
+
+

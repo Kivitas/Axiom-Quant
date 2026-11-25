@@ -1,0 +1,625 @@
+{
+  "code_version": "aa697eba2fe90aa7082928f068c313ec9f3c5d48",
+  "config": {
+    "P": 4,
+    "QMAX": 3,
+    "bmc_N": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "bmc_k": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "k_one_step": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "quick": false,
+    "timeout_ms": 45000
+  },
+  "created_utc": "2026-11-24T10:34:34+00:00",
+  "environment": {
+    "numpy": "2.5.5",
+    "platform": "Linux-6.18.44-fc-v819-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "scipy": "1.18.1"
+  },
+  "metrics": {
+    "bitvector": [
+      {
+        "dag_nodes": 509,
+        "encoding": "integer, quantities in [0,2^32-1] (exact; no-underflow argument)",
+        "k": 3,
+        "precondition": false,
+        "property": "U32_CONS",
+        "result": "proved",
+        "seconds": 0.6330148699998972
+      },
+      {
+        "dag_nodes": 427,
+        "encoding": "integer, quantities in [0,2^32-1] with mod 2^32",
+        "example": {
+          "event": [
+            "limit",
+            "B",
+            2,
+            8,
+            "GTC"
+          ],
+          "pre": {
+            "asks": [
+              [
+                2,
+                1,
+                2
+              ],
+              [
+                3,
+                0,
+                7
+              ],
+              [
+                4,
+                2,
+                4294967286
+              ]
+            ],
+            "bids": [
+              [
+                1,
+                4,
+                5
+              ],
+              [
+                1,
+                5,
+                4294967285
+              ]
+            ],
+            "nxt": 6
+          }
+        },
+        "k": 3,
+        "precondition": false,
+        "property": "U32_DEPTH",
+        "result": "counterexample",
+        "seconds": 3.56342853499973
+      },
+      {
+        "dag_nodes": 430,
+        "encoding": "integer, quantities in [0,2^32-1] with mod 2^32",
+        "k": 3,
+        "precondition": true,
+        "property": "U32_DEPTH",
+        "result": "proved",
+        "seconds": 3.6697871090000262
+      },
+      {
+        "dag_nodes": 150,
+        "encoding": "bit-vector, 32-bit quantities, free (non-deterministic) maker selection",
+        "example": {
+          "event": [
+            "limit",
+            "S",
+            0,
+            1545637970,
+            "GTC"
+          ],
+          "pre": {
+            "asks": [
+              [
+                0,
+                0,
+                3758096384
+              ]
+            ],
+            "bids": [
+              [
+                0,
+                0,
+                1623216353
+              ],
+              [
+                0,
+                63,
+                339759154
+              ]
+            ],
+            "nxt": 0
+          }
+        },
+        "k": 2,
+        "precondition": false,
+        "property": "BV_DEPTH",
+        "qbits": 32,
+        "result": "counterexample",
+        "seconds": 2.491296435000095
+      },
+      {
+        "dag_nodes": 153,
+        "encoding": "bit-vector, 2-bit quantities, free (non-deterministic) maker selection",
+        "k": 2,
+        "precondition": false,
+        "property": "BV_CONS",
+        "qbits": 2,
+        "result": "proved",
+        "seconds": 1.0790040550000413
+      },
+      {
+        "dag_nodes": 153,
+        "encoding": "bit-vector, 3-bit quantities, free (non-deterministic) maker selection",
+        "k": 2,
+        "precondition": false,
+        "property": "BV_CONS",
+        "qbits": 3,
+        "result": "proved",
+        "seconds": 17.007516018000388
+      },
+      {
+        "dag_nodes": 155,
+        "encoding": "bit-vector, 8-bit quantities, free (non-deterministic) maker selection",
+        "k": 2,
+        "precondition": true,
+        "property": "BV_DEPTH",
+        "qbits": 8,
+        "result": "proved",
+        "seconds": 13.127018488999965
+      },
+      {
+        "dag_nodes": 284,
+        "encoding": "bit-vector, 8-bit quantities, free (non-deterministic) maker selection",
+        "k": 2,
+        "precondition": false,
+        "property": "BV_CONS",
+        "qbits": 8,
+        "result": "unknown",
+        "seconds": 45.00423563000004
+      }
+    ],
+    "bmc": [
+      {
+        "N": 1,
+        "P": 4,
+        "QMAX": 3,
+        "dag_nodes": 173,
+        "k": 1,
+        "mutation": null,
+        "result": "proved",
+        "seconds": 0.004463605999717402
+      },
+      {
+        "N": 2,
+        "P": 4,
+        "QMAX": 3,
+        "dag_nodes": 348,
+        "k": 1,
+        "mutation": null,
+        "result": "proved",
+        "seconds": 0.0199776889999157
+      },
+      {
+        "N": 3,
+        "P": 4,
+        "QMAX": 3,
+        "dag_nodes": 523,
+        "k": 1,
+        "mutation": null,
+        "result": "proved",
+        "seconds": 0.06586325899979784
+      },
+      {
+        "N": 4,
+        "P": 4,
+        "QMAX": 3,
+        "dag_nodes": 698,
+        "k": 1,
+        "mutation": null,
+        "result": "proved",
+        "seconds": 0.12636963899967668
+      },
+      {
+        "N": 5,
+        "P": 4,
+        "QMAX": 3,
+        "dag_nodes": 873,
+        "k": 1,
+        "mutation": null,
+        "result": "proved",
+        "seconds": 0.27103280600022117
+      },
+      {
+        "N": 1,
+        "P": 4,
+        "QMAX": 3,
+        "dag_nodes": 309,
+        "k": 2,
+        "mutation": null,
+        "result": "proved",
+        "seconds": 0.004203783999855659
+      },
+      {
+        "N": 2,
+        "P": 4,
+        "QMAX": 3,
+        "dag_nodes": 698,
+        "k": 2,
+        "mutation": null,
+        "result": "proved",
+        "seconds": 0.043813860999762255
+      },
+      {
+        "N": 3,
+        "P": 4,
+        "QMAX": 3,
+        "dag_nodes": 1087,
+        "k": 2,
+        "mutation": null,
+        "result": "proved",
+        "seconds": 0.6345774669998718
+      },
+      {
+        "N": 4,
+        "P": 4,
+        "QMAX": 3,
+        "dag_nodes": 1476,
+        "k": 2,
+        "mutation": null,
+        "result": "proved",
+        "seconds": 2.5773610800001734
+      },
+      {
+        "N": 5,
+        "P": 4,
+        "QMAX": 3,
+        "dag_nodes": 1865,
+        "k": 2,
+        "mutation": null,
+        "result": "proved",
+        "seconds": 7.320032109000294
+      },
+      {
+        "N": 1,
+        "P": 4,
+        "QMAX": 3,
+        "dag_nodes": 458,
+        "k": 3,
+        "mutation": null,
+        "result": "proved",
+        "seconds": 0.005744700999912311
+      },
+      {
+        "N": 2,
+        "P": 4,
+        "QMAX": 3,
+        "dag_nodes": 1157,
+        "k": 3,
+        "mutation": null,
+        "result": "proved",
+        "seconds": 0.18539351399977022
+      },
+      {
+        "N": 3,
+        "P": 4,
+        "QMAX": 3,
+        "dag_nodes": 1856,
+        "k": 3,
+        "mutation": null,
+        "result": "proved",
+        "seconds": 0.8340509950003252
+      },
+      {
+        "N": 4,
+        "P": 4,
+        "QMAX": 3,
+        "dag_nodes": 2555,
+        "k": 3,
+        "mutation": null,
+        "result": "proved",
+        "seconds": 3.3911196399999426
+      },
+      {
+        "N": 5,
+        "P": 4,
+        "QMAX": 3,
+        "dag_nodes": 3254,
+        "k": 3,
+        "mutation": null,
+        "result": "proved",
+        "seconds": 11.717365392999909
+      },
+      {
+        "N": 1,
+        "P": 4,
+        "QMAX": 3,
+        "dag_nodes": 627,
+        "k": 4,
+        "mutation": null,
+        "result": "proved",
+        "seconds": 0.005553309999868361
+      },
+      {
+        "N": 2,
+        "P": 4,
+        "QMAX": 3,
+        "dag_nodes": 1738,
+        "k": 4,
+        "mutation": null,
+        "result": "proved",
+        "seconds": 0.41241363500012085
+      },
+      {
+        "N": 3,
+        "P": 4,
+        "QMAX": 3,
+        "dag_nodes": 2849,
+        "k": 4,
+        "mutation": null,
+        "result": "proved",
+        "seconds": 0.9550739319997774
+      },
+      {
+        "N": 4,
+        "P": 4,
+        "QMAX": 3,
+        "dag_nodes": 3960,
+        "k": 4,
+        "mutation": null,
+        "result": "proved",
+        "seconds": 4.256874935999804
+      },
+      {
+        "N": 5,
+        "P": 4,
+        "QMAX": 3,
+        "dag_nodes": 5071,
+        "k": 4,
+        "mutation": null,
+        "result": "proved",
+        "seconds": 16.90918041699979
+      }
+    ],
+    "descriptions": {
+      "I0": "well-formed: distinct sequence numbers, seq < nxt, prices/quantities in bounds",
+      "I1": "book not crossed (best bid < best ask)",
+      "I2": "quantity conservation (incoming = fills + rested + cancelled; book total moves by exactly fills/rested/cancelled)",
+      "I3": "every fill is at the resting order's price and within the incoming limit",
+      "I4": "price priority (no fill at a worse price while a better resting price had quantity left)",
+      "I5": "time priority (no fill while an older order at the same price had quantity left)",
+      "I6": "no negative quantities; fills > 0 and <= both orders' remaining quantity",
+      "I7": "IOC / market orders never rest"
+    },
+    "headline": {
+      "dag_nodes": 809,
+      "k": 3,
+      "results": {
+        "I0": "proved",
+        "I1": "proved",
+        "I2": "proved",
+        "I3": "proved",
+        "I4": "proved",
+        "I5": "proved",
+        "I6": "proved",
+        "I7": "proved"
+      },
+      "seconds": {
+        "I0": 0.4974572480000461,
+        "I1": 0.31984395199970095,
+        "I2": 1.0708668879997276,
+        "I3": 0.31213166200041087,
+        "I4": 0.3956081129999802,
+        "I5": 0.37014316700015115,
+        "I6": 0.418440068000109,
+        "I7": 0.3489152560000548
+      },
+      "total_seconds": 3.7334063540001807
+    },
+    "headline_k": 3,
+    "one_step": [
+      {
+        "dag_nodes": 199,
+        "k": 1,
+        "results": {
+          "I0": "proved",
+          "I1": "proved",
+          "I2": "proved",
+          "I3": "proved",
+          "I4": "proved",
+          "I5": "proved",
+          "I6": "proved",
+          "I7": "proved"
+        },
+        "seconds": {
+          "I0": 0.008421110999734083,
+          "I1": 0.0035618779998003447,
+          "I2": 0.007978827999977511,
+          "I3": 0.0018561580000096,
+          "I4": 0.001087023000309273,
+          "I5": 0.0010375520000707183,
+          "I6": 0.0038282780001281935,
+          "I7": 0.002944322000075772
+        },
+        "total_seconds": 0.030715150000105496
+      },
+      {
+        "dag_nodes": 448,
+        "k": 2,
+        "results": {
+          "I0": "proved",
+          "I1": "proved",
+          "I2": "proved",
+          "I3": "proved",
+          "I4": "proved",
+          "I5": "proved",
+          "I6": "proved",
+          "I7": "proved"
+        },
+        "seconds": {
+          "I0": 0.2423380499999439,
+          "I1": 0.14625605499986705,
+          "I2": 0.20589490999964255,
+          "I3": 0.1768934229999104,
+          "I4": 0.06212870300032591,
+          "I5": 0.08783112599985543,
+          "I6": 0.2627443999999741,
+          "I7": 0.10677140799998597
+        },
+        "total_seconds": 1.2908580749995053
+      },
+      {
+        "dag_nodes": 809,
+        "k": 3,
+        "results": {
+          "I0": "proved",
+          "I1": "proved",
+          "I2": "proved",
+          "I3": "proved",
+          "I4": "proved",
+          "I5": "proved",
+          "I6": "proved",
+          "I7": "proved"
+        },
+        "seconds": {
+          "I0": 0.4974572480000461,
+          "I1": 0.31984395199970095,
+          "I2": 1.0708668879997276,
+          "I3": 0.31213166200041087,
+          "I4": 0.3956081129999802,
+          "I5": 0.37014316700015115,
+          "I6": 0.418440068000109,
+          "I7": 0.3489152560000548
+        },
+        "total_seconds": 3.7334063540001807
+      },
+      {
+        "dag_nodes": 1288,
+        "k": 4,
+        "results": {
+          "I0": "proved",
+          "I1": "proved",
+          "I2": "proved",
+          "I3": "proved",
+          "I4": "proved",
+          "I5": "proved",
+          "I6": "proved",
+          "I7": "proved"
+        },
+        "seconds": {
+          "I0": 0.5456619060000776,
+          "I1": 0.6006907209998644,
+          "I2": 3.0298605010002575,
+          "I3": 1.0965450250000686,
+          "I4": 0.6603503879996424,
+          "I5": 0.6999095870000929,
+          "I6": 1.4304089949996524,
+          "I7": 0.4264231850002034
+        },
+        "total_seconds": 8.489850307999859
+      },
+      {
+        "dag_nodes": 1891,
+        "k": 5,
+        "results": {
+          "I0": "proved",
+          "I1": "proved",
+          "I2": "proved",
+          "I3": "proved",
+          "I4": "proved",
+          "I5": "proved",
+          "I6": "proved",
+          "I7": "proved"
+        },
+        "seconds": {
+          "I0": 1.4942820599999322,
+          "I1": 0.8008781569997154,
+          "I2": 2.5503351530001055,
+          "I3": 2.484446324000146,
+          "I4": 2.806244517000323,
+          "I5": 2.118853740999839,
+          "I6": 1.0702835219999542,
+          "I7": 0.3841061540001647
+        },
+        "total_seconds": 13.70942962800018
+      }
+    ],
+    "size_scaling": [
+      {
+        "P": 4,
+        "QMAX": 3,
+        "results": {
+          "I0": "proved",
+          "I1": "proved",
+          "I2": "proved",
+          "I3": "proved",
+          "I4": "proved",
+          "I5": "proved",
+          "I6": "proved",
+          "I7": "proved"
+        },
+        "total_seconds": 4.217975457000193
+      },
+      {
+        "P": 8,
+        "QMAX": 7,
+        "results": {
+          "I0": "proved",
+          "I1": "proved",
+          "I2": "proved",
+          "I3": "proved",
+          "I4": "proved",
+          "I5": "proved",
+          "I6": "proved",
+          "I7": "proved"
+        },
+        "total_seconds": 4.3317220260000795
+      },
+      {
+        "P": 16,
+        "QMAX": 15,
+        "results": {
+          "I0": "proved",
+          "I1": "proved",
+          "I2": "proved",
+          "I3": "proved",
+          "I4": "proved",
+          "I5": "proved",
+          "I6": "proved",
+          "I7": "proved"
+        },
+        "total_seconds": 3.9374477720007235
+      },
+      {
+        "P": 64,
+        "QMAX": 63,
+        "results": {
+          "I0": "proved",
+          "I1": "proved",
+          "I2": "proved",
+          "I3": "proved",
+          "I4": "proved",
+          "I5": "proved",
+          "I6": "proved",
+          "I7": "proved"
+        },
+        "total_seconds": 4.533881041999848
+      }
+    ],
+    "z3_version": "5.4.1"
+  },
+  "name": "p6lob_proofs",
+  "provenance": {
+    "note": "proofs about a specification; bounded model; timeouts are reported as unknown",
+    "seed": 0,
+    "source": "AXIOM formal spec (Z3 + executable Python model); no market data",
+    "synthetic": true
+  },
+  "run_id": "1a0f238dc53c"
+}

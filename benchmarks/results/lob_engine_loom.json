@@ -1,0 +1,77 @@
+{
+  "code_version": "aa697eba2fe90aa7082928f068c313ec9f3c5d48",
+  "config": {
+    "flow": "SIMULATED order flow (Hawkes arrivals, random-walk mid, random event mix); not market data",
+    "quick": false,
+    "what": "loom"
+  },
+  "created_utc": "2026-11-24T10:30:38+00:00",
+  "environment": {
+    "numpy": "2.5.5",
+    "platform": "Linux-6.18.44-fc-v819-x86_64-with-glibc2.39",
+    "python": "3.13.18",
+    "scipy": "1.18.1"
+  },
+  "metrics": {
+    "all_ok": true,
+    "loom_version": "0.7 (Cargo.lock)",
+    "models": {
+      "loom_catches_broken_mpmc_relaxed_publish": {
+        "loom_seconds": 0.0,
+        "model": "BROKEN MPMC (Relaxed seq publish, 1P/1C x2): loom must report a violation",
+        "must_fail_in_loom": true,
+        "passed": true
+      },
+      "loom_catches_broken_spsc_relaxed_tail_store": {
+        "loom_seconds": 0.0,
+        "model": "BROKEN SPSC (Relaxed tail store, cap 2, 2 items): loom must report a violation",
+        "must_fail_in_loom": true,
+        "passed": true
+      },
+      "loom_mpmc_1_producer_2_consumers": {
+        "loom_seconds": 17.68,
+        "model": "MPMC cap 2, 1 producer x2, 2 consumers x1 try-once + drain; exhaustive",
+        "must_fail_in_loom": false,
+        "passed": true
+      },
+      "loom_mpmc_2_producers_1_consumer": {
+        "loom_seconds": 28.66,
+        "model": "MPMC cap 2, 2 producers x1, 1 consumer x2 (spinning); exhaustive",
+        "must_fail_in_loom": false,
+        "passed": true
+      },
+      "loom_mpmc_2_producers_2_consumers": {
+        "loom_seconds": 3.16,
+        "model": "MPMC cap 2, 2 producers x1, 2 consumers x1 try-once + drain; preemption bound 2 (NOT exhaustive)",
+        "must_fail_in_loom": false,
+        "passed": true
+      },
+      "loom_mpmc_wraparound_single_pair": {
+        "loom_seconds": 0.01,
+        "model": "MPMC cap 2, 1 producer / 1 consumer, 3 items (cell reuse on 2nd lap); exhaustive",
+        "must_fail_in_loom": false,
+        "passed": true
+      },
+      "loom_spsc_three_items_wraparound": {
+        "loom_seconds": 0.7,
+        "model": "SPSC cap 2, 3 items (ring wraps, producer blocks when full); exhaustive",
+        "must_fail_in_loom": false,
+        "passed": true
+      },
+      "loom_spsc_two_items": {
+        "loom_seconds": 0.0,
+        "model": "SPSC cap 2, producer pushes 2, consumer pops 2 (spinning); exhaustive",
+        "must_fail_in_loom": false,
+        "passed": true
+      }
+    }
+  },
+  "name": "lob_engine_loom",
+  "provenance": {
+    "note": "loom model checking of queue models",
+    "seed": 12345,
+    "source": "AXIOM lob_engine (Rust engine + Python oracle), simulated order flow",
+    "synthetic": true
+  },
+  "run_id": "33bd83bb6341"
+}
