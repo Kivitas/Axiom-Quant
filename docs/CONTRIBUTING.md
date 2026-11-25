@@ -50,3 +50,11 @@ public file). Never read data from anywhere else and never type data in by hand.
 The app (dashboard, API, any user-facing surface) may display ONLY data that came from a provider API with the user's own key or from
 a file the user uploaded. No demo data, placeholders, bundled samples or simulated series. Empty state by default; failures raise and
 are shown, never replaced by stand-ins. Research benchmarks may keep using pinned public datasets, but they are not app content.
+
+## Phase 7 addendum (quantum / games / gauge)
+- File naming: benchmarks/phase7_<name>.py. Packages already exist: axiom/quantum, axiom/games, axiom/gauge (add your module; do not edit __init__.py).
+- Quantum code is CLASSICALLY SIMULATED (numpy statevectors/tensors; pennylane/qiskit only as optional cross-checks, pip-installable, tell the orchestrator).
+  Never claim quantum advantage from wall-clock. Report oracle/query complexity or resource counts, and ALWAYS include the strongest classical baseline
+  and state plainly when the quantum/physics framing adds nothing. Verify every algorithm against an exact/analytic answer first.
+- Physics-analogy models on markets (gauge, Feynman, Ising-like): fit/test only on real FRED data via axiom.data (hash-pinned) or on simulators with known truth;
+  null results are valid results and must be recorded.

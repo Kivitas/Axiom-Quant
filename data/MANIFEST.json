@@ -1,4 +1,11 @@
 {
+  "ecb_exr_daily_usd_jpy_gbp_chf_cad.csv": {
+    "bytes": 7689123,
+    "license_note": "ECB Data Portal EXR daily reference rates (ECB reuse policy)",
+    "retrieved_utc": "2026-11-25T10:22:42+00:00",
+    "sha256": "62c5af1487aba279c658507e40e161922a680065195fe6507fd02dbe764d452d",
+    "url": "https://data-api.ecb.europa.eu/service/data/EXR/D.USD+JPY+GBP+CHF+CAD.EUR.SP00.A?format=csvdata&startPeriod=1999-01-01&endPeriod=2026-11-13"
+  },
   "fred_BAMLC0A0CM.csv": {
     "bytes": 12696,
     "license_note": "FRED public CSV; check series-specific copyright",
@@ -335,12 +342,61 @@
     "sha256": "10ff6925e3b8a4bcf7f6968f51936a8fc9d841daa29ceaedada058690a06b3c9",
     "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DCOILWTICO"
   },
+  "fred_DEXCAUS.csv": {
+    "bytes": 259105,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-25T10:21:44+00:00",
+    "sha256": "29c2462bcd7fcc7574748c70a40ad63b3921b1170e9be9a1b9cf2d3cf9392630",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXCAUS"
+  },
+  "fred_DEXCHUS.csv": {
+    "bytes": 212401,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-25T10:21:46+00:00",
+    "sha256": "538cbb997b0b84dabe7275cf5394fcda4efcf03593d8b8df817056e0b98cd53d",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXCHUS"
+  },
+  "fred_DEXDNUS.csv": {
+    "bytes": 259431,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-25T10:21:48+00:00",
+    "sha256": "c5aa5d49d3ca52bd6a0b29145abbe64cc5b58ff6a3e0e356e4dba381c3a17cb2",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXDNUS"
+  },
+  "fred_DEXINUS.csv": {
+    "bytes": 260688,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-25T10:21:47+00:00",
+    "sha256": "8058028cbf857b95f3deaf358debbfa40965688d0aa9cda5a2661819b154c5e9",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXINUS"
+  },
   "fred_DEXJPUS.csv": {
     "bytes": 257429,
     "license_note": "FRED public CSV; check series-specific copyright",
     "retrieved_utc": "2026-11-23T13:20:59+00:00",
     "sha256": "9f3224276655f420fb4086bc5d07b0eb85e418ed71a3a8def31a846029aac9c8",
     "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXJPUS"
+  },
+  "fred_DEXKOUS.csv": {
+    "bytes": 217907,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-25T10:21:45+00:00",
+    "sha256": "8abc7de4a433b8d7742f3e558a4a5d53f5c64aeffea4546c9091f051aac49f75",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXKOUS"
+  },
+  "fred_DEXMXUS.csv": {
+    "bytes": 159280,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-25T10:21:46+00:00",
+    "sha256": "3b31c3e2ad8c13d4c1513c2af35b134a25210b77689d478ee71bb3ede3dbf13f",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXMXUS"
+  },
+  "fred_DEXNOUS.csv": {
+    "bytes": 259891,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-25T10:21:47+00:00",
+    "sha256": "f88b27a2b7eaf37e301cc0c8030d0fbfa7c2da93df0d8fb14d4e06e88f561a7a",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXNOUS"
   },
   "fred_DEXSDUS.csv": {
     "bytes": 260037,
@@ -349,12 +405,33 @@
     "sha256": "c0f749a1307c170e90b1d974fcd90cb45f366e80c6f3ca6b0f748283af67eda4",
     "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXSDUS"
   },
+  "fred_DEXSZUS.csv": {
+    "bytes": 259069,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-25T10:21:44+00:00",
+    "sha256": "7f13dfa683906025a951560815060c173f0f959c48cd9ee5f036bfda40c07fe8",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXSZUS"
+  },
+  "fred_DEXUSAL.csv": {
+    "bytes": 259027,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-25T10:21:45+00:00",
+    "sha256": "3782e8ba5de992a33f121629ccdcd85f96ebd5a014f6b3de177a309c653352f4",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXUSAL"
+  },
   "fred_DEXUSEU.csv": {
     "bytes": 129193,
     "license_note": "FRED public CSV; check series-specific copyright",
     "retrieved_utc": "2026-11-23T13:20:58+00:00",
     "sha256": "cabc808213f550bb92e70ce8742fe476127f0eae52c5063c4ca3b6419d87301b",
     "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXUSEU"
+  },
+  "fred_DEXUSNZ.csv": {
+    "bytes": 258973,
+    "license_note": "FRED public CSV; check series-specific copyright",
+    "retrieved_utc": "2026-11-25T10:21:45+00:00",
+    "sha256": "bd1f2bc9af665da9f1655149c80b94f4d865d9d508d856a553d09a856ed60317",
+    "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXUSNZ"
   },
   "fred_DEXUSUK.csv": {
     "bytes": 258979,
