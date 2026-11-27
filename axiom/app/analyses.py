@@ -959,6 +959,28 @@ ANALYSES: dict[str, Analysis] = {a.id: a for a in [
 ]}
 
 
+def _load_extension_modules() -> None:
+    """Analysis packs live in ``axiom/app/analyses_<pack>.py`` and expose ``ANALYSES_EXT: list[Analysis]``.
+
+    They are discovered at import time so that independent packs never edit this file.  A broken pack raises (it is never skipped
+    silently), and a duplicate analysis id is an error.
+    """
+    import importlib
+    import pkgutil
+
+    import axiom.app as _pkg
+
+    for mod in sorted(m.name for m in pkgutil.iter_modules(_pkg.__path__) if m.name.startswith("analyses_")):
+        ext = getattr(importlib.import_module(f"axiom.app.{mod}"), "ANALYSES_EXT", [])
+        for a in ext:
+            if a.id in ANALYSES:
+                raise RuntimeError(f"duplicate analysis id {a.id!r} from {mod}")
+            ANALYSES[a.id] = a
+
+
+_load_extension_modules()
+
+
 def list_meta() -> list[dict[str, Any]]:
     return [a.meta() for a in ANALYSES.values()]
 

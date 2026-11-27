@@ -343,6 +343,23 @@ SIMULATORS: dict[str, Simulator] = {s.id: s for s in [
 ]}
 
 
+def _load_extension_modules() -> None:
+    """Simulator packs live in ``axiom/app/simlab_<pack>.py`` and expose ``SIMULATORS_EXT: list[Simulator]`` (discovered at import)."""
+    import importlib
+    import pkgutil
+
+    import axiom.app as _pkg
+
+    for mod in sorted(m.name for m in pkgutil.iter_modules(_pkg.__path__) if m.name.startswith("simlab_")):
+        for sim in getattr(importlib.import_module(f"axiom.app.{mod}"), "SIMULATORS_EXT", []):
+            if sim.id in SIMULATORS:
+                raise RuntimeError(f"duplicate simulator id {sim.id!r} from {mod}")
+            SIMULATORS[sim.id] = sim
+
+
+_load_extension_modules()
+
+
 def list_meta() -> list[dict[str, Any]]:
     return [s.meta() for s in SIMULATORS.values()]
 
