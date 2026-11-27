@@ -66,6 +66,34 @@ make data         # (optional) pre-fetch the pinned real datasets
 make reproduce    # re-run all benchmarks, rebuild figures and docs/RESULTS.md
 ```
 
+## Screenshots
+
+> **These are not market data.** No provider keys exist in the build environment, so every screenshot uses a file of seeded random numbers that I generated and uploaded (the red tag in each image says so). They show the interface, not any market, and nothing here is evidence about real prices. Regenerate with the Playwright script described in `tests/test_app_e2e.py`.
+
+### Desktop, dark theme
+
+| | |
+|---|---|
+| <a href="docs/figures/app_current_desktop_dark_01_data_empty.png"><img src="docs/figures/app_current_desktop_dark_01_data_empty.png" width="480" alt="Data page, empty state (no provider, no upload: no numbers) (desktop, dark theme)"></a><br><sub>Data page, empty state (no provider, no upload: no numbers)</sub> | <a href="docs/figures/app_current_desktop_dark_02_data_loaded.png"><img src="docs/figures/app_current_desktop_dark_02_data_loaded.png" width="480" alt="Data page after uploading a file (provenance badge, raw-table viewer) (desktop, dark theme)"></a><br><sub>Data page after uploading a file (provenance badge, raw-table viewer)</sub> |
+| <a href="docs/figures/app_current_desktop_dark_03_chart_indicators.png"><img src="docs/figures/app_current_desktop_dark_03_chart_indicators.png" width="480" alt="Candlestick chart with SMA, Bollinger, MACD and RSI (desktop, dark theme)"></a><br><sub>Candlestick chart with SMA, Bollinger, MACD and RSI</sub> | <a href="docs/figures/app_current_desktop_dark_04_analysis_volatility.png"><img src="docs/figures/app_current_desktop_dark_04_analysis_volatility.png" width="480" alt="Analysis: EWMA and GARCH(1,1) with provenance (desktop, dark theme)"></a><br><sub>Analysis: EWMA and GARCH(1,1) with provenance</sub> |
+| <a href="docs/figures/app_current_desktop_dark_05_lab_warning_modal.png"><img src="docs/figures/app_current_desktop_dark_05_lab_warning_modal.png" width="480" alt="Simulation Lab: blocking not-real-market-data notice (desktop, dark theme)"></a><br><sub>Simulation Lab: blocking not-real-market-data notice</sub> | <a href="docs/figures/app_current_desktop_dark_06_lab_strategy_tester.png"><img src="docs/figures/app_current_desktop_dark_06_lab_strategy_tester.png" width="480" alt="Simulation Lab: strategy tester (watermarked, simulated on your data) (desktop, dark theme)"></a><br><sub>Simulation Lab: strategy tester (watermarked, simulated on your data)</sub> |
+
+### Desktop, light theme
+
+| | |
+|---|---|
+| <a href="docs/figures/app_current_desktop_light_01_data_empty.png"><img src="docs/figures/app_current_desktop_light_01_data_empty.png" width="480" alt="Data page, empty state (no provider, no upload: no numbers) (desktop, light theme)"></a><br><sub>Data page, empty state (no provider, no upload: no numbers)</sub> | <a href="docs/figures/app_current_desktop_light_02_data_loaded.png"><img src="docs/figures/app_current_desktop_light_02_data_loaded.png" width="480" alt="Data page after uploading a file (provenance badge, raw-table viewer) (desktop, light theme)"></a><br><sub>Data page after uploading a file (provenance badge, raw-table viewer)</sub> |
+| <a href="docs/figures/app_current_desktop_light_03_chart_indicators.png"><img src="docs/figures/app_current_desktop_light_03_chart_indicators.png" width="480" alt="Candlestick chart with SMA, Bollinger, MACD and RSI (desktop, light theme)"></a><br><sub>Candlestick chart with SMA, Bollinger, MACD and RSI</sub> | <a href="docs/figures/app_current_desktop_light_04_analysis_volatility.png"><img src="docs/figures/app_current_desktop_light_04_analysis_volatility.png" width="480" alt="Analysis: EWMA and GARCH(1,1) with provenance (desktop, light theme)"></a><br><sub>Analysis: EWMA and GARCH(1,1) with provenance</sub> |
+| <a href="docs/figures/app_current_desktop_light_05_lab_warning_modal.png"><img src="docs/figures/app_current_desktop_light_05_lab_warning_modal.png" width="480" alt="Simulation Lab: blocking not-real-market-data notice (desktop, light theme)"></a><br><sub>Simulation Lab: blocking not-real-market-data notice</sub> | <a href="docs/figures/app_current_desktop_light_06_lab_strategy_tester.png"><img src="docs/figures/app_current_desktop_light_06_lab_strategy_tester.png" width="480" alt="Simulation Lab: strategy tester (watermarked, simulated on your data) (desktop, light theme)"></a><br><sub>Simulation Lab: strategy tester (watermarked, simulated on your data)</sub> |
+
+### Mobile (390 px), dark theme
+
+| | |
+|---|---|
+| <a href="docs/figures/app_current_mobile_dark_01_data_empty.png"><img src="docs/figures/app_current_mobile_dark_01_data_empty.png" width="320" alt="Data page, empty state (no provider, no upload: no numbers) (mobile (390 px), dark theme)"></a><br><sub>Data page, empty state (no provider, no upload: no numbers)</sub> | <a href="docs/figures/app_current_mobile_dark_02_data_loaded.png"><img src="docs/figures/app_current_mobile_dark_02_data_loaded.png" width="320" alt="Data page after uploading a file (provenance badge, raw-table viewer) (mobile (390 px), dark theme)"></a><br><sub>Data page after uploading a file (provenance badge, raw-table viewer)</sub> |
+| <a href="docs/figures/app_current_mobile_dark_03_chart_indicators.png"><img src="docs/figures/app_current_mobile_dark_03_chart_indicators.png" width="320" alt="Candlestick chart with SMA, Bollinger, MACD and RSI (mobile (390 px), dark theme)"></a><br><sub>Candlestick chart with SMA, Bollinger, MACD and RSI</sub> | <a href="docs/figures/app_current_mobile_dark_04_analysis_volatility.png"><img src="docs/figures/app_current_mobile_dark_04_analysis_volatility.png" width="320" alt="Analysis: EWMA and GARCH(1,1) with provenance (mobile (390 px), dark theme)"></a><br><sub>Analysis: EWMA and GARCH(1,1) with provenance</sub> |
+| <a href="docs/figures/app_current_mobile_dark_05_lab_warning_modal.png"><img src="docs/figures/app_current_mobile_dark_05_lab_warning_modal.png" width="320" alt="Simulation Lab: blocking not-real-market-data notice (mobile (390 px), dark theme)"></a><br><sub>Simulation Lab: blocking not-real-market-data notice</sub> | <a href="docs/figures/app_current_mobile_dark_06_lab_strategy_tester.png"><img src="docs/figures/app_current_mobile_dark_06_lab_strategy_tester.png" width="320" alt="Simulation Lab: strategy tester (watermarked, simulated on your data) (mobile (390 px), dark theme)"></a><br><sub>Simulation Lab: strategy tester (watermarked, simulated on your data)</sub> |
+
 ## Running the dashboard
 
 ```bash
