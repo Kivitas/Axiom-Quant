@@ -1,6 +1,7 @@
 import { api, getJSON, sendJSON } from "./api.js";
 import { store, refresh } from "./store.js";
 import { el, clear, errorBox, provBadge, provDetail, field, uid, fmtNum, emptyState } from "./ui.js";
+import { watchlistCard } from "./watchlists.js";
 
 const PAGE = 25;
 const ASSET_CLASSES = ["stock", "etf", "index", "crypto", "fx", "commodity", "macro"];
@@ -8,6 +9,7 @@ const INTERVALS = ["1d", "1h", "15m", "5m", "1m", "1w", "1mo"];
 let caps = null;
 let capsError = null;
 let flash = null;
+let pendingFill = null; // {provider, symbol, asset_class} chosen from a watchlist; applied to that provider's fetch form once
 
 function providerCard(p, rerender) {
   const status = el("div");
@@ -88,6 +90,17 @@ function providerCard(p, rerender) {
   acSel.addEventListener("change", applyCaps);
   ivSel.addEventListener("change", applyCaps);
   applyCaps();
+  const fill = pendingFill && pendingFill.provider === p.name ? pendingFill : null;
+  if (fill) {
+    pendingFill = null;
+    sym.value = fill.symbol;
+    if (fill.asset_class) {
+      const o = [...acSel.options].find((x) => x.value === fill.asset_class && !x.disabled);
+      if (o) acSel.value = o.value;
+    }
+    applyCaps();
+    queueMicrotask(() => { sym.scrollIntoView({ block: "center" }); sym.focus(); });
+  }
 
   // symbol search: shows only what the provider returns
   const searchIn = el("input", { id: uid("q"), type: "search", autocomplete: "off", placeholder: "name or ticker", "data-testid": "search-input" });
@@ -322,7 +335,8 @@ export async function render(root) {
     const grid = el("div", { class: "grid", "data-testid": "providers" });
     for (const p of store.providers) grid.append(providerCard(p, paint));
     grid.append(uploadCard(paint));
-    root.append(el("h3", null, "Providers and uploads"), el("div", { style: "height:10px" }), grid,
+    root.append(watchlistCard((it) => { pendingFill = it; paint(); }), el("div", { style: "height:16px" }),
+      el("h3", null, "Providers and uploads"), el("div", { style: "height:10px" }), grid,
       el("div", { style: "height:24px" }), el("h3", null, "Datasets"), el("div", { style: "height:10px" }), datasetTable(paint));
   }
   await paint();

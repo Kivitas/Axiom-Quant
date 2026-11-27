@@ -112,7 +112,7 @@ async function renderLab(root) {
     clear(out);
     const strat = mode === "strategy";
     const real = mode === "real" || strat;
-    const list = sims.filter((s) => (strat ? s.id === "strategy_tester" : !!s.needs_dataset === real && s.id !== "strategy_tester"));
+    const list = sims.filter((s) => (strat ? s.id === "strategy_tester" : !!s.needs_dataset === real && s.id !== "strategy_tester" && s.id !== "manual_replay"));  // manual_replay lives on the Chart page (Replay)
     const card = el("section", { class: "card", style: "margin-top:12px", "aria-label": "Simulator settings" });
     host.append(card);
     if (real && !store.datasets.length) {

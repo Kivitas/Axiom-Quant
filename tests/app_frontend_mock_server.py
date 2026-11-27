@@ -2,6 +2,10 @@
 
 Everything it returns is a contract-shape fixture generated on the fly (deterministic formulas) - it is NOT market data.
 It lives under tests/ and is never imported by the app. State is empty by default, exactly like the real server.
+
+v3 additions (annotations, watchlists, resample, compare, replay sessions, reports): storage is in memory here; the replay engine and the
+manual_replay scorer are the app's own PURE functions (axiom.app.replay), applied to the mock's fixture bars, so the order/fill rules
+the UI shows are the real ones. The real server is exercised by tests/test_app_extras.py and tests/test_app_e2e_v3.py.
 """
 
 from __future__ import annotations
@@ -12,7 +16,10 @@ import hashlib
 import io
 import math
 import pathlib
+import types
 
+import numpy as np
+import pandas as pd
 from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -40,12 +47,14 @@ def _now() -> str:
 
 def create_app() -> FastAPI:
     app = FastAPI()
-    S: dict = {"datasets": {}, "keys": {}, "seq": 0, "received_keys": [], "saves": {}, "sseq": 0, "indicator_calls": []}
+    S: dict = {"datasets": {}, "keys": {}, "seq": 0, "received_keys": [], "saves": {}, "sseq": 0, "indicator_calls": [],
+               "annotations": {}, "watchlists": {}, "wseq": 0, "reports": {}, "rseq": 0, "replay_calls": []}
     app.state.S = S
 
     def ds_summary(d):
         return {"id": d["id"], "label": d["label"], "kind": d["prov"]["kind"], "rows": len(d["dates"]),
-                "cols": len(d["columns"]), "provenance": d["prov"]}
+                "cols": len(d["columns"]), "first_bar": d["dates"][0] if d["dates"] else None,
+                "last_bar": d["dates"][-1] if d["dates"] else None, "provenance": d["prov"]}
 
     def new_id():
         S["seq"] += 1
@@ -262,6 +271,12 @@ def create_app() -> FastAPI:
                     {"name": "position_fraction", "type": "float", "default": 1, "min": 0, "max": 1},
                     {"name": "stop_loss_pct", "type": "float", "default": None, "min": 0}, {"name": "take_profit_pct", "type": "float", "default": None, "min": 0},
                     {"name": "allow_short", "type": "bool", "default": False}]},
+                {"id": "manual_replay", "title": "Manual replay session (scored)", "needs_dataset": True, "params": [
+                    {"name": "orders", "type": "str", "default": ""}, {"name": "start_bar", "type": "int", "default": 30, "min": 1, "max": 10000000},
+                    {"name": "end_bar", "type": "int", "default": -1, "min": -1, "max": 10000000},
+                    {"name": "initial_cash", "type": "float", "default": 10000.0, "min": 1}, {"name": "fee_bps", "type": "float", "default": 1.0, "min": 0},
+                    {"name": "slippage_bps", "type": "float", "default": 1.0, "min": 0}, {"name": "allow_short", "type": "bool", "default": False},
+                    {"name": "periods_per_year", "type": "int", "default": 252, "min": 1}]},
                 {"id": "paper", "title": "Paper trading", "needs_dataset": True,
                  "params": [{"name": "threshold", "type": "float", "default": 0.0, "min": -5, "max": 5}]}]
 
@@ -270,6 +285,25 @@ def create_app() -> FastAPI:
         body = await request.json()
         real = body.get("dataset_id")
         p = body.get("params") or {}
+        if body.get("simulator") == "manual_replay":
+            from axiom.app import replay as R
+
+            d = S["datasets"].get(real)
+            if not d:
+                return _err(404, "NotFoundError", "no such dataset")
+            try:
+                params = {"orders": "", "start_bar": 30, "end_bar": -1, "initial_cash": 10000.0, "fee_bps": 1.0, "slippage_bps": 1.0,
+                          "allow_short": False, "periods_per_year": 252, **p}
+                res = _mock_resolved(d)
+                from axiom.app.analyses import clean
+
+                out = clean(R.s_manual_replay(params, 0, res))
+            except Exception as exc:  # the app's own typed InvalidInputError, shown verbatim by the UI
+                return _err(422, "InvalidInput", str(exc))
+            prov = {"kind": "simulation", "simulator": "manual_replay", "params": params, "seed": 0, "watermark": WATERMARK, "on_real_data": {"dataset_ids": [real]}}
+            out["watermark"] = WATERMARK
+            out["watermark_secondary"] = REAL_WM
+            return {"result": out, "provenance": [prov, d["prov"]], "watermark": WATERMARK, "banner": "simulated trading on real data - no real orders"}
         if body.get("simulator") == "strategy_tester":
             d = S["datasets"].get(real)
             if not d:
@@ -310,6 +344,213 @@ def create_app() -> FastAPI:
         return {"result": {"tables": [], "series": [{"title": "Simulated path", "dates": dates, "columns": cols}], "text": []},
                 "provenance": [prov], "watermark": WATERMARK,
                 "banner": "simulated trading on real data - no real orders" if real else WATERMARK}
+
+    # ---- v3: helpers ----
+    def _mock_resolved(d):
+        from axiom.app.analyses import Resolved
+
+        frame = pd.DataFrame({k: pd.array(v, dtype="Float64").to_numpy(dtype=float, na_value=np.nan) for k, v in d["columns"].items()},
+                             index=pd.DatetimeIndex(pd.to_datetime(d["dates"])))
+        ns = types.SimpleNamespace(id=d["id"], label=d["label"], kind=d["prov"]["kind"], provenance=d["prov"], table_sha256="0" * 64)
+        return Resolved(["close"], frame, [ns], [], True)
+
+    # ---- annotations ----
+    @app.get("/api/annotations/{sha}")
+    def ann_get(sha: str):
+        a = S["annotations"].get(sha, [])
+        return {"sha256": sha, "annotations": a, "updated_at": None}
+
+    @app.put("/api/annotations/{sha}")
+    async def ann_put(sha: str, request: Request):
+        b = await request.json()
+        if len(sha) != 64 or not isinstance(b.get("annotations"), list):
+            return _err(422, "InvalidInput", "annotations must be a list and sha256 64 hex characters")
+        S["annotations"][sha] = b["annotations"]
+        return {"sha256": sha, "annotations": b["annotations"], "updated_at": _now()}
+
+    @app.delete("/api/annotations/{sha}")
+    def ann_del(sha: str):
+        return {"deleted": sha, "existed": S["annotations"].pop(sha, None) is not None}
+
+    # ---- watchlists ----
+    @app.get("/api/watchlists")
+    def wl_list():
+        return {"watchlists": list(S["watchlists"].values())}
+
+    @app.post("/api/watchlists")
+    async def wl_create(request: Request):
+        b = await request.json()
+        if not b.get("name"):
+            return _err(422, "InvalidInput", "name is required")
+        S["wseq"] += 1
+        wid = f"wl_{S['wseq']}"
+        S["watchlists"][wid] = {"id": wid, "name": b["name"], "items": b.get("items", []), "created_at": _now(), "updated_at": _now()}
+        return S["watchlists"][wid]
+
+    @app.put("/api/watchlists/{wid}")
+    async def wl_put(wid: str, request: Request):
+        b = await request.json()
+        w = S["watchlists"].get(wid)
+        if not w:
+            return _err(404, "NotFound", "no such watchlist")
+        for it in b.get("items", w["items"]):
+            if set(it) - {"provider", "symbol", "asset_class"}:
+                return _err(422, "InvalidInput", "a watchlist holds provider, symbol and asset_class only")
+        w.update({k: b[k] for k in ("name", "items") if k in b})
+        return w
+
+    @app.delete("/api/watchlists/{wid}")
+    def wl_del(wid: str):
+        if S["watchlists"].pop(wid, None) is None:
+            return _err(404, "NotFound", "no such watchlist")
+        return {"deleted": wid}
+
+    # ---- resample / compare ----
+    @app.post("/api/resample")
+    async def resample(request: Request):
+        b = await request.json()
+        d = S["datasets"].get(b.get("dataset_id"))
+        if not d:
+            return _err(404, "DatasetNotFound", "no such dataset")
+        rule = b.get("rule")
+        if rule not in ("1w", "1mo"):
+            return _err(422, "InvalidInput", f"cannot upsample: {rule} is not coarser than this dataset's bars")
+        df = pd.DataFrame({k: v for k, v in d["columns"].items()}, index=pd.to_datetime(d["dates"]))
+        agg = {"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"}
+        out = df.resample("W-MON" if rule == "1w" else "MS", closed="left", label="left").agg(agg).dropna(how="all")
+        S["seq"] += 1
+        did = f"ds{S['seq']}"
+        prov = {"kind": "derived", "parent": {"dataset_id": d["id"], "sha256": d["prov"]["sha256"]}, "transformation": {"type": "resample", "rule": rule},
+                "transformations": [f"resampled to {rule}"], "sha256": hashlib.sha256((d["id"] + rule).encode()).hexdigest(), "rows": len(out)}
+        S["datasets"][did] = {"id": did, "label": f"{d['label']} [{rule}]", "dates": [t.date().isoformat() for t in out.index],
+                              "columns": {k: [None if pd.isna(x) else float(x) for x in out[k]] for k in out.columns}, "prov": prov}
+        return {"dataset_id": did, "label": S["datasets"][did]["label"], "rows": len(out), "preview_rows": [], "provenance": [prov]}
+
+    @app.post("/api/compare")
+    async def compare(request: Request):
+        b = await request.json()
+        items = b.get("datasets") or []
+        if not 2 <= len(items) <= 5:
+            return _err(422, "InvalidInput", "datasets must be a list of 2 to 5 items")
+        ds = []
+        for it in items:
+            d = S["datasets"].get(it.get("dataset_id"))
+            if not d:
+                return _err(404, "DatasetNotFound", "no such dataset")
+            ds.append(d)
+        common = sorted(set.intersection(*[set(d["dates"]) for d in ds]))
+        if len(common) < 3:
+            return _err(422, "InsufficientDataError", "fewer than 3 common timestamps")
+        vals = [np.array([d["columns"]["close"][d["dates"].index(t)] for t in common], float) for d in ds]
+        names = [d["label"] for d in ds]
+        pct = {n: list(100 * v / v[0]) for n, v in zip(names, vals)}
+        ratio = {f"{names[0]} / {n}": list(vals[0] / v) for n, v in zip(names[1:], vals[1:])}
+        spread, rows = {}, []
+        for n, v in zip(names[1:], vals[1:]):
+            beta = float(np.cov(vals[0], v, ddof=0)[0, 1] / np.var(v))
+            spread[f"{names[0]} - {beta:.4g} x {n}"] = list(vals[0] - beta * v)
+            rows.append([f"{names[0]} vs {n}", beta, float(vals[0].mean() - beta * v.mean()), 0.5, 0.0, 1.0, len(common)])
+        res = {"tables": [{"title": "OLS hedge ratio (A on B, with intercept)", "columns": ["pair", "beta", "alpha (not in spread)", "R squared", "spread mean", "spread std", "n"], "rows": rows}],
+               "series": [{"title": f"Percent change, rebased to 100 at {common[0]}", "dates": common, "columns": pct},
+                          {"title": f"Ratio (first / other) from {common[0]}", "dates": common, "columns": ratio},
+                          {"title": "Spread: A - beta x B (OLS beta)", "dates": common, "columns": spread}], "text": [f"{len(common)} common timestamps."]}
+        return {"result": res, "labels": names, "beta": {r[0]: r[1] for r in rows}, "provenance": [d["prov"] for d in ds]}
+
+    # ---- replay sessions ----
+    from axiom.app import replay as R
+
+    rm = R.ReplayManager()
+    app.state.rm = rm
+
+    @app.post("/api/replay/sessions")
+    async def rp_start(request: Request):
+        b = await request.json()
+        S["replay_calls"].append(("start", b))
+        d = S["datasets"].get(b.get("dataset_id"))
+        if not d:
+            return _err(404, "DatasetNotFound", "no such dataset")
+        res = _mock_resolved(d)
+        n = len(res.frame)
+        start = b.get("start", min(n - 2, 30))
+        if not isinstance(start, int) or not 1 <= start <= n - 2:
+            return _err(422, "InvalidInput", f"start must be an integer bar number between 1 and {n - 2}")
+        try:
+            costs = R._costs(b)
+        except Exception as exc:
+            return _err(422, "InvalidInput", str(exc))
+        sess = R.ReplaySession("rs_" + str(len(rm._s) + 1), res, start, costs)
+        rm._s[sess.id] = sess
+        return rm._reply(sess, with_bars=True)
+
+    @app.post("/api/replay/sessions/{rid}/step")
+    async def rp_step(rid: str, request: Request):
+        b = await request.json()
+        S["replay_calls"].append(("step", b))
+        try:
+            return rm.step(rid, b)
+        except Exception as exc:
+            return _err(422, "InvalidInput", str(exc))
+
+    @app.post("/api/replay/sessions/{rid}/orders")
+    async def rp_order(rid: str, request: Request):
+        b = await request.json()
+        try:
+            return rm.order(rid, b)
+        except Exception as exc:
+            return _err(422, "InvalidInput", str(exc))
+
+    @app.delete("/api/replay/sessions/{rid}")
+    def rp_del(rid: str):
+        rm.delete(rid)
+        return {"deleted": rid}
+
+    # ---- reports ----
+    @app.post("/api/reports")
+    async def rep_create(request: Request):
+        b = await request.json()
+        ids = b.get("save_ids") or []
+        if not b.get("title") or not ids:
+            return _err(422, "InvalidInput", "title and save_ids are required")
+        secs = []
+        for i, sid in enumerate(ids):
+            sv = S["saves"].get(sid)
+            if not sv:
+                return _err(404, "SaveNotFound", f"no saved research with id {sid!r}")
+            resp = sv.get("response") or {}
+            sim = sv["kind"] != "analysis"
+            secs.append({"index": i + 1, "save_id": sid, "kind": sv["kind"], "title": sv["title"], "notes": sv.get("notes") or "", "saved_at": sv["saved_at"],
+                         "code_version": "mock-0", "request": sv.get("request") or {}, "result": resp.get("result") or {}, "provenance": resp.get("provenance") or [],
+                         "notices": [], "simulation": sim, "watermark": WATERMARK if sim else None, "watermark_secondary": REAL_WM if sim else None,
+                         "banner": resp.get("banner")})
+        S["rseq"] += 1
+        rid = f"rp_{S['rseq']}"
+        sims = [x["index"] for x in secs if x["simulation"]]
+        S["reports"][rid] = {"report_id": rid, "header": "AXIOM by kivitas", "title": b["title"], "notes": b.get("notes") or "", "created_at": _now(),
+                             "sections": secs, "notices": [], "contains_simulation": bool(sims), "simulation_sections": sims}
+        return {"report_id": rid, "created_at": S["reports"][rid]["created_at"], "sections": len(secs)}
+
+    @app.get("/api/reports")
+    def rep_list():
+        return [{"report_id": r["report_id"], "title": r["title"], "created_at": r["created_at"], "sections": len(r["sections"]),
+                 "contains_simulation": r["contains_simulation"]} for r in S["reports"].values()]
+
+    @app.get("/api/reports/{rid}/export")
+    def rep_export(rid: str, format: str = "html"):
+        r = S["reports"].get(rid)
+        if not r:
+            return _err(404, "NotFound", "no such report")
+        return Response(f"<h1>AXIOM by kivitas</h1><h2>{r['title']}</h2>", media_type="text/html", headers={"Content-Disposition": f'attachment; filename="{rid}.{format}"'})
+
+    @app.get("/api/reports/{rid}")
+    def rep_get(rid: str):
+        r = S["reports"].get(rid)
+        return r if r else _err(404, "NotFound", "no such report")
+
+    @app.delete("/api/reports/{rid}")
+    def rep_del(rid: str):
+        if S["reports"].pop(rid, None) is None:
+            return _err(404, "NotFound", "no such report")
+        return {"deleted": rid}
 
     app.mount("/", StaticFiles(directory=str(STATIC), html=True), name="static")
     return app

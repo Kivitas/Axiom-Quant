@@ -299,7 +299,60 @@ class Simulator:
 
 
 _PATHS = [P("n_paths", "int", 200, 1, 5000), P("n_steps", "int", 252, 2, 5000)]
-SIMULATORS: dict[str, Simulator] = {s.id: s for s in [
+
+class _PackDict(dict):
+    """Dict that imports extension packs on first read, so pack modules may import axiom.app.strategy etc. without import cycles."""
+
+    def __init__(self, base: dict, loader_name: str) -> None:
+        super().__init__(base)
+        self._loader_name = loader_name
+        self._loading = False
+        self._loaded = False
+
+    def _ensure(self) -> None:
+        if self._loaded or self._loading:
+            return
+        self._loading = True
+        try:
+            globals()[self._loader_name](self)
+            self._loaded = True
+        finally:
+            self._loading = False
+
+    def __getitem__(self, k):
+        self._ensure()
+        return super().__getitem__(k)
+
+    def __contains__(self, k):
+        self._ensure()
+        return super().__contains__(k)
+
+    def __iter__(self):
+        self._ensure()
+        return super().__iter__()
+
+    def __len__(self):
+        self._ensure()
+        return super().__len__()
+
+    def get(self, k, d=None):
+        self._ensure()
+        return super().get(k, d)
+
+    def keys(self):
+        self._ensure()
+        return super().keys()
+
+    def values(self):
+        self._ensure()
+        return super().values()
+
+    def items(self):
+        self._ensure()
+        return super().items()
+
+
+SIMULATORS_BASE: dict[str, Simulator] = {s.id: s for s in [
     Simulator("gbm", "Geometric Brownian motion", "GBM paths from typed parameters, or calibrated to your dataset (simulation on real data).",
               [P("S0", "float", 100.0, 1e-6, 1e9), P("mu", "float", 0.05, -5, 5), P("sigma", "float", 0.2, 1e-6, 5), P("T", "float", 1.0, 1e-4, 100),
                P("n_steps", "int", 252, 2, 5000), P("n_paths", "int", 200, 1, 5000), SEED,
@@ -343,7 +396,7 @@ SIMULATORS: dict[str, Simulator] = {s.id: s for s in [
 ]}
 
 
-def _load_extension_modules() -> None:
+def _load_extension_modules(target: dict) -> None:
     """Simulator packs live in ``axiom/app/simlab_<pack>.py`` and expose ``SIMULATORS_EXT: list[Simulator]`` (discovered at import)."""
     import importlib
     import pkgutil
@@ -352,12 +405,12 @@ def _load_extension_modules() -> None:
 
     for mod in sorted(m.name for m in pkgutil.iter_modules(_pkg.__path__) if m.name.startswith("simlab_")):
         for sim in getattr(importlib.import_module(f"axiom.app.{mod}"), "SIMULATORS_EXT", []):
-            if sim.id in SIMULATORS:
+            if dict.__contains__(target, sim.id):
                 raise RuntimeError(f"duplicate simulator id {sim.id!r} from {mod}")
-            SIMULATORS[sim.id] = sim
+            dict.__setitem__(target, sim.id, sim)
 
 
-_load_extension_modules()
+SIMULATORS: dict[str, Simulator] = _PackDict(SIMULATORS_BASE, "_load_extension_modules")
 
 
 def list_meta() -> list[dict[str, Any]]:

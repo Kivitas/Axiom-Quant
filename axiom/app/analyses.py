@@ -917,8 +917,60 @@ class Analysis:
         return {"id": self.id, "title": self.title, "description": self.description, "inputs": [inp], "params": self.params}
 
 
+class _PackDict(dict):
+    """Dict that imports extension packs on first read, so pack modules may import axiom.app.strategy etc. without import cycles."""
+
+    def __init__(self, base: dict, loader_name: str) -> None:
+        super().__init__(base)
+        self._loader_name = loader_name
+        self._loading = False
+        self._loaded = False
+
+    def _ensure(self) -> None:
+        if self._loaded or self._loading:
+            return
+        self._loading = True
+        try:
+            globals()[self._loader_name](self)
+            self._loaded = True
+        finally:
+            self._loading = False
+
+    def __getitem__(self, k):
+        self._ensure()
+        return super().__getitem__(k)
+
+    def __contains__(self, k):
+        self._ensure()
+        return super().__contains__(k)
+
+    def __iter__(self):
+        self._ensure()
+        return super().__iter__()
+
+    def __len__(self):
+        self._ensure()
+        return super().__len__()
+
+    def get(self, k, d=None):
+        self._ensure()
+        return super().get(k, d)
+
+    def keys(self):
+        self._ensure()
+        return super().keys()
+
+    def values(self):
+        self._ensure()
+        return super().values()
+
+    def items(self):
+        self._ensure()
+        return super().items()
+
+
 _SEED_PARAM = SEED
-ANALYSES: dict[str, Analysis] = {a.id: a for a in [
+_BASE_ANALYSES: dict[str, Analysis] = {a.id: a for a in [
     Analysis("describe", "Descriptive statistics and returns",
              "Moments, tails, percentiles, normality and autocorrelation of the returns of one series.", "series", 30,
              [INPUT_KIND, PERIODS, P("acf_lags", "int", 20, 1, 100)], a_describe),
@@ -959,7 +1011,7 @@ ANALYSES: dict[str, Analysis] = {a.id: a for a in [
 ]}
 
 
-def _load_extension_modules() -> None:
+def _load_extension_modules(target: dict) -> None:
     """Analysis packs live in ``axiom/app/analyses_<pack>.py`` and expose ``ANALYSES_EXT: list[Analysis]``.
 
     They are discovered at import time so that independent packs never edit this file.  A broken pack raises (it is never skipped
@@ -973,12 +1025,12 @@ def _load_extension_modules() -> None:
     for mod in sorted(m.name for m in pkgutil.iter_modules(_pkg.__path__) if m.name.startswith("analyses_")):
         ext = getattr(importlib.import_module(f"axiom.app.{mod}"), "ANALYSES_EXT", [])
         for a in ext:
-            if a.id in ANALYSES:
+            if dict.__contains__(target, a.id):
                 raise RuntimeError(f"duplicate analysis id {a.id!r} from {mod}")
-            ANALYSES[a.id] = a
+            dict.__setitem__(target, a.id, a)
 
 
-_load_extension_modules()
+ANALYSES: dict[str, Analysis] = _PackDict(_BASE_ANALYSES, "_load_extension_modules")
 
 
 def list_meta() -> list[dict[str, Any]]:

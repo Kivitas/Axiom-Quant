@@ -3,6 +3,7 @@ import { el, clear, errorBox, provenanceBlock } from "./ui.js";
 import { renderResult } from "./results.js";
 import { renderStrategy } from "./strategy.js";
 import { openDialog } from "./save.js";
+import { buildBar, reportsList, openReport } from "./reports.js";
 
 export const SIM_MARK = "SIMULATION - not market data";
 export const REAL_MARK = "SIMULATED ON REAL DATA - no real orders";
@@ -102,6 +103,8 @@ function confirmDelete(sv, done) {
 export async function render(root, ctx) {
   const id = params().get("id");
   if (id) return openSave(root, id, ctx);
+  const rid = params().get("report");
+  if (rid) return openReport(root, rid);
   clear(root);
   root.append(el("div", { class: "page-head" }, el("div", null, el("h1", null, "Saved research"),
     el("p", null, "Results you saved on this computer. Provider rows are not stored; simulations stay marked."))));
@@ -115,11 +118,13 @@ export async function render(root, ctx) {
   if (!list.length) {
     root.append(el("div", { class: "empty", "data-testid": "saved-empty" }, el("h2", null, "Nothing saved yet"),
       el("p", null, "Use Save on an analysis or simulation result to keep it here.")));
+    root.append(await reportsList(() => render(root, ctx)));
     return;
   }
   const tb = el("tbody");
   for (const it of list) {
     tb.append(el("tr", { "data-save": it.save_id, "data-kind": it.kind },
+      el("td", { "data-label": "Pick" }, el("input", { type: "checkbox", value: it.save_id, "data-testid": "pick-save", "aria-label": "Select " + (it.title || it.save_id) + " for a report" })),
       el("td", { "data-label": "Title" }, el("a", { href: "#/saved?id=" + encodeURIComponent(it.save_id), "data-testid": "open-save" }, it.title || "(untitled)")),
       el("td", { "data-label": "Kind" }, kindBadge(it.kind, it.watermark)),
       el("td", { "data-label": "Saved", class: "mono" }, String(it.saved_at || "")),
@@ -128,5 +133,7 @@ export async function render(root, ctx) {
         el("button", { class: "btn small danger", type: "button", "data-testid": "row-delete", onclick: () => confirmDelete(it, () => render(root, ctx)) }, "Delete")))));
   }
   root.append(el("div", { class: "tablewrap" }, el("table", { class: "stack-sm", "data-testid": "saved-table" },
-    el("thead", null, el("tr", null, ["Title", "Kind", "Saved", "Actions"].map((h) => el("th", { scope: "col" }, h)))), tb)));
+    el("thead", null, el("tr", null, ["", "Title", "Kind", "Saved", "Actions"].map((h) => el("th", { scope: "col" }, h)))), tb)));
+  root.children[0].after(buildBar(root));
+  root.append(await reportsList(() => render(root, ctx)));
 }

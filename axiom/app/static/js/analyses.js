@@ -26,7 +26,8 @@ export async function render(root) {
   }
   const out = el("div", { "data-testid": "analysis-output", style: "margin-top:16px" });
   const formHost = el("div");
-  const anSel = el("select", { id: "analysis-select" }, analyses.map((a) => el("option", { value: a.id }, a.title)));
+  const wantA = new URLSearchParams(location.hash.split("?")[1] || "").get("a");
+  const anSel = el("select", { id: "analysis-select" }, analyses.map((a) => el("option", { value: a.id, selected: a.id === wantA }, a.title)));
   const desc = el("p", { class: "muted" });
   const card = el("section", { class: "card", "aria-label": "Run an analysis" },
     field("Analysis", anSel, "analysis-select"), desc, formHost);

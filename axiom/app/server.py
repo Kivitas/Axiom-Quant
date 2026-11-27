@@ -22,7 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import axiom
-from axiom.app import analyses, branding, indicators, saves, simlab
+from axiom.app import analyses, branding, extras, indicators, replay, saves, simlab
 from axiom.app.state import (
     AppState,
     DatasetNotFoundError,
@@ -179,6 +179,10 @@ def create_app(provider_factory: ProviderFactory | None = None, static_dir: path
     @app.exception_handler(saves.SaveTooLargeError)
     async def _stl(request: Request, exc: saves.SaveTooLargeError):
         return err(413, "SaveTooLarge", str(exc))
+
+    @app.exception_handler(extras.NotFoundError)
+    async def _xnf(request: Request, exc: extras.NotFoundError):
+        return err(404, "NotFound", f"not found: {exc.args[0] if exc.args else ''}")
 
     @app.exception_handler(Exception)
     async def _any(request: Request, exc: Exception):
@@ -379,6 +383,97 @@ def create_app(provider_factory: ProviderFactory | None = None, static_dir: path
     @app.post("/api/simlab/run")
     def run_sim(body: dict[str, Any] = BODY):
         return _json(200, simlab.run_simulation(state, body))
+
+    # ---- annotations (drawings), per dataset sha256, local files ----
+    @app.get("/api/annotations/{sha}")
+    def get_annotations(sha: str):
+        return _json(200, extras.get_annotations(sha))
+
+    @app.put("/api/annotations/{sha}")
+    def put_annotations(sha: str, body: dict[str, Any] = BODY):
+        extra = sorted(set(body) - {"annotations"})
+        if extra:
+            raise _Err(422, "InvalidInput", f"unknown field(s): {', '.join(extra)}")
+        return _json(200, extras.put_annotations(sha, body.get("annotations")))
+
+    @app.delete("/api/annotations/{sha}")
+    def delete_annotations(sha: str):
+        return _json(200, extras.delete_annotations(sha))
+
+    # ---- watchlists (provider + symbol + asset class only; no market data) ----
+    @app.get("/api/watchlists")
+    def list_watchlists():
+        return _json(200, {"watchlists": extras.list_watchlists()})
+
+    @app.post("/api/watchlists")
+    def create_watchlist(body: dict[str, Any] = BODY):
+        return _json(200, extras.create_watchlist(body))
+
+    @app.put("/api/watchlists/{wid}")
+    def update_watchlist(wid: str, body: dict[str, Any] = BODY):
+        return _json(200, extras.update_watchlist(wid, body))
+
+    @app.delete("/api/watchlists/{wid}")
+    def delete_watchlist(wid: str):
+        return _json(200, extras.delete_watchlist(wid))
+
+    # ---- resample (derived dataset) and compare ----
+    @app.post("/api/resample")
+    def resample(body: dict[str, Any] = BODY):
+        return _json(200, extras.resample_dataset(state, body))
+
+    @app.post("/api/compare")
+    def compare(body: dict[str, Any] = BODY):
+        return _json(200, extras.compare(state, body))
+
+    # ---- bar replay (the client only ever receives bars up to the session cursor) ----
+    rm = replay.ReplayManager()
+    app.state.replay = rm
+
+    @app.post("/api/replay/sessions")
+    def replay_start(body: dict[str, Any] = BODY):
+        return _json(200, rm.start(state, body))
+
+    @app.post("/api/replay/sessions/{rid}/step")
+    def replay_step(rid: str, body: dict[str, Any] = BODY):
+        return _json(200, rm.step(rid, body))
+
+    @app.post("/api/replay/sessions/{rid}/orders")
+    def replay_order(rid: str, body: dict[str, Any] = BODY):
+        return _json(200, rm.order(rid, body))
+
+    @app.get("/api/replay/sessions/{rid}")
+    def replay_get(rid: str):
+        return _json(200, rm._reply(rm.get(rid), with_bars=False))
+
+    @app.delete("/api/replay/sessions/{rid}")
+    def replay_delete(rid: str):
+        rm.delete(rid)
+        return _json(200, {"deleted": rid})
+
+    # ---- reports (several saved items -> one document) ----
+    @app.post("/api/reports")
+    def create_report(body: dict[str, Any] = BODY):
+        return _json(200, extras.create_report(body))
+
+    @app.get("/api/reports")
+    def list_reports():
+        return _json(200, extras.list_reports())
+
+    @app.get("/api/reports/{rid}/export")
+    def export_report(rid: str, format: str = Query("html")):  # noqa: A002
+        data, mime, fname = extras.export_report(rid, format)
+        return Response(data, media_type=mime, headers={
+            "Content-Disposition": f'attachment; filename="{fname}"', "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"})
+
+    @app.get("/api/reports/{rid}")
+    def get_report(rid: str):
+        return _json(200, extras.load_report(rid))
+
+    @app.delete("/api/reports/{rid}")
+    def delete_report(rid: str):
+        return _json(200, extras.delete_report(rid))
 
     sd = static_dir or STATIC_DIR
     if (sd / "index.html").is_file():

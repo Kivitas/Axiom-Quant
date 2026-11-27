@@ -61,6 +61,11 @@ export function createPriceChart(container, spec) {
   container.append(box);
 
   let view = { a: 0, b: 1 };
+  const afterDraw = [];
+  const cursorCbs = [];
+  const viewCbs = [];
+  let lastView = null;
+  let silentView = false;
   let svg = null;
   let geom = null;
   let ci = -1;
@@ -455,7 +460,13 @@ export function createPriceChart(container, spec) {
     box.dataset.view = `${Math.round(view.a)}-${Math.round(view.b)}`;
     box.dataset.type = st.type;
     box.dataset.scale = logOK() ? "log" : "linear";
+    for (const f of afterDraw) f(svg, geom);
     drawCursor();
+    if (!lastView || lastView.a !== view.a || lastView.b !== view.b) {
+      lastView = { a: view.a, b: view.b };
+      if (!silentView) for (const f of viewCbs) f({ a: view.a, b: view.b });
+    }
+    silentView = false;
   }
   function schedule() {
     if (!raf) raf = requestAnimationFrame(draw);
@@ -506,11 +517,13 @@ export function createPriceChart(container, spec) {
     ci = Math.min(n0() - 1, Math.max(0, pxToIndex(e.clientX)));
     cy = ((e.clientY - r.top) / r.height) * geom.H;
     drawCursor();
+    emitCursor();
   });
+  function emitCursor() { for (const f of cursorCbs) f(ci); }
   const endDrag = () => { drag = null; holder.classList.remove("dragging"); };
   holder.addEventListener("pointerup", endDrag);
   holder.addEventListener("pointercancel", endDrag);
-  holder.addEventListener("pointerleave", () => { if (!drag) { ci = -1; cy = null; drawCursor(); } });
+  holder.addEventListener("pointerleave", () => { if (!drag) { ci = -1; cy = null; drawCursor(); emitCursor(); } });
   holder.addEventListener("keydown", (e) => {
     const n = n0();
     if (!n) return;
@@ -524,6 +537,7 @@ export function createPriceChart(container, spec) {
       if (ci < view.a) setView(ci, ci + w);
       else if (ci + 1 > view.b) setView(ci + 1 - w, ci + 1);
       else drawCursor();
+      emitCursor();
     };
     if (e.key === "ArrowRight") move(e.shiftKey ? 10 : 1);
     else if (e.key === "ArrowLeft") move(e.shiftKey ? -10 : -1);
@@ -538,7 +552,7 @@ export function createPriceChart(container, spec) {
     else return;
     e.preventDefault();
   });
-  holder.addEventListener("blur", () => { ci = -1; cy = null; if (svg) drawCursor(); });
+  holder.addEventListener("blur", () => { ci = -1; cy = null; if (svg) drawCursor(); emitCursor(); });
 
   // toolbar: pan/zoom buttons (also the touch route)
   function tbtn(label, text, fn, testid) {
@@ -562,6 +576,7 @@ export function createPriceChart(container, spec) {
   function serialize() {
     const c = svg.cloneNode(true);
     c.querySelector('[data-role="cursor"]')?.replaceChildren();
+    c.querySelectorAll("[data-export-skip]").forEach((n) => n.remove());
     c.setAttribute("xmlns", NS);
     return new XMLSerializer().serializeToString(c);
   }
@@ -627,6 +642,17 @@ export function createPriceChart(container, spec) {
     resetView() { resetView(); schedule(); },
     zoom, serialize, toPng, draw, logOK, positive,
     getView: () => ({ ...view }),
+    holder, tools, actions,
+    geom: () => geom,
+    svg: () => svg,
+    indexOf: (label) => geomIndex().get(String(label)),
+    onAfterDraw(fn) { afterDraw.push(fn); if (svg && geom) fn(svg, geom); },
+    onCursor(fn) { cursorCbs.push(fn); },
+    onView(fn) { viewCbs.push(fn); },
+    setCursorIndex(i) { ci = i; cy = null; if (svg) drawCursor(); },
+    setView(a, b, silent = false) { silentView = silent; view = clampView(a, b); schedule(); },
+    follow() { const w = view.b - view.a; view = clampView(n0() - w, n0()); schedule(); },
+    refresh: schedule,
   };
   return box;
 }

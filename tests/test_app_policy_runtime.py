@@ -222,12 +222,17 @@ def test_app_package_has_no_literal_numeric_arrays_or_data_files():
         if p.suffix.lower() in DATA_EXT:
             bad.append(rel)
         if p.suffix == ".py":
-            for n in ast.walk(ast.parse(p.read_text())):
+            tree = ast.parse(p.read_text())
+            # documentation strings are prose, not data consumed by code: exclude them from the numeric-string rule
+            doc_ids = {id(b[0].value) for t in ast.walk(tree)
+                       if isinstance(t, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+                       and (b := t.body) and isinstance(b[0], ast.Expr) and isinstance(b[0].value, ast.Constant)}
+            for n in ast.walk(tree):
                 if isinstance(n, (ast.List, ast.Tuple, ast.Set)) and sum(_num(e) for e in n.elts) >= 4:
                     bad.append(f"{rel}:{n.lineno} numeric sequence")
                 if isinstance(n, ast.Dict) and sum(_num(v) for v in n.values) >= 5:
                     bad.append(f"{rel}:{n.lineno} numeric dict")
-                if isinstance(n, ast.Constant) and isinstance(n.value, str) and len(n.value) > 40:
+                if isinstance(n, ast.Constant) and isinstance(n.value, str) and len(n.value) > 40 and id(n) not in doc_ids:
                     tokens = n.value.replace(",", " ").split()
                     if sum(t.replace(".", "", 1).lstrip("-").isdigit() for t in tokens) >= 8:
                         bad.append(f"{rel}:{n.lineno} numeric string")

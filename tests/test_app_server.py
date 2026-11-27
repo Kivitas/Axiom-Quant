@@ -115,7 +115,8 @@ def test_fetch_input_validation(client):
 def test_analyses_listing(client):
     lst = client.get("/api/analyses").json()
     ids = {a["id"] for a in lst}
-    assert ids == {"describe", "volatility", "regimes", "var_es", "evt", "forecast", "portfolio", "rmt", "paper_backtest"}
+    # the core nine plus whatever analysis packs (axiom/app/analyses_*.py) are installed; packs have their own tests
+    assert {"describe", "volatility", "regimes", "var_es", "evt", "forecast", "portfolio", "rmt", "paper_backtest"} <= ids
     for a in lst:
         assert a["inputs"][0]["min_rows"] > 0 and a["inputs"][0]["kind"] in ("series", "panel")
         assert all({"name", "type", "default", "min", "max"} <= set(p) for p in a["params"])

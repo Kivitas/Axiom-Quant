@@ -1,7 +1,18 @@
 import { getJSON, sendJSON } from "./api.js";
-import { store } from "./store.js";
+import { store, setStatus, refresh } from "./store.js";
 import { el, clear, errorBox, emptyState, field, uid, provBadge } from "./ui.js";
 import { createPriceChart } from "./pchart.js";
+import { attachDrawing } from "./draw.js";
+import { startReplayUI } from "./replaypanel.js";
+import { saveControl } from "./save.js";
+
+// Coarser bar sizes offered for resampling (names of rules only; the server refuses anything that would upsample).
+const RESAMPLE = ["5m", "15m", "30m", "1h", "4h", "1d", "1w", "1mo"];
+const SHA = /^[0-9a-f]{64}$/;
+
+function provOf(ds) {
+  return ds && (Array.isArray(ds.provenance) ? ds.provenance[0] : ds.provenance);
+}
 
 // Indicator names and their editable parameter keys (the server computes everything; these are only the request knobs).
 const IND = {
@@ -12,7 +23,7 @@ const IND = {
 const TYPES = [["candles", "Candles"], ["ohlc", "OHLC bars"], ["line", "Line"], ["area", "Area"]];
 const CHUNK = 2000;
 
-async function loadAll(ds) {
+export async function loadAll(ds) {
   const dates = [];
   const columns = {};
   let off = 0;
@@ -29,7 +40,7 @@ async function loadAll(ds) {
   return { dates, columns };
 }
 
-function ohlcFrom(columns) {
+export function ohlcFrom(columns) {
   const m = {};
   for (const k of Object.keys(columns)) m[k.toLowerCase()] = columns[k];
   if (m.open && m.high && m.low && m.close) return { ohlc: { open: m.open, high: m.high, low: m.low, close: m.close, volume: m.volume || null }, values: null };
@@ -61,16 +72,28 @@ export async function render(root, ctx) {
   const addBtn = el("button", { class: "btn primary", type: "button", "data-testid": "ind-add" }, "Add indicator");
   const chips = el("ul", { class: "chips", "data-testid": "ind-list", "aria-label": "Active indicators" });
   const errHost = el("div", { "aria-live": "polite" });
+  const replayBtn = el("button", { class: "btn", type: "button", "aria-pressed": "false", "data-testid": "replay-toggle", title: "Step through the bars with future bars hidden and paper trade" }, "Replay");
+  const rsId = uid("rsm");
+  const rsSel = el("select", { id: rsId, "data-testid": "resample-rule" }, RESAMPLE.map((r) => el("option", { value: r, selected: r === "1w" }, r)));
+  const rsBtn = el("button", { class: "btn", type: "button", "data-testid": "resample-go", title: "Aggregate this dataset to coarser bars (creates a derived dataset; never finer bars)" }, "Resample");
+  const rsOut = el("div", { "aria-live": "polite" });
+  const replayHost = el("div", { "data-testid": "replay-host" });
+  const saveHost = el("div", { "data-testid": "chart-save-host" });
 
   root.append(el("section", { class: "card", "aria-label": "Chart settings" },
     el("div", { class: "row" }, field("Dataset", dsSel, dsId), field("Chart type", typeSel, typeId),
       el("div", { class: "field", style: "flex:0 0 auto" }, el("label", null, "Scale"), logBtn),
-      el("label", { class: "chk", for: "vol-cb", style: "align-self:flex-end;padding-bottom:8px" }, volCb, "Volume")),
-    el("div", { class: "row", style: "margin-top:12px;align-items:flex-end" }, field("Indicator", indSel, "ind-select"), indParams, el("div", null, addBtn)),
-    chips, note), errHost, provHost, chartHost);
+      el("label", { class: "chk", for: "vol-cb", style: "align-self:flex-end;padding-bottom:8px" }, volCb, "Volume"),
+      el("div", { class: "field", style: "flex:0 0 auto" }, el("label", null, "Mode"), replayBtn)),
+    el("div", { class: "row", style: "margin-top:12px;align-items:flex-end" }, field("Indicator", indSel, "ind-select"), indParams, el("div", null, addBtn),
+      field("Resample to", rsSel, rsId), el("div", null, rsBtn)),
+    rsOut, chips, note), errHost, provHost, chartHost, saveHost, replayHost);
 
   let data = null;
   let chart = null;
+  let drawCtl = null;
+  let replayUI = null;
+  const activeChart = () => (replayUI && replayUI.chart && replayUI.chart()) || chart;
   let active = [];
   let seq = 0;
   let loadTok = 0;
@@ -143,17 +166,20 @@ export async function render(root, ctx) {
   });
 
   logBtn.addEventListener("click", () => {
-    if (!chart) return;
+    const ch = activeChart();
+    if (!ch) return;
     const on = logBtn.getAttribute("aria-pressed") !== "true";
     logBtn.setAttribute("aria-pressed", String(on));
-    chart.__chart.update({ log: on });
+    ch.__chart.update({ log: on });
     syncNote();
   });
-  typeSel.addEventListener("change", () => chart && chart.__chart.update({ type: typeSel.value }));
-  volCb.addEventListener("change", () => chart && chart.__chart.update({ volume: volCb.checked }));
+  typeSel.addEventListener("change", () => { const ch = activeChart(); if (ch) ch.__chart.update({ type: typeSel.value }); });
+  volCb.addEventListener("change", () => { const ch = activeChart(); if (ch) ch.__chart.update({ volume: volCb.checked }); });
 
   function syncNote() {
-    const pos = chart.__chart.positive();
+    const ch = activeChart();
+    if (!ch) return;
+    const pos = ch.__chart.positive();
     const wantLog = logBtn.getAttribute("aria-pressed") === "true";
     note.textContent = wantLog && !pos ? "Log scale needs strictly positive prices; this dataset has values at or below zero, so the linear scale is used." : "";
   }
@@ -193,8 +219,89 @@ export async function render(root, ctx) {
       type: typeSel.value, log: logBtn.getAttribute("aria-pressed") === "true", volume: volCb.checked, interval: intraday ? "intraday" : "daily",
     });
     syncNote();
+    const sha = provOf(ds) && provOf(ds).sha256;
+    drawCtl = attachDrawing(chart, { sha256: SHA.test(sha || "") ? sha : null });
+    setStatus({ label: ds ? ds.label : "", last: (ds && ds.last_bar) || String(data.dates[data.dates.length - 1] || ""), bars: data.dates.length, dataset: ds && ds.id });
+    mountSave(ds);
   }
+
+  // "Save drawings" -> Saved research (kind analysis): a table of the user's own drawings with the dataset's provenance.
+  function mountSave(ds) {
+    clear(saveHost);
+    const req = {};
+    const resp = {};
+    const box = saveControl({ kind: "analysis", request: req, response: resp });
+    box.dataset.testid = "chart-save";
+    const saveBtn = box.querySelector("[data-testid=save-btn]");
+    if (saveBtn) saveBtn.textContent = "Save chart drawings";
+    box.addEventListener("click", () => {
+      const anns = drawCtl ? drawCtl.getAnnotations() : [];
+      const ch = chart && chart.__chart;
+      const rows = anns.map((a, k) => {
+        const [p1, p2] = a.points;
+        let extra = a.text || "";
+        if (a.type === "measure" && p2) {
+          const i1 = ch.indexOf(p1.t);
+          const i2 = ch.indexOf(p2.t);
+          extra = "change " + (p2.p - p1.p) + " (" + (p1.p ? (((p2.p - p1.p) / Math.abs(p1.p)) * 100).toFixed(2) : "n/a") + "%), " + (i1 !== undefined && i2 !== undefined ? Math.abs(i2 - i1) : "?") + " bars";
+        }
+        return [k + 1, a.type, p1.t, p1.p, p2 ? p2.t : null, p2 ? p2.p : null, extra];
+      });
+      for (const k of Object.keys(req)) delete req[k];
+      for (const k of Object.keys(resp)) delete resp[k];
+      Object.assign(req, { dataset_id: ds.id, annotations: anns, view: "chart drawings" });
+      Object.assign(resp, { result: {
+        tables: [{ title: "Chart drawings (the dates and prices are anchors you placed, not data)", columns: ["#", "type", "anchor 1 time", "anchor 1 price", "anchor 2 time", "anchor 2 price", "note / measure"], rows }],
+        series: [], text: ["Drawings are the user's own annotations on the chart of the dataset in the provenance. " + anns.length + " drawing(s)."] } });
+    }, true);
+    saveHost.append(box);
+  }
+
+  // ---- replay mode: future bars hidden, step/play, paper trading; indicators are off (they are computed on the whole dataset) ----
+  function setReplayMode(on) {
+    replayBtn.setAttribute("aria-pressed", String(on));
+    addBtn.disabled = on;
+    dsSel.disabled = on;
+    rsBtn.disabled = on;
+    if (on) note.textContent = "Replay: bars after the cursor are not loaded. Indicators are off during replay because they are computed on the whole dataset and would reveal future bars.";
+  }
+  replayBtn.addEventListener("click", async () => {
+    if (replayUI) { await replayUI.stop(false); replayUI = null; setReplayMode(false); await load(); return; }
+    const ds = store.datasets.find((d) => d.id === dsSel.value);
+    loadTok += 1;
+    clear(chartHost);
+    clear(errHost);
+    clear(chips);
+    clear(saveHost);
+    active = [];
+    chart = null;
+    drawCtl = null;
+    setReplayMode(true);
+    replayUI = startReplayUI(replayHost, {
+      ds, sha256: (provOf(ds) || {}).sha256, chartHost, ctx, chartType: () => typeSel.value,
+      onStatus: async (st) => {
+        if (st === "off") { replayUI = null; setReplayMode(false); await load(); } else setStatus(st);
+      },
+    });
+  });
+
+  rsBtn.addEventListener("click", async () => {
+    clear(rsOut);
+    rsBtn.disabled = true;
+    try {
+      const r = await sendJSON("/api/resample", "POST", { dataset_id: dsSel.value, rule: rsSel.value });
+      await refresh();
+      const nid = r.dataset_id;
+      rsOut.append(el("div", { class: "notice", role: "status", "data-testid": "resample-done" }, "Created derived dataset " + nid + " (" + r.rows + " bars). ",
+        el("a", { href: "#/chart?ds=" + encodeURIComponent(nid), "data-testid": "resample-open" }, "Open it in Chart")));
+    } catch (e) {
+      rsOut.append(errorBox(e));
+    } finally {
+      rsBtn.disabled = false;
+    }
+  });
   typeSel.addEventListener("change", () => { typeSel.dataset.touched = "1"; });
   dsSel.addEventListener("change", load);
   await load();
+  if (new URLSearchParams(location.hash.split("?")[1] || "").get("replay") === "1" && chart) replayBtn.click();
 }

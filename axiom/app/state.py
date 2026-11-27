@@ -51,18 +51,32 @@ def table_sha256(df: pd.DataFrame) -> str:
 class StoredDataset:
     id: str
     label: str
-    kind: str  # "provider" | "upload"
+    kind: str  # "provider" | "upload" | "derived"
     data: pd.DataFrame
     provenance: dict[str, Any]  # contract form (kind, sha256, ...)
     table_sha256: str
 
+    def bar_span(self) -> tuple[str | None, str | None]:
+        """First and last timestamp of the dataset's date column (metadata of the user's own data; None if it has none)."""
+        for c in self.data.columns:
+            if pd.api.types.is_datetime64_any_dtype(self.data[c]):
+                s = self.data[c].dropna()
+                if len(s):
+                    f = lambda t: pd.Timestamp(t).isoformat()  # noqa: E731
+                    return f(s.iloc[0]), f(s.iloc[-1])
+                break
+        return None, None
+
     def summary(self) -> dict[str, Any]:
+        first, last = self.bar_span()
         return {
             "id": self.id,
             "label": self.label,
             "kind": self.kind,
             "rows": int(self.data.shape[0]),
             "cols": int(self.data.shape[1]),
+            "first_bar": first,
+            "last_bar": last,
             "provenance": self.provenance,
         }
 
@@ -96,6 +110,11 @@ class DatasetStore:
             "transformations": list(up_prov.transformations),
         }
         return self._add(label, "upload", df.copy(), prov)
+
+    def add_derived(self, label: str, df: pd.DataFrame, prov: dict[str, Any]) -> StoredDataset:
+        """A dataset computed from a stored one (e.g. a resample). ``prov['sha256']`` is set to the derived table's hash."""
+        prov = {**prov, "kind": "derived", "sha256": table_sha256(df), "rows": int(df.shape[0]), "cols": int(df.shape[1])}
+        return self._add(label, "derived", df.copy(), prov)
 
     def _add(self, label: str, kind: str, df: pd.DataFrame, prov: dict[str, Any]) -> StoredDataset:
         ds = StoredDataset("ds_" + uuid.uuid4().hex[:12], label, kind, df, prov, table_sha256(df))

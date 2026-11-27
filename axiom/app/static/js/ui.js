@@ -76,6 +76,11 @@ export function provBadge(p) {
       [p.filename, "sha " + shortHash(p.sha256), p.uploaded_at, tr + " transformation(s)"].join(" | "),
     );
   }
+  if (p.kind === "derived") {
+    const t = p.transformation || {};
+    return el("span", { class: "badge upload", title: "derived dataset" },
+      ["derived", t.type, t.rule, p.parent && p.parent.dataset_id ? "from " + p.parent.dataset_id : "", "sha " + shortHash(p.sha256)].filter(Boolean).join(" | "));
+  }
   if (p.kind === "simulation") {
     return el("span", { class: "badge simulation" }, "simulation | " + (p.simulator || "") + " | not market data");
   }
