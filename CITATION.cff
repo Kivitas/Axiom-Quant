@@ -5,5 +5,5 @@ type: software
 authors:
   - name: "kivitas"
 license: MIT
-repository-code: "UNSET: add the GitHub URL when published"
+repository-code: "https://github.com/kivitas/Axiom-Quant"
 abstract: "Research code for pricing, statistical physics, econometrics, decision engines, a verified order-book specification, quantum-inspired methods and a no-fabricated-data dashboard. Many results are negative and are reported as such."
