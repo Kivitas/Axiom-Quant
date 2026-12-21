@@ -191,28 +191,36 @@ def risk_parity(Sigma: np.ndarray, budgets: np.ndarray | None = None, tol: float
         if b_raw.shape != (n,) or np.any(b_raw <= 0.0) or not np.all(np.isfinite(b_raw)):
             raise ValueError("budgets must be a finite strictly positive vector of length n")
         b = b_raw / b_raw.sum()
-    x = np.sqrt(b) / np.sqrt(diag)
-    x_var = float(x @ Sigma @ x)
-    if x_var <= 0.0 or not np.isfinite(x_var):
+    # Solve in unit-diagonal correlation space C y = b / y for scale invariance & tight conditioning
+    d = np.sqrt(diag)
+    C = Sigma / np.outer(d, d)
+    C = 0.5 * (C + C.T)
+    y = np.sqrt(b)
+    y_var = float(y @ C @ y)
+    if y_var <= 0.0 or not np.isfinite(y_var):
         raise ValueError("Sigma must be positive definite")
-    x *= np.sqrt(b.sum() / x_var)
+    y *= np.sqrt(b.sum() / y_var)
 
     def f(z):
-        return 0.5 * z @ Sigma @ z - b @ np.log(z)
+        return 0.5 * z @ C @ z - b @ np.log(z)
 
+    scale_tol = max(tol, 1e-14)
     for _ in range(max_iter):
-        grad = Sigma @ x - b / x
-        if np.abs(grad).max() <= tol:
+        grad = C @ y - b / y
+        if np.abs(grad).max() <= scale_tol * (1.0 + np.abs(b / y).max()):
             break
-        H = Sigma + np.diag(b / x**2)
+        H = C + np.diag(b / y**2)
         step = np.linalg.solve(H, -grad)
+        if np.abs(step).max() <= 1e-15 * np.abs(y).max():
+            break
         t = 1.0
-        while np.any(x + t * step <= 0) or f(x + t * step) > f(x) + 1e-4 * t * (grad @ step):
+        while np.any(y + t * step <= 0) or f(y + t * step) > f(y) + 1e-4 * t * (grad @ step):
             t *= 0.5
             if t < 1e-14:
                 break
-        x = x + t * step
-    return x / x.sum()
+        y = y + t * step
+    w = y / d
+    return w / w.sum()
 
 
 # --------------------------------------------------------------------------------------------- CVaR LP

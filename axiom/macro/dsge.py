@@ -38,16 +38,30 @@ wage/price indexation, no trend shocks), exactly-identified-looking structure wi
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
-import jax
-import jax.numpy as jnp
 import numpy as np
 import scipy.linalg as sla
-from jax.scipy import stats as jstats
 
-from axiom.bayes.hmc import Target
+if TYPE_CHECKING:
+    from axiom.bayes.hmc import Target
 
-jax.config.update("jax_enable_x64", True)
+jax = None
+jnp = None
+jstats = None
+
+
+def _require_jax():
+    """Lazily import jax, jax.numpy, and jax.scipy.stats on first use."""
+    global jax, jnp, jstats
+    if jax is None:
+        import jax as _jax
+        import jax.numpy as _jnp
+        from jax.scipy import stats as _jstats
+
+        _jax.config.update("jax_enable_x64", True)
+        jax, jnp, jstats = _jax, _jnp, _jstats
+    return jax, jnp, jstats
 
 BETA = 0.99
 NAMES = [
@@ -185,44 +199,57 @@ def lambda_cubic(sigma, kappa, phi_pi, phi_x, rho_i, beta=BETA):
     return c3, c2, c1, c0
 
 
+def _stable_root_np(sigma, kappa, phi_pi, phi_x, rho_i, beta=BETA) -> tuple[float, int, bool]:
+    """Pure-NumPy (lambda, n_stable_roots, valid) using np.roots (works without jax)."""
+    c3, c2, c1, c0 = lambda_cubic(sigma, kappa, phi_pi, phi_x, rho_i, beta)
+    roots = np.roots([c3, c2, c1, c0])
+    inside = np.abs(roots) < 1.0
+    n_stable = int(np.sum(inside))
+    valid = n_stable == 1
+    lam = float(np.sum(roots[inside].real)) if valid else 0.0
+    return lam, n_stable, valid
+
+
 def stable_root(sigma, kappa, phi_pi, phi_x, rho_i, beta=BETA):
     """(lambda, n_stable_roots, valid) with lambda the unique stable root (0 if not determinate)."""
+    _jax, _jnp, _ = _require_jax()
     c3, c2, c1, c0 = lambda_cubic(sigma, kappa, phi_pi, phi_x, rho_i, beta)
-    comp = jnp.array([[-c2 / c3, -c1 / c3, -c0 / c3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
-    roots = jnp.linalg.eigvals(jax.lax.stop_gradient(comp))  # gradient is restored by the Newton step below
-    inside = jnp.abs(roots) < 1.0
-    n_stable = jnp.sum(inside)
+    comp = _jnp.array([[-c2 / c3, -c1 / c3, -c0 / c3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+    roots = _jnp.linalg.eigvals(_jax.lax.stop_gradient(comp))  # gradient is restored by the Newton step below
+    inside = _jnp.abs(roots) < 1.0
+    n_stable = _jnp.sum(inside)
     valid = n_stable == 1
-    lam0 = jax.lax.stop_gradient(jnp.sum(jnp.where(inside, roots.real, 0.0)))
-    lam0 = jnp.where(valid, lam0, 0.0)
+    lam0 = _jax.lax.stop_gradient(_jnp.sum(_jnp.where(inside, roots.real, 0.0)))
+    lam0 = _jnp.where(valid, lam0, 0.0)
     F = c3 * lam0**3 + c2 * lam0**2 + c1 * lam0 + c0
     dF = 3 * c3 * lam0**2 + 2 * c2 * lam0 + c1
-    lam = lam0 - F / jnp.where(valid, dF, 1.0)  # one Newton step: exact implicit-function derivative
-    return jnp.where(valid, lam, 0.0), n_stable, valid
+    lam = lam0 - F / _jnp.where(valid, dF, 1.0)  # one Newton step: exact implicit-function derivative
+    return _jnp.where(valid, lam, 0.0), n_stable, valid
 
 
 def policy(sigma, kappa, phi_pi, phi_x, rho_i, rho_d, rho_s, rho_m, sd_d, sd_s, sd_m, beta=BETA):
     """Closed-form policy functions.  Returns dict with lam, ax, ap, C (3x3 [var, shock], per unit-sd shock), valid."""
+    _, _jnp, _ = _require_jax()
     lam, n_stable, valid = stable_root(sigma, kappa, phi_pi, phi_x, rho_i, beta)
     D = sigma * (1 - lam) * (1 - beta * lam) - lam * kappa
     ax = -lam * (1 - beta * lam) / D
     ap = -kappa * lam / D
-    rhos = jnp.array([rho_d, rho_s, rho_m])
-    sds = jnp.array([sd_d, sd_s, sd_m])
+    rhos = _jnp.array([rho_d, rho_s, rho_m])
+    sds = _jnp.array([sd_d, sd_s, sd_m])
     k = 1 - rho_i
     cols = []
     for j in range(3):
         rho = rhos[j]
-        A = jnp.array(
+        A = _jnp.array(
             [
                 [1 - rho, -rho / sigma, -ax + (1 - ap) / sigma],
                 [-kappa, 1 - beta * rho, -beta * ap],
                 [-k * phi_x, -k * phi_pi, 1.0],
             ]
         )
-        e = jnp.zeros(3).at[j].set(1.0)
-        cols.append(jnp.linalg.solve(A, e) * sds[j])
-    C = jnp.stack(cols, axis=1)  # rows: x, pi, i ; columns: d, s, m (impact per ONE sd)
+        e = _jnp.zeros(3).at[j].set(1.0)
+        cols.append(_jnp.linalg.solve(A, e) * sds[j])
+    C = _jnp.stack(cols, axis=1)  # rows: x, pi, i ; columns: d, s, m (impact per ONE sd)
     return dict(lam=lam, ax=ax, ap=ap, C=C, valid=valid, n_stable=n_stable, rhos=rhos, sds=sds)
 
 
@@ -231,37 +258,38 @@ def state_space(theta, beta=BETA):
 
     alpha_t = (i_{t-1}, d_t, s_t, m_t, x_{t-1}); R already contains the shock sds (e ~ N(0, I)).
     """
+    _, _jnp, _ = _require_jax()
     sigma, kappa, phi_pi, phi_x, rho_i, rho_d, rho_s, rho_m, sd_d, sd_s, sd_m = (theta[k] for k in range(11))
     pol = policy(sigma, kappa, phi_pi, phi_x, rho_i, rho_d, rho_s, rho_m, 1.0, 1.0, 1.0, beta)
     # coefficients on the *state* z_t (not on the innovation): unit-sd columns were solved with sd=1
     Cz = pol["C"]
     lam, ax, ap = pol["lam"], pol["ax"], pol["ap"]
-    Zlev = jnp.zeros((3, 5))
-    Zlev = Zlev.at[:, 0].set(jnp.array([ax, ap, lam]))
+    Zlev = _jnp.zeros((3, 5))
+    Zlev = Zlev.at[:, 0].set(_jnp.array([ax, ap, lam]))
     Zlev = Zlev.at[:, 1:4].set(Cz)
-    rhos = jnp.array([rho_d, rho_s, rho_m])
-    T = jnp.zeros((5, 5))
+    T = _jnp.zeros((5, 5))
     T = T.at[0].set(Zlev[2])
     T = T.at[1, 1].set(rho_d).at[2, 2].set(rho_s).at[3, 3].set(rho_m)
     T = T.at[4].set(Zlev[0])
-    R = jnp.zeros((5, 3))
+    R = _jnp.zeros((5, 3))
     R = R.at[1, 0].set(sd_d).at[2, 1].set(sd_s).at[3, 2].set(sd_m)
-    del rhos
     return T, R, Zlev, pol["valid"]
 
 
 def obs_matrices(theta):
     """(Zobs, dobs): y_t = dobs + Zobs alpha_t for y = (dy, pi_ann, i_ann)."""
+    _, _jnp, _ = _require_jax()
     T, R, Zlev, valid = state_space(theta)
-    Z = jnp.stack([Zlev[0] - jnp.zeros(5).at[4].set(1.0), 4.0 * Zlev[1], 4.0 * Zlev[2]])
+    Z = _jnp.stack([Zlev[0] - _jnp.zeros(5).at[4].set(1.0), 4.0 * Zlev[1], 4.0 * Zlev[2]])
     gamma, pi_a, r_a = theta[11], theta[12], theta[13]
-    d = jnp.array([gamma, pi_a, pi_a + r_a])
+    d = _jnp.array([gamma, pi_a, pi_a + r_a])
     return T, R, Z, d, valid
 
 
 def lyapunov(T, S):
+    _, _jnp, _ = _require_jax()
     n = T.shape[0]
-    P = jnp.linalg.solve(jnp.eye(n * n) - jnp.kron(T, T), S.reshape(-1)).reshape(n, n)
+    P = _jnp.linalg.solve(_jnp.eye(n * n) - _jnp.kron(T, T), S.reshape(-1)).reshape(n, n)
     return 0.5 * (P + P.T)
 
 
@@ -270,66 +298,68 @@ def _inv_logdet(F):
 
     Uses a double-where guard on ``det > 0`` so reverse-mode gradients through singular/non-PD regions remain finite.
     """
+    _, _jnp, _ = _require_jax()
     k = F.shape[0]
     if k == 1:
         det = F[0, 0]
-        ok = jnp.isfinite(det) & (det > 0.0)
-        safe_det = jnp.where(ok, det, 1.0)
-        return jnp.array([[1.0 / safe_det]]), jnp.log(safe_det), ok
+        ok = _jnp.isfinite(det) & (det > 0.0)
+        safe_det = _jnp.where(ok, det, 1.0)
+        return _jnp.array([[1.0 / safe_det]]), _jnp.log(safe_det), ok
     if k == 2:
         a, b, c, d_ = F[0, 0], F[0, 1], F[1, 0], F[1, 1]
         det = a * d_ - b * c
-        ok = jnp.isfinite(det) & (det > 0.0)
-        safe_det = jnp.where(ok, det, 1.0)
-        return jnp.array([[d_, -b], [-c, a]]) / safe_det, jnp.log(safe_det), ok
+        ok = _jnp.isfinite(det) & (det > 0.0)
+        safe_det = _jnp.where(ok, det, 1.0)
+        return _jnp.array([[d_, -b], [-c, a]]) / safe_det, _jnp.log(safe_det), ok
     if k == 3:
         a, b, c = F[0, 0], F[0, 1], F[0, 2]
         d_, e, f = F[1, 0], F[1, 1], F[1, 2]
         g, h, i = F[2, 0], F[2, 1], F[2, 2]
         A, B, C = e * i - f * h, -(d_ * i - f * g), d_ * h - e * g
         det = a * A + b * B + c * C
-        ok = jnp.isfinite(det) & (det > 0.0)
-        safe_det = jnp.where(ok, det, 1.0)
-        adj = jnp.array(
+        ok = _jnp.isfinite(det) & (det > 0.0)
+        safe_det = _jnp.where(ok, det, 1.0)
+        adj = _jnp.array(
             [
                 [A, -(b * i - c * h), b * f - c * e],
                 [B, a * i - c * g, -(a * f - c * d_)],
                 [C, -(a * h - b * g), a * e - b * d_],
             ]
         )
-        return adj / safe_det, jnp.log(safe_det), ok
-    sign, logdet = jnp.linalg.slogdet(F)
-    ok = (sign > 0) & jnp.isfinite(logdet)
-    safe_F = jnp.where(ok, F, jnp.eye(k))
-    _, safe_logdet = jnp.linalg.slogdet(safe_F)
-    return jnp.linalg.inv(safe_F), safe_logdet, ok
+        return adj / safe_det, _jnp.log(safe_det), ok
+    sign, logdet = _jnp.linalg.slogdet(F)
+    ok = (sign > 0) & _jnp.isfinite(logdet)
+    safe_F = _jnp.where(ok, F, _jnp.eye(k))
+    _, safe_logdet = _jnp.linalg.slogdet(safe_F)
+    return _jnp.linalg.inv(safe_F), safe_logdet, ok
 
 
 def _kalman_loglik_checked(T, R, Z, d, y, mask=None):
+    _jax, _jnp, _ = _require_jax()
     N, k = y.shape
     if mask is None:
-        mask = jnp.ones_like(y)
-    y = jnp.where(mask > 0, y, 0.0)
+        mask = _jnp.ones_like(y)
+    y = _jnp.where(mask > 0, y, 0.0)
     S = R @ R.T
     P0 = lyapunov(T, S)
-    a0 = jnp.zeros(T.shape[0])
+    a0 = _jnp.zeros(T.shape[0])
 
     def step(carry, inp):
         a, P, ll, ok = carry
         yt, mt = inp
         Zm = Z * mt[:, None]
         v = mt * (yt - d - Z @ a)
-        F = Zm @ P @ Zm.T + jnp.diag(1.0 - mt)
+        F = Zm @ P @ Zm.T + _jnp.diag(1.0 - mt)
         Fi, logdet, det_ok = _inv_logdet(F)
         Fi_v = Fi @ v
-        ll = ll - 0.5 * (logdet + v @ Fi_v + jnp.sum(mt) * jnp.log(2 * jnp.pi))
+        ll = ll - 0.5 * (logdet + v @ Fi_v + _jnp.sum(mt) * _jnp.log(2 * _jnp.pi))
         K = P @ Zm.T
         af = a + K @ Fi_v
         Pf = P - K @ Fi @ K.T
         Pf = 0.5 * (Pf + Pf.T)
         return (T @ af, T @ Pf @ T.T + S, ll, ok & det_ok), None
 
-    (_, _, ll, ok), _ = jax.lax.scan(step, (a0, P0, 0.0, jnp.array(True)), (y, mask))
+    (_, _, ll, ok), _ = _jax.lax.scan(step, (a0, P0, 0.0, _jnp.array(True)), (y, mask))
     return ll, ok
 
 
@@ -340,17 +370,19 @@ def kalman_loglik(T, R, Z, d, y, mask=None):
     corresponding rows of Z are zeroed and the innovation variance set to 1 so they add 0 to the determinant and the
     quadratic form.  Initial state ~ N(0, P0) with P0 the stationary covariance.
     """
+    _, _jnp, _ = _require_jax()
     ll, ok = _kalman_loglik_checked(T, R, Z, d, y, mask)
-    return jnp.where(ok, ll, jnp.nan)
+    return _jnp.where(ok, ll, _jnp.nan)
 
 
 def loglik(theta, y, mask=None):
     """DSGE log-likelihood; -inf-like penalty (-1e10) if the parameters are indeterminate/explosive."""
+    _, _jnp, _ = _require_jax()
     T, R, Z, d, valid = obs_matrices(theta)
-    T_safe = jnp.where(valid, T, jnp.zeros_like(T))
+    T_safe = _jnp.where(valid, T, _jnp.zeros_like(T))
     ll, ok = _kalman_loglik_checked(T_safe, R, Z, d, y, mask)
-    good = valid & ok & jnp.isfinite(ll)
-    return jnp.where(good, ll, -1e10)
+    good = valid & ok & _jnp.isfinite(ll)
+    return _jnp.where(good, ll, -1e10)
 
 
 # ---------------------------------------------------------------------------------------- IRFs, variance decomposition
@@ -358,37 +390,51 @@ def irf(theta, horizon: int = 21, unit: bool = False):
     """Impulse responses (horizon, 3 vars [x, pi_ann, i_ann], 3 shocks).  One-sd shocks unless ``unit``.
 
     x in percent, pi and i annualised percentage points (4 x quarterly).
+    Returns NaN array if the parameters are indeterminate.
     """
+    _jax, _jnp, _ = _require_jax()
     T, R, Zlev, valid = state_space(theta)
+    T_safe = _jnp.where(valid, T, _jnp.zeros_like(T))
     if unit:
-        sd = jnp.array([theta[8], theta[9], theta[10]])
-        safe_sd = jnp.where(sd > 0.0, sd, 1.0)
-        R = jnp.where(sd[None, :] > 0.0, R / safe_sd[None, :], 0.0)
-    scale = jnp.array([1.0, 4.0, 4.0])[:, None]
+        sd = _jnp.array([theta[8], theta[9], theta[10]])
+        safe_sd = _jnp.where(sd > 0.0, sd, 1.0)
+        R = _jnp.where(sd[None, :] > 0.0, R / safe_sd[None, :], 0.0)
+    scale = _jnp.array([1.0, 4.0, 4.0])[:, None]
 
     def body(Tp, _):
-        return T @ Tp, (Zlev @ Tp) * scale
+        return T_safe @ Tp, (Zlev @ Tp) * scale
 
-    _, out = jax.lax.scan(body, R, None, length=horizon)  # out: (H, 3, 3)
-    return out
+    _, out = _jax.lax.scan(body, R, None, length=horizon)  # out: (H, 3, 3)
+    return _jnp.where(valid, out, _jnp.nan)
 
 
 def unconditional_variance(theta):
-    """Variance of (x, pi_ann, i_ann) levels by shock: array (3 vars, 3 shocks); total = row sums."""
+    """Variance of (x, pi_ann, i_ann) levels by shock: array (3 vars, 3 shocks); total = row sums.
+
+    Returns NaN array if the parameters are indeterminate.
+    """
+    _, _jnp, _ = _require_jax()
     T, R, Zlev, valid = state_space(theta)
+    T_safe = _jnp.where(valid, T, _jnp.zeros_like(T))
     out = []
     for j in range(3):
-        Rj = jnp.zeros_like(R).at[:, j].set(R[:, j])
-        P = lyapunov(T, Rj @ Rj.T)
+        Rj = _jnp.zeros_like(R).at[:, j].set(R[:, j])
+        P = lyapunov(T_safe, Rj @ Rj.T)
         zz = Zlev @ P @ Zlev.T
-        out.append(jnp.diag(zz) * jnp.array([1.0, 16.0, 16.0]))
-    return jnp.stack(out, axis=1)
+        out.append(_jnp.diag(zz) * _jnp.array([1.0, 16.0, 16.0]))
+    return _jnp.where(valid, _jnp.stack(out, axis=1), _jnp.nan)
 
 
 def fevd(theta, horizons=(1, 4, 8, 20, 40)):
-    """Forecast-error variance shares at given horizons: dict h -> (3 vars, 3 shocks), rows sum to 1."""
+    """Forecast-error variance shares at given horizons: dict h -> (3 vars, 3 shocks), rows sum to 1.
+
+    Returns NaN arrays if the parameters are indeterminate.
+    """
+    _, _jnp, _ = _require_jax()
     H = max(horizons)
-    ir = np.asarray(irf(jnp.asarray(theta), H))  # (H, var, shock)
+    ir = np.asarray(irf(_jnp.asarray(theta), H))  # (H, var, shock)
+    if not np.all(np.isfinite(ir)):
+        return {h: np.full((3, 3), np.nan) for h in horizons}
     out = {}
     for h in horizons:
         v = np.sum(ir[:h] ** 2, axis=0)
@@ -399,11 +445,12 @@ def fevd(theta, horizons=(1, 4, 8, 20, 40)):
 # ---------------------------------------------------------------------------------------- simulation
 def simulate(theta, n: int, rng: np.random.Generator, burn: int = 0):
     """Simulate observables y (n x 3) from the stationary model (state drawn from N(0, P0))."""
-    T, R, Z, d, valid = (np.asarray(v) for v in obs_matrices(jnp.asarray(theta)))
+    _, _jnp, _ = _require_jax()
+    T, R, Z, d, valid = (np.asarray(v) for v in obs_matrices(_jnp.asarray(theta)))
     if not bool(valid):
         raise ValueError("parameters are not determinate")
     S = R @ R.T
-    P0 = np.asarray(lyapunov(jnp.asarray(T), jnp.asarray(S)))
+    P0 = np.asarray(lyapunov(_jnp.asarray(T), _jnp.asarray(S)))
     w, V = np.linalg.eigh(P0)
     a = V @ (np.sqrt(np.clip(w, 0, None)) * rng.standard_normal(len(w)))
     ys = np.empty((n, 3))
@@ -414,15 +461,32 @@ def simulate(theta, n: int, rng: np.random.Generator, burn: int = 0):
     return ys
 
 
-irf_batch = jax.jit(jax.vmap(irf, in_axes=(0, None)), static_argnums=1)
-state_space_batch = jax.jit(jax.vmap(obs_matrices))
+_BATCH_CACHE: dict = {}
+
+
+def _get_batch(name: str):
+    if name not in _BATCH_CACHE:
+        _jax, _, _ = _require_jax()
+        if name == "irf_batch":
+            _BATCH_CACHE[name] = _jax.jit(_jax.vmap(irf, in_axes=(0, None)), static_argnums=1)
+        elif name == "state_space_batch":
+            _BATCH_CACHE[name] = _jax.jit(_jax.vmap(obs_matrices))
+    return _BATCH_CACHE[name]
+
+
+def __getattr__(name: str):
+    if name in ("irf_batch", "state_space_batch"):
+        return _get_batch(name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def simulate_batch(thetas: np.ndarray, n: int, rng: np.random.Generator) -> np.ndarray:
     """Simulate one dataset (n x 3) per parameter vector (S x 14); returns (S, n, 3). Indeterminate rows give NaN."""
-    T, R, Z, d, valid = (np.asarray(v) for v in state_space_batch(jnp.asarray(thetas)))
+    _jax, _jnp, _ = _require_jax()
+    ssb = _get_batch("state_space_batch")
+    T, R, Z, d, valid = (np.asarray(v) for v in ssb(_jnp.asarray(thetas)))
     S = R @ np.swapaxes(R, 1, 2)
-    P0 = np.asarray(jax.vmap(lyapunov)(jnp.asarray(T), jnp.asarray(S)))
+    P0 = np.asarray(_jax.vmap(lyapunov)(_jnp.asarray(T), _jnp.asarray(S)))
     w, V = np.linalg.eigh(P0)
     a = np.einsum("sij,sj->si", V, np.sqrt(np.clip(w, 0, None)) * rng.standard_normal(w.shape))
     out = np.empty((len(thetas), n, 3))
@@ -455,12 +519,13 @@ class Prior:
         return m, s
 
     def logpdf(self, x):
+        _, _, _jstats = _require_jax()
         a, b = self.params()
         if self.kind == "gamma":
-            return jstats.gamma.logpdf(x, a, scale=b)
+            return _jstats.gamma.logpdf(x, a, scale=b)
         if self.kind == "beta":
-            return jstats.beta.logpdf(x, a, b)
-        return jstats.norm.logpdf(x, a, b)
+            return _jstats.beta.logpdf(x, a, b)
+        return _jstats.norm.logpdf(x, a, b)
 
     def sample(self, rng: np.random.Generator, size=None):
         a, b = self.params()
@@ -491,22 +556,23 @@ PRIORS: tuple[Prior, ...] = (
 
 def to_theta(u, priors: tuple[Prior, ...] = PRIORS):
     """Unconstrained u -> constrained theta (jax) and the log-Jacobian of the map."""
+    _jax, _jnp, _ = _require_jax()
     th, lj = [], 0.0
     for k, pr in enumerate(priors):
         x = u[k]
         if pr.transform == "pos":
-            th.append(jnp.exp(x))
+            th.append(_jnp.exp(x))
             lj = lj + x
         elif pr.transform == "shift1":
-            th.append(1.0 + jnp.exp(x))
+            th.append(1.0 + _jnp.exp(x))
             lj = lj + x
         elif pr.transform == "unit":
-            s = jax.nn.sigmoid(x)
+            s = _jax.nn.sigmoid(x)
             th.append(s)
-            lj = lj + jax.nn.log_sigmoid(x) + jax.nn.log_sigmoid(-x)
+            lj = lj + _jax.nn.log_sigmoid(x) + _jax.nn.log_sigmoid(-x)
         else:
             th.append(x)
-    return jnp.stack(th), lj
+    return _jnp.stack(th), lj
 
 
 def to_unconstrained(theta, priors: tuple[Prior, ...] = PRIORS) -> np.ndarray:
@@ -542,11 +608,12 @@ def make_logpost(priors: tuple[Prior, ...] = PRIORS):
     """Return logp(u, y, mask) = loglik + log prior + log Jacobian (unconstrained space)."""
 
     def logp(u, y, mask):
+        _, _jnp, _ = _require_jax()
         theta, lj = to_theta(u, priors)
         ll = loglik(theta, y, mask)
         lpost = ll + log_prior(theta, priors) + lj
-        good = jnp.isfinite(lpost) & (ll > -1e9)
-        return jnp.where(good, lpost, -1e10)
+        good = _jnp.isfinite(lpost) & (ll > -1e9)
+        return _jnp.where(good, lpost, -1e10)
 
     return logp
 
@@ -556,21 +623,29 @@ _TARGETS: dict = {}
 
 def posterior_target(y: np.ndarray, mask: np.ndarray | None = None, priors: tuple[Prior, ...] = PRIORS) -> Target:
     """HMC/NUTS target in unconstrained space with jax autodiff gradients through the closed-form solve and Kalman filter."""
+    _, _jnp, _ = _require_jax()
+    from axiom.bayes.hmc import Target as _Target
+
     mask = np.ones_like(y) if mask is None else mask
     if priors not in _TARGETS:  # one jit-compiled template per prior set; ``bind`` shares the compiled functions
-        _TARGETS[priors] = Target(make_logpost(priors), len(priors), "dsge_posterior")
-    return _TARGETS[priors].bind(jnp.asarray(y), jnp.asarray(mask))
+        _TARGETS[priors] = _Target(make_logpost(priors), len(priors), "dsge_posterior")
+    return _TARGETS[priors].bind(_jnp.asarray(y), _jnp.asarray(mask))
 
 
-def sample_prior(rng: np.random.Generator, n: int, priors: tuple[Prior, ...] = PRIORS, determinate_only=True) -> np.ndarray:
-    """Draws from the prior (constrained space); optionally rejecting indeterminate draws (returned count in attr)."""
-    out, tries = [], 0
+def sample_prior(
+    rng: np.random.Generator,
+    n: int,
+    priors: tuple[Prior, ...] = PRIORS,
+    determinate_only: bool = True,
+    beta: float = BETA,
+) -> np.ndarray:
+    """Draw ``n`` parameter vectors from ``priors`` (constrained space), optionally keeping only determinate draws."""
+    out = []
     while len(out) < n:
-        tries += 1
         th = np.array([(1.0 if p.transform == "shift1" else 0.0) + p.sample(rng) for p in priors])
         if determinate_only:
-            _, _, valid = stable_root(*th[[0, 1, 2, 3, 4]])
-            if not bool(valid):
+            _, _, valid = _stable_root_np(*th[[0, 1, 2, 3, 4]], beta=beta)
+            if not valid:
                 continue
         out.append(th)
     return np.array(out)
@@ -594,12 +669,13 @@ def map_estimate(target: Target, u0: np.ndarray, maxiter: int = 300) -> tuple[np
 
 def loglik_hessian(theta_u: np.ndarray, y, mask=None, priors: tuple[Prior, ...] = PRIORS) -> np.ndarray:
     """Negative Hessian of the log-likelihood (no prior) in unconstrained coordinates (local identification)."""
+    _jax, _jnp, _ = _require_jax()
     mask = np.ones_like(y) if mask is None else mask
 
     def ll(u):
         th, _ = to_theta(u, priors)
-        return loglik(th, jnp.asarray(y), jnp.asarray(mask))
+        return loglik(th, _jnp.asarray(y), _jnp.asarray(mask))
 
-    return -np.asarray(jax.hessian(ll)(jnp.asarray(theta_u)))
+    return -np.asarray(_jax.hessian(ll)(_jnp.asarray(theta_u)))
 
 

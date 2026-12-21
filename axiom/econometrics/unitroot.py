@@ -233,6 +233,8 @@ def pp(y, regression: str = "c", lags: int | None = None) -> UnitRootResult:
     y = np.asarray(y, float).ravel()
     if np.any(~np.isfinite(y)):
         raise ValueError("y must be finite")
+    if regression not in ("n", "c", "ct"):
+        raise ValueError("regression must be 'n', 'c' or 'ct'")
     n_all = y.size
     L = int(math.ceil(12.0 * (n_all / 100.0) ** 0.25)) if lags is None else int(lags)
     # regress y_t on y_{t-1} (+ det); statistic uses the centred level for numerical stability when a constant is present

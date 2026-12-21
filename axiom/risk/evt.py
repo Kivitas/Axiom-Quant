@@ -26,7 +26,11 @@ from scipy import optimize, stats
 def gpd_nll(params: np.ndarray, y: np.ndarray) -> float:
     """Negative log-likelihood of GPD(xi, beta) for excesses ``y > 0``; params = (xi, log beta)."""
     xi, lb = params
+    if not np.isfinite(xi) or not np.isfinite(lb) or xi <= -0.5:
+        return np.inf
     beta = np.exp(lb)
+    if beta <= 0.0 or not np.isfinite(beta):
+        return np.inf
     n = len(y)
     if abs(xi) < 1e-8:
         return float(n * lb + y.sum() / beta)
@@ -156,6 +160,43 @@ class PotFit:
         v = self.var(p)
         z = stats.norm.ppf(0.5 + level / 2)
         return v - z * se, v + z * se
+
+    def es_ci(self, p: float, level: float = 0.95) -> tuple[float, float]:
+        """Delta-method CI for ES_p (requires 0 < p < zeta and xi < 1)."""
+        if not (0.0 < p < self.zeta):
+            raise ValueError(f"p must satisfy 0 < p < zeta ({self.zeta})")
+        if self.xi >= 1.0:
+            raise ValueError("ES_p is infinite for xi >= 1; cannot form a finite confidence interval")
+
+        def f(xi, beta, zeta):
+            if abs(xi) < 1e-8:
+                v_ = self.u - beta * np.log(p / zeta)
+            else:
+                v_ = self.u + beta / xi * ((p / zeta) ** (-xi) - 1.0)
+            return v_ / (1.0 - xi) + (beta - xi * self.u) / (1.0 - xi)
+
+        x0 = np.array([self.xi, self.beta, self.zeta])
+        g = np.zeros(3)
+        for i in range(3):
+            h = 1e-5 * max(1.0, abs(x0[i]))
+            if i == 0:
+                h = min(h, 0.25 * (1.0 - self.xi), 0.25 * max(self.xi + 0.5, 1e-6))
+            elif i == 2:
+                h = min(h, 0.25 * self.zeta, 0.25 * (1.0 - self.zeta))
+                if h <= 0:
+                    continue
+            a, b = x0.copy(), x0.copy()
+            a[i] += h
+            b[i] -= h
+            g[i] = (f(*a) - f(*b)) / (2 * h)
+        cov = np.zeros((3, 3))
+        cov[0, 0], cov[1, 1], cov[0, 1] = self.se_xi**2, self.se_beta**2, self.cov_xi_beta
+        cov[1, 0] = cov[0, 1]
+        cov[2, 2] = self.zeta * (1 - self.zeta) / self.n
+        se = float(np.sqrt(max(g @ cov @ g, 0.0)))
+        e = self.es(p)
+        z = stats.norm.ppf(0.5 + level / 2)
+        return e - z * se, e + z * se
 
     def to_dict(self) -> dict:
         return {"u": self.u, "n": self.n, "n_u": self.n_u, "zeta": self.zeta, "xi": self.xi, "beta": self.beta,

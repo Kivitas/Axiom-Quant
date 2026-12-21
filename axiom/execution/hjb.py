@@ -181,8 +181,10 @@ def simulate(
         else:
             db = da = np.full(n_paths, delta_sym)
         can_bid, can_ask = qi < 2 * p.Q, qi > 0
-        pb = np.where(can_bid, np.minimum(1.0, p.A * np.exp(-p.k * np.where(can_bid, db, 0.0)) * dt), 0.0)
-        pa = np.where(can_ask, np.minimum(1.0, p.A * np.exp(-p.k * np.where(can_ask, da, 0.0)) * dt), 0.0)
+        lam_b = p.A * np.exp(-p.k * np.where(can_bid, db, 0.0))
+        lam_a = p.A * np.exp(-p.k * np.where(can_ask, da, 0.0))
+        pb = np.where(can_bid, -np.expm1(-lam_b * dt), 0.0)
+        pa = np.where(can_ask, -np.expm1(-lam_a * dt), 0.0)
         fb = rng.random(n_paths) < pb
         fa = rng.random(n_paths) < pa
         X += np.where(fa, S + da, 0.0) - np.where(fb, S - db, 0.0)

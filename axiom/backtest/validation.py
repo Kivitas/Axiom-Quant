@@ -118,7 +118,9 @@ def pbo_cscv(M: np.ndarray, S: int = 16, max_combos: int = 5000, seed: int = 0) 
 
     def sharpe(a1, a2, n):
         mu = a1 / n
-        return mu / np.sqrt(np.maximum(a2 / n - mu**2, 1e-300))
+        var = np.maximum(a2 - n * mu**2, 0.0) / max(n - 1, 1)
+        sd = np.sqrt(var)
+        return np.where(sd > 1e-15, mu / np.where(sd > 1e-15, sd, 1.0), 0.0)
 
     sr_is, sr_oos = sharpe(A1, A2, n_is), sharpe(B1, B2, n_is)
     best = sr_is.argmax(axis=1)
@@ -217,7 +219,11 @@ def bootstrap_sharpe_ci(x, B: int = 2000, mean_block: float | None = None, alpha
 def bootstrap_sharpe_diff_ci(x, y, B: int = 2000, mean_block: float | None = None, alpha: float = 0.05, seed: int = 0) -> dict:
     """CI for SR(x) - SR(y) by a paired stationary bootstrap (same resampled dates for both series)."""
     x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
+    if x.ndim != 1 or y.ndim != 1 or len(x) != len(y):
+        raise ValueError("x and y must be 1-D arrays of equal length")
     T = len(x)
+    if T < 2:
+        raise ValueError("need at least 2 observations")
     b = mean_block if mean_block is not None else max(2.0, T ** (1.0 / 3.0))
     idx = stationary_bootstrap_indices(T, B, b, np.random.default_rng(seed))
     d = _sr_rows(x[idx]) - _sr_rows(y[idx])

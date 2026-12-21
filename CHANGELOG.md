@@ -2,6 +2,26 @@
 
 All notable changes to **Axiom-Quant** are documented here.
 
+## [0.2.1] - Unreleased
+
+### Added — Deep Quant / Math / Physics pillars
+- `axiom/pricing/fourier_and_surfaces.py`: COS method, Carr-Madan FFT, Lewis (2001) pricing, SVI surface with butterfly `g(k)` check, exact SVI risk-neutral density, Dupire local-vol (Crank-Nicolson).
+- `axiom/stochastic/jumps_and_svj.py`: Merton, Kou, Bates (SVJ) characteristic functions, COS calibration.
+- `axiom/mc/variance_reduction.py`: scrambled Halton, Latin hypercube, PCA/Brownian-bridge paths, RQMC with standard errors, pathwise & Vibrato Greeks, bridge-corrected barriers.
+- `axiom/risk/tail_and_backtests.py`: Ferro-Segers extremal index, declustered POT, bounded GPD MLE with Fisher SEs, GEV, CAViaR (SAV/AS), Dynamic Quantile test, Acerbi-Szekely Z1, exact FZ0 joint (VaR, ES) score + Diebold-Mariano comparison, Berkowitz, Basel traffic light.
+- `axiom/rmt/spectral.py`: Tracy-Widom F1/F2 (Bornemann quadrature), BBP inversion, Ledoit-Wolf (2020) analytic nonlinear shrinkage, free additive/multiplicative convolution.
+- `axiom/geometry/spd_ot.py`: SPD manifold geometry (AIRM / log-Euclidean / Bures-Wasserstein), Frechet mean, curvature, unbalanced Sinkhorn, exact LP EMD with duals, Gromov-Wasserstein.
+- `axiom/statphys/noneq_langevin.py` (BAOAB, Jarzynski/Crooks, FDT, MFPT, Eyring-Kramers), `axiom/statphys/critical_and_spinglass.py` (Onsager free energy, Wolff cluster, SK exact/RS/TAP/parallel tempering), `axiom/quantum/open_and_ite.py` (Lindblad, CPTP/Choi, noisy EWL, MPS/TEBD).
+
+### Fixed
+- CI: `tests/test_rhen_import.py` now skips without `torch`; `risk_parity()` solves in unit-diagonal correlation space so results are scale-invariant to ~1e-13 across Python versions.
+- `bs.py` dividend yield `q`, put Greeks, `implied_vol`; `baw_american` for `r <= 0` (CRR fallback floored at European); CRR probability guard; Heston parameter validation; GPD `xi` bound; HJB fill probability `-expm1`.
+- Math/physics/econ audit fixes across `rmt`, `wasserstein`, `hmc`, `tnet`, `cn`, `ising`, `gaugeqft`, `schrodinger`, `fokker_planck`, `qfin_qubo`, `bvar`, `iv_gmm`, `vol_multivariate`, `local_projections`, `unitroot`, `cointegration`, `garch`, `svar`, `dsge`, `recession`, `games`, `validation`.
+- New tests: `tests/test_pillar_quant_deep.py`, `tests/test_pillar_math_physics_deep.py`.
+
+### Known gaps
+- Planned econometrics modules (causal inference, panel diagnostics, growth/open-economy models, market design) were **not** implemented in this round.
+
 ## [0.2.0] - 2026-12-21
 
 ### Added — Quantitative Finance, Econometrics, Macro & Risk

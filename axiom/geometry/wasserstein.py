@@ -106,12 +106,22 @@ def sq_cost(x, y) -> np.ndarray:
 
 def _sinkhorn_core(la, lb, C, eps, f, g, max_iter, tol, check_every, err_hist):
     converged, it = False, 0
+    mask_a = np.isfinite(la)
+    a = np.where(mask_a, np.exp(np.where(mask_a, la, 0.0)), 0.0)
     for it in range(1, max_iter + 1):
         f = -eps * logsumexp((g[None, :] - C) / eps + lb[None, :], axis=1)
+        # Re-center dual potentials to prevent (f + c, g - c) gauge drift / overflow
+        fin = np.isfinite(f)
+        if fin.any():
+            shift = 0.5 * (float(np.max(f[fin])) + float(np.min(f[fin])))
+            f = f - shift
+            g = g + shift
         g = -eps * logsumexp((f[:, None] - C) / eps + la[:, None], axis=0)
         if it % check_every == 0:
-            row = np.exp(la + f / eps + logsumexp((g[None, :] - C) / eps + lb[None, :], axis=1))
-            err = float(np.abs(row - np.exp(la)).sum())
+            lse_row = logsumexp((g[None, :] - C) / eps + lb[None, :], axis=1)
+            row = np.zeros_like(a)
+            row[mask_a] = np.exp(la[mask_a] + f[mask_a] / eps + lse_row[mask_a])
+            err = float(np.abs(row - a).sum())
             err_hist.append(err)
             if err < tol:
                 converged = True
@@ -144,44 +154,77 @@ def sinkhorn_log(a, b, C, eps: float, max_iter: int = 20000, tol: float = 1e-9, 
     if eps_scaling is not None:
         if not 0 < eps_scaling < 1:
             raise ValueError("eps_scaling must be in (0,1)")
-        e = max(float(C.max()), eps)
+        c_fin = C[np.isfinite(C)]
+        e = max(float(c_fin.max()) if c_fin.size else eps, eps)
         while e > eps * 1.0000001:
             f, g, it, _ = _sinkhorn_core(la, lb, C, e, f, g, 200, 1e-4, check_every, [])
             total += it
             e *= eps_scaling
     f, g, it, converged = _sinkhorn_core(la, lb, C, eps, f, g, max_iter, tol, check_every, err_hist)
     total += it
-    P = np.exp((f[:, None] + g[None, :] - C) / eps + la[:, None] + lb[None, :])
+    with np.errstate(invalid="ignore"):
+        logP = (f[:, None] + g[None, :] - C) / eps + la[:, None] + lb[None, :]
+    nz = (a[:, None] > 0) & (b[None, :] > 0) & np.isfinite(C)
+    P = np.where(nz, np.exp(np.where(nz, logP, -np.inf)), 0.0)
+    mask_a, mask_b = a > 0, b > 0
+    cost = float(np.sum(P[nz] * C[nz])) if nz.any() else 0.0
+    reg_cost = float(np.dot(a[mask_a], f[mask_a]) + np.dot(b[mask_b], g[mask_b]))
     return {
         "plan": P,
         "f": f,
         "g": g,
-        "cost": float((P * C).sum()),
-        "reg_cost": float(a @ f + b @ g),
+        "cost": cost,
+        "reg_cost": reg_cost,
         "iters": total,
         "converged": converged,
         "err": err_hist,
     }
 
 
-def sinkhorn_symmetric(a, C, eps: float, max_iter: int = 20000, tol: float = 1e-9) -> dict:
-    """Self-transport OT_eps(a,a) (symmetric C) with the averaged update f <- (f + T f)/2, which converges fast where the
-    plain alternating iteration is very slow for a == b."""
-    a = np.asarray(a, float)
-    with np.errstate(divide="ignore"):
-        la = np.log(a)
-    f = np.zeros(a.size)
+def _sinkhorn_sym_core(la, a, mask_a, C, eps, f, max_iter, tol):
     converged, it, err = False, 0, np.inf
     for it in range(1, max_iter + 1):
         f = 0.5 * (f - eps * logsumexp((f[None, :] - C) / eps + la[None, :], axis=1))
         if it % 5 == 0:
-            row = np.exp(la + f / eps + logsumexp((f[None, :] - C) / eps + la[None, :], axis=1))
+            lse = logsumexp((f[None, :] - C) / eps + la[None, :], axis=1)
+            row = np.zeros_like(a)
+            row[mask_a] = np.exp(la[mask_a] + f[mask_a] / eps + lse[mask_a])
             err = float(np.abs(row - a).sum())
             if err < tol:
                 converged = True
                 break
-    P = np.exp((f[:, None] + f[None, :] - C) / eps + la[:, None] + la[None, :])
-    return {"plan": P, "f": f, "reg_cost": float(2 * a @ f), "cost": float((P * C).sum()), "iters": it,
+    return f, it, converged, err
+
+
+def sinkhorn_symmetric(a, C, eps: float, max_iter: int = 20000, tol: float = 1e-9,
+                       eps_scaling: float | None = None) -> dict:
+    """Self-transport OT_eps(a,a) (symmetric C) with the averaged update f <- (f + T f)/2, which converges fast where the
+    plain alternating iteration is very slow for a == b."""
+    a = np.asarray(a, float)
+    C = np.asarray(C, float)
+    mask_a = a > 0
+    with np.errstate(divide="ignore"):
+        la = np.log(a)
+    f = np.zeros(a.size)
+    total = 0
+    if eps_scaling is not None:
+        if not 0 < eps_scaling < 1:
+            raise ValueError("eps_scaling must be in (0,1)")
+        c_fin = C[np.isfinite(C)]
+        e = max(float(c_fin.max()) if c_fin.size else eps, eps)
+        while e > eps * 1.0000001:
+            f, it, _, _ = _sinkhorn_sym_core(la, a, mask_a, C, e, f, 200, 1e-4)
+            total += it
+            e *= eps_scaling
+    f, it, converged, err = _sinkhorn_sym_core(la, a, mask_a, C, eps, f, max_iter, tol)
+    total += it
+    with np.errstate(invalid="ignore"):
+        logP = (f[:, None] + f[None, :] - C) / eps + la[:, None] + la[None, :]
+    nz = (a[:, None] > 0) & (a[None, :] > 0) & np.isfinite(C)
+    P = np.where(nz, np.exp(np.where(nz, logP, -np.inf)), 0.0)
+    cost = float(np.sum(P[nz] * C[nz])) if nz.any() else 0.0
+    reg_cost = float(2.0 * np.dot(a[mask_a], f[mask_a]))
+    return {"plan": P, "f": f, "reg_cost": reg_cost, "cost": cost, "iters": total,
             "converged": converged, "err": err}
 
 
@@ -196,14 +239,15 @@ def sinkhorn_naive(a, b, C, eps: float, iters: int = 2000) -> np.ndarray:
         return u[:, None] * K * v[None, :]
 
 
-def sinkhorn_divergence(x, y, eps: float, a=None, b=None, max_iter: int = 20000, tol: float = 1e-9) -> dict:
+def sinkhorn_divergence(x, y, eps: float, a=None, b=None, max_iter: int = 20000, tol: float = 1e-9,
+                        eps_scaling: float | None = 0.5) -> dict:
     """Debiased S_eps(a,b) = OT_eps(a,b) - (OT_eps(a,a) + OT_eps(b,b))/2 for squared-Euclidean cost on point clouds."""
     x, y = np.asarray(x, float), np.asarray(y, float)
     a = np.full(len(x), 1.0 / len(x)) if a is None else np.asarray(a, float)
     b = np.full(len(y), 1.0 / len(y)) if b is None else np.asarray(b, float)
-    xy = sinkhorn_log(a, b, sq_cost(x, y), eps, max_iter, tol, eps_scaling=0.5)
-    xx = sinkhorn_symmetric(a, sq_cost(x, x), eps, max_iter, tol)
-    yy = sinkhorn_symmetric(b, sq_cost(y, y), eps, max_iter, tol)
+    xy = sinkhorn_log(a, b, sq_cost(x, y), eps, max_iter, tol, eps_scaling=eps_scaling)
+    xx = sinkhorn_symmetric(a, sq_cost(x, x), eps, max_iter, tol, eps_scaling=eps_scaling)
+    yy = sinkhorn_symmetric(b, sq_cost(y, y), eps, max_iter, tol, eps_scaling=eps_scaling)
     div = xy["reg_cost"] - 0.5 * (xx["reg_cost"] + yy["reg_cost"])
     return {"divergence": float(div), "ot_eps": xy["reg_cost"], "plan": xy["plan"], "cost": xy["cost"],
             "converged": bool(xy["converged"] and xx["converged"] and yy["converged"]), "iters": xy["iters"]}
@@ -251,7 +295,8 @@ def barycenter_1d(samples, weights=None, m: int = 2000) -> np.ndarray:
 def barycenter_bregman(A, x, eps: float, weights=None, max_iter: int = 5000, tol: float = 1e-10) -> dict:
     """Fixed-support entropic W2 barycenter of histograms A (n,K) on grid x (n,) by iterative Bregman projections (log domain).
 
-    Returns the barycenter histogram ``b``, iterations and the convergence history of max|log b change|.
+    Uses O(n^2) memory per iteration (looping over K) with log-probability re-centering to avoid gauge drift/overflow.
+    Returns dict with barycenter histogram ``b``, ``iters``, ``converged``, and convergence history ``err`` of max|log b change|.
     """
     A = np.asarray(A, float)
     n, K = A.shape
@@ -260,19 +305,28 @@ def barycenter_bregman(A, x, eps: float, weights=None, max_iter: int = 5000, tol
     with np.errstate(divide="ignore"):
         logA = np.log(A)
     lv = np.zeros((n, K))
+    ktu = np.empty((n, K))
     lb_old, hist = None, []
+    converged = False
+    _it = 0
     for _it in range(1, max_iter + 1):
-        lu = logA - logsumexp(L[:, :, None] + lv[None, :, :], axis=1)  # a / (K v)
-        ktu = logsumexp(L[:, :, None] + lu[:, None, :], axis=0)  # log K^T u, (n, K)
-        lb = ktu @ lam
+        for k in range(K):
+            lu_k = logA[:, k] - logsumexp(L + lv[None, :, k], axis=1)  # log(a_k / (K v_k))
+            ktu[:, k] = logsumexp(L + lu_k[:, None], axis=0)  # log(K^T u_k)
+        lb_raw = ktu @ lam
+        # Re-center lb to normalized log-probability so lv stays gauge-bounded across iterations
+        lb = lb_raw - logsumexp(lb_raw)
         lv = lb[:, None] - ktu
         if lb_old is not None:
-            hist.append(float(np.max(np.abs(lb - lb_old))))
-            if hist[-1] < tol:
+            fin = np.isfinite(lb) | np.isfinite(lb_old)
+            err = float(np.max(np.abs(lb[fin] - lb_old[fin]))) if fin.any() else 0.0
+            hist.append(err)
+            if err < tol:
+                converged = True
                 break
         lb_old = lb
     b = np.exp(lb)
-    return {"b": b / b.sum(), "iters": _it, "err": hist}
+    return {"b": b / b.sum(), "iters": _it, "converged": converged, "err": hist}
 
 
 # ----------------------------------------------------------------------------------------------- change detection

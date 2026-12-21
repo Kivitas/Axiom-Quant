@@ -23,20 +23,27 @@ from scipy import stats
 from scipy.interpolate import BSpline
 
 
-def newey_west_se(X: np.ndarray, u: np.ndarray, lags: int) -> np.ndarray:
-    """HAC (Newey-West, Bartlett) standard errors of OLS coefficients."""
+def newey_west_se(X: np.ndarray, u: np.ndarray, lags: int, dof_correction: bool = False) -> np.ndarray:
+    """HAC (Newey-West, Bartlett) standard errors of OLS coefficients.
+
+    ``dof_correction=True`` applies the small-sample n/(n-k) factor (statsmodels ``use_correction=True``).
+    """
     n, k = X.shape
+    if lags < 0:
+        raise ValueError("lags must be >= 0")
+    max_lag = min(int(lags), n - 1)
     Xu = X * u[:, None]
     S = Xu.T @ Xu
-    for l in range(1, lags + 1):
-        w = 1.0 - l / (lags + 1.0)
+    for l in range(1, max_lag + 1):
+        w = 1.0 - l / (max_lag + 1.0)
         G = Xu[l:].T @ Xu[:-l]
         S += w * (G + G.T)
     try:
         XtX_inv = np.linalg.inv(X.T @ X)
     except np.linalg.LinAlgError:
         XtX_inv = np.linalg.pinv(X.T @ X)
-    V = XtX_inv @ S @ XtX_inv
+    scale = n / (n - k) if (dof_correction and n > k) else 1.0
+    V = scale * XtX_inv @ S @ XtX_inv
     return np.sqrt(np.maximum(np.diag(V), 0.0))
 
 
@@ -74,10 +81,15 @@ def local_projection(
     ext = shock is not None
     W, idx = _controls(Y, p, None if ext else shock_var, True)
     if ext:
-        s = np.asarray(shock, float)[idx]
+        sh = np.asarray(shock, float)
+        if sh.ndim != 1 or len(sh) != T:
+            raise ValueError(f"shock must be a 1-D array of length T={T}")
+        if not np.all(np.isfinite(sh)):
+            raise ValueError("shock must contain only finite values")
+        s = sh[idx]
         sd = 1.0
         # control for lags of the shock too (standard for observed shocks): improves efficiency, harmless to consistency
-        W = np.hstack([W, np.column_stack([np.asarray(shock, float)[idx - l] for l in range(1, p + 1)])])
+        W = np.hstack([W, np.column_stack([sh[idx - l] for l in range(1, p + 1)])])
     else:
         s = Y[idx, shock_var]
         # scale: residual sd of the impulse variable given its controls (impact of a unit structural shock)
@@ -134,13 +146,26 @@ def _partial_out(Y, s, W, horizon):
     return yt, stl
 
 
-def _smooth_fit(yt, stl, B, lam, D):
+def _smooth_fit(yt, stl, B, lam, D, shock_var: int | None = None):
     m, H1, n = yt.shape
     sw = float(stl @ stl)
     A = sw * B.T @ B + lam * D.T @ D
     rhs = np.einsum("t,thn,hk->kn", stl, yt, B)
     theta = np.linalg.solve(A, rhs)
-    return B @ theta  # (H+1, n)
+    # Recursive zero-impact constraint: clamped B-spline has B[0, 0] = 1, B[0, 1:] = 0,
+    # so constraining theta[0, i] = 0 enforces irf[0, i] == 0 smoothly for i < shock_var.
+    if shock_var is not None and shock_var > 0:
+        k = B.shape[1]
+        if k > 1:
+            theta_c = np.linalg.solve(A[1:, 1:], rhs[1:, :shock_var])
+            theta[0, :shock_var] = 0.0
+            theta[1:, :shock_var] = theta_c
+        else:
+            theta[:, :shock_var] = 0.0
+    out = B @ theta  # (H+1, n)
+    if shock_var is not None and shock_var > 0:
+        out[0, :shock_var] = 0.0
+    return out
 
 
 def smooth_local_projection(
@@ -159,6 +184,7 @@ def smooth_local_projection(
 
     beta_h = sum_k theta_k B_k(h); minimise sum_{h,t} (ytilde_{t+h} - beta_h stilde_t)^2 + lam * ||D theta||^2 (second differences)
     after partialling out the controls (Frisch-Waugh) at every horizon. ``lam=0`` with n_basis = H+1 reproduces the common-sample LP.
+    Enforces recursive zero impact ``irf[0, i] = 0`` for ``i < shock_var``.
     Bands (if n_boot > 0): moving-block bootstrap of the residualised rows (block default ~ horizon). Same recursive scaling as
     :func:`local_projection`.
     """
@@ -176,7 +202,7 @@ def smooth_local_projection(
     yt, stl = _partial_out(Y, s, W, horizon)
     B = _bspline_basis(horizon, n_basis)
     D = np.diff(np.eye(n_basis), n=2, axis=0)
-    irf = _smooth_fit(yt, stl, B, lam, D) * sd
+    irf = _smooth_fit(yt, stl, B, lam, D, shock_var=shock_var) * sd
     out = {"irf": irf, "scale": sd, "lam": lam, "n_basis": n_basis}
     if n_boot:
         rng = rng or np.random.default_rng(0)
@@ -189,7 +215,7 @@ def smooth_local_projection(
         for b in range(n_boot):
             st = rng.integers(0, m - bl + 1, size=nb)
             ii = np.concatenate([np.arange(a, a + bl) for a in st])[:m]
-            draws[b] = _smooth_fit(yt[ii], stl[ii], B, lam, D) * sd
+            draws[b] = _smooth_fit(yt[ii], stl[ii], B, lam, D, shock_var=shock_var) * sd
         a = (1 - level) / 2
         out["lo"], out["hi"] = np.quantile(draws, [a, 1 - a], axis=0)
     return out

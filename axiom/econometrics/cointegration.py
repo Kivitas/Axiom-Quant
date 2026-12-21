@@ -179,6 +179,8 @@ def johansen_test(Y: np.ndarray, k_ar_diff: int = 1, det_order: int = 0) -> Joha
 
     # Generalized eigenvalue problem: S10 S00^-1 S01 v = lam S11 v
     A = S10 @ np.linalg.solve(S00, S01)
+    A = 0.5 * (A + A.T)
+    S11 = 0.5 * (S11 + S11.T)
     evals, evecs = linalg.eigh(A, S11)
     order = np.argsort(evals)[::-1]
     evals = np.clip(evals[order], 0.0, 1.0 - 1e-15)

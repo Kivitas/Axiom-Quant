@@ -45,10 +45,13 @@ def crr_price(
     kind: str = "put",
     american: bool = True,
     q: float = 0.0,
+    tree: str = "crr",
 ) -> float:
-    """Cox-Ross-Rubinstein binomial tree price (European or American)."""
+    """Cox-Ross-Rubinstein (or optional Jarrow-Rudd via tree='jr') binomial tree price."""
     if kind not in ("call", "put"):
         raise ValueError("kind must be 'call' or 'put'")
+    if tree not in ("crr", "jr"):
+        raise ValueError("tree must be 'crr' or 'jr'")
     if n_steps < 1 or S <= 0 or K <= 0 or T < 0 or sigma < 0:
         raise ValueError("Invalid option/tree parameters")
     if T == 0:
@@ -57,12 +60,22 @@ def crr_price(
         return _bs_q(S, K, r, q, 0.0, T, kind)
 
     dt = T / n_steps
-    u = math.exp(sigma * math.sqrt(dt))
-    d = 1.0 / u
     disc = math.exp(-r * dt)
-    p = (math.exp((r - q) * dt) - d) / (u - d)
-    if not (0.0 <= p <= 1.0):
-        raise ValueError("Risk-neutral probability outside [0, 1]; increase n_steps")
+    if tree == "jr":
+        drift = (r - q - 0.5 * sigma * sigma) * dt
+        step = sigma * math.sqrt(dt)
+        u = math.exp(drift + step)
+        d = math.exp(drift - step)
+        p = 0.5
+    else:
+        u = math.exp(sigma * math.sqrt(dt))
+        d = 1.0 / u
+        p = (math.exp((r - q) * dt) - d) / (u - d)
+        if not (0.0 <= p <= 1.0):
+            raise ValueError(
+                f"Risk-neutral probability p={p:.4g} outside [0, 1]; "
+                "increase n_steps or pass tree='jr' (Jarrow-Rudd)"
+            )
 
     j = np.arange(n_steps + 1, dtype=float)
     ST = S * (u ** (n_steps - j)) * (d**j)
@@ -93,16 +106,18 @@ def baw_american(
         # Never optimal to exercise an American call on a non-dividend-paying asset when r >= 0
         if r >= 0:
             return eur
-    if r == 0.0:
-        # Degenerate M=0 case: fall back to CRR tree for accuracy
-        return crr_price(S, K, r, sigma, T, n_steps=400, kind=kind, american=True, q=q)
+    if r <= 0.0:
+        # BAW quadratic approximation breaks down when r <= 0 (M=0 or K_bar<0); fall back to CRR tree
+        min_steps = int(math.ceil(((r - q) / sigma) ** 2 * T * 1.5)) + 1
+        return float(max(eur, crr_price(S, K, r, sigma, T, n_steps=max(400, min_steps), kind=kind, american=True, q=q)))
 
     b = r - q
     M = 2.0 * r / (sigma * sigma)
     N = 2.0 * b / (sigma * sigma)
     K_bar = 1.0 - math.exp(-r * T)
     if K_bar <= 0:
-        return eur
+        min_steps = int(math.ceil(((r - q) / sigma) ** 2 * T * 1.5)) + 1
+        return float(max(eur, crr_price(S, K, r, sigma, T, n_steps=max(400, min_steps), kind=kind, american=True, q=q)))
 
     if kind == "call":
         q2 = 0.5 * (-(N - 1.0) + math.sqrt((N - 1.0) ** 2 + 4.0 * M / K_bar))

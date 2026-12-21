@@ -117,33 +117,91 @@ class DCCGARCHResult:
     success: bool
 
 
-def _dcc_filter(z: np.ndarray, Qbar: np.ndarray, a: float, b: float) -> tuple[np.ndarray, float]:
+def _fit_garch_zero_mean(e: np.ndarray) -> np.ndarray:
+    """QML GARCH(1,1) conditional variances with mean fixed at zero (used when demean=False)."""
+    from .garch import _loglik_t, backcast, conditional_variance
+
+    var = float(np.var(e))
+    if var <= 0.0:
+        raise ValueError("return column must have positive variance")
+    n = e.size
+    bc = backcast(e)
+    _ = bc  # conditional_variance uses backcast(e) internally
+
+    def nll(th):
+        omega, alpha, beta = float(th[0]), float(th[1]), float(th[2])
+        if omega <= 0.0 or alpha < 0.0 or beta < 0.0 or alpha + beta >= 0.9999:
+            return 1e12
+        s2 = conditional_variance("garch", {"mu": 0.0, "omega": omega, "alpha": alpha, "beta": beta}, e)
+        if not np.all(np.isfinite(s2)) or np.any(s2 <= 0.0):
+            return 1e12
+        return -float(np.sum(_loglik_t(e, s2, "normal", None))) / n
+
+    bnd = [(1e-10 * var, 100.0 * var), (0.0, 1.0), (0.0, 0.9999)]
+    cons = [{"type": "ineq", "fun": lambda x: 0.9999 - x[1] - x[2]}]
+    best = None
+    for a0, b0 in [(0.05, 0.90), (0.10, 0.85), (0.03, 0.95)]:
+        s0 = np.array([var * (1.0 - a0 - b0), a0, b0])
+        r = minimize(nll, s0, method="SLSQP", bounds=bnd, constraints=cons, options={"maxiter": 250, "ftol": 1e-10})
+        if best is None or r.fun < best.fun:
+            best = r
+    om, al, be = (float(v) for v in best.x)
+    return np.maximum(conditional_variance("garch", {"mu": 0.0, "omega": om, "alpha": al, "beta": be}, e), 1e-12)
+
+
+def _cdcc_qbar(z: np.ndarray, a: float, b: float) -> tuple[np.ndarray, np.ndarray]:
+    """Aielli (2013) cDCC diagonal variance recursion and consistent correlation target Qbar*."""
     T, N = z.shape
-    Q = Qbar.copy()
+    c = 1.0 - a - b
+    q_diag = np.ones((T, N), dtype=float)
+    for t in range(1, T):
+        q_diag[t] = c + a * q_diag[t - 1] * (z[t - 1] ** 2) + b * q_diag[t - 1]
+    q_diag = np.maximum(q_diag, 1e-12)
+    z_star = np.sqrt(q_diag) * z
+    # Consistent estimator of Qbar* = E[z*_t z*_t'], normalized to unit diagonal
+    S_star = (z_star.T @ z_star) / T
+    d = np.sqrt(np.maximum(np.diag(S_star), 1e-12))
+    Qbar_star = S_star / np.outer(d, d)
+    Qbar_star = 0.5 * (Qbar_star + Qbar_star.T)
+    np.fill_diagonal(Qbar_star, 1.0)
+    return Qbar_star, q_diag
+
+
+def _dcc_filter(
+    z: np.ndarray, Qbar: np.ndarray, a: float, b: float, consistent: bool = False
+) -> tuple[np.ndarray, float, np.ndarray]:
+    T, N = z.shape
+    c = 1.0 - a - b
+    if consistent:
+        Q_target, _ = _cdcc_qbar(z, a, b)
+    else:
+        Q_target = Qbar
+    Q = Q_target.copy()
     R_t = np.empty((T, N, N), dtype=float)
     ll = 0.0
-    c = 1.0 - a - b
     for t in range(T):
-        d = np.sqrt(np.maximum(np.diag(Q), 1e-12))
+        qd = np.maximum(np.diag(Q), 1e-12)
+        d = np.sqrt(qd)
         R = Q / np.outer(d, d)
         R = 0.5 * (R + R.T)
         np.fill_diagonal(R, 1.0)
         R_t[t] = R
         sign, logdet = np.linalg.slogdet(R)
         if sign <= 0 or not np.isfinite(logdet):
-            return R_t, -1e18
+            return R_t, -1e18, Q_target
         zt = z[t]
         quad = float(zt @ np.linalg.solve(R, zt))
         ll -= 0.5 * (logdet + quad)
-        Q = c * Qbar + a * np.outer(zt, zt) + b * Q
-    return R_t, float(ll)
+        zt_eff = d * zt if consistent else zt
+        Q = c * Q_target + a * np.outer(zt_eff, zt_eff) + b * Q
+    return R_t, float(ll), Q_target
 
 
-def dcc_garch_fit(returns: np.ndarray, demean: bool = True) -> DCCGARCHResult:
-    """Two-step QML estimation of Engle (2002) DCC(1,1)-GARCH(1,1)."""
+def dcc_garch_fit(returns: np.ndarray, demean: bool = True, consistent: bool = False) -> DCCGARCHResult:
+    """Two-step QML estimation of Engle (2002) DCC(1,1)-GARCH(1,1) or Aielli (2013) cDCC."""
     R = np.asarray(returns, dtype=float)
-    if R.ndim != 2 or R.shape[1] < 2 or R.shape[0] < 50:
-        raise ValueError("returns must be a 2-D array (T >= 50, N >= 2)")
+    if R.ndim != 2 or R.shape[1] < 2 or R.shape[0] < 100:
+        raise ValueError("returns must be a 2-D array (T >= 100, N >= 2)")
     if not np.all(np.isfinite(R)):
         raise ValueError("returns must contain only finite values")
 
@@ -154,11 +212,16 @@ def dcc_garch_fit(returns: np.ndarray, demean: bool = True) -> DCCGARCHResult:
     vol = np.empty((T, N), dtype=float)
     z = np.empty((T, N), dtype=float)
     for j in range(N):
-        fit = fit_garch(Rc[:, j], kind="garch", dist="normal", compute_se=False)
-        h = np.maximum(fit.sigma2, 1e-12)
-        vol[:, j] = np.sqrt(h)
-        mu_j = float(fit.params.get("mu", 0.0))
-        z[:, j] = (fit.y - mu_j) / vol[:, j]
+        if demean:
+            fit = fit_garch(Rc[:, j], kind="garch", dist="normal", compute_se=False)
+            h = np.maximum(fit.sigma2, 1e-12)
+            vol[:, j] = np.sqrt(h)
+            mu_j = float(fit.params.get("mu", 0.0))
+            z[:, j] = (fit.y - mu_j) / vol[:, j]
+        else:
+            h = _fit_garch_zero_mean(Rc[:, j])
+            vol[:, j] = np.sqrt(h)
+            z[:, j] = Rc[:, j] / vol[:, j]
 
     if np.any(np.std(z, axis=0) <= 1e-12):
         raise ValueError("Standardized residual column has zero variance; cannot estimate DCC correlation")
@@ -168,12 +231,12 @@ def dcc_garch_fit(returns: np.ndarray, demean: bool = True) -> DCCGARCHResult:
     if not np.all(np.isfinite(Qbar)):
         raise ValueError("Unconditional correlation matrix Qbar contains non-finite values")
 
-    # Step 2: maximize DCC quasi-log-likelihood over a >= 0, b >= 0, a + b < 1
+    # Step 2: maximize DCC / cDCC quasi-log-likelihood over a >= 0, b >= 0, a + b < 1
     def nll(theta):
         a, b = float(theta[0]), float(theta[1])
         if a < 0.0 or b < 0.0 or a + b >= 0.999:
             return 1e18
-        _, ll = _dcc_filter(z, Qbar, a, b)
+        _, ll, _ = _dcc_filter(z, Qbar, a, b, consistent=consistent)
         return -ll
 
     best = None
@@ -188,7 +251,7 @@ def dcc_garch_fit(returns: np.ndarray, demean: bool = True) -> DCCGARCHResult:
         a_hat *= sc
         b_hat *= sc
 
-    R_t, ll = _dcc_filter(z, Qbar, a_hat, b_hat)
+    R_t, ll, Q_target = _dcc_filter(z, Qbar, a_hat, b_hat, consistent=consistent)
     H_t = np.empty((T, N, N), dtype=float)
     for t in range(T):
         D = vol[t]
@@ -197,7 +260,7 @@ def dcc_garch_fit(returns: np.ndarray, demean: bool = True) -> DCCGARCHResult:
     return DCCGARCHResult(
         a=a_hat,
         b=b_hat,
-        Qbar=Qbar,
+        Qbar=Q_target,
         cond_vol=vol,
         corr_t=R_t,
         cov_t=H_t,

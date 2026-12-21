@@ -30,13 +30,22 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-import jax
-import jax.numpy as jnp
+try:
+    import jax
+    import jax.numpy as jnp
+
+    jax.config.update("jax_enable_x64", True)
+except ImportError:
+    jax = None
+    jnp = None
 import numpy as np
 
-jax.config.update("jax_enable_x64", True)
-
 DIVERGENCE_THRESHOLD = 1000.0  # |H1 - H0| above this marks a divergent transition (Stan's default)
+
+
+def _require_jax(feature: str) -> None:
+    if jax is None or jnp is None:
+        raise ImportError(f"jax is required for {feature}; install jax or use NumpyTarget")
 
 
 # ---------------------------------------------------------------------------------------------- targets
@@ -48,6 +57,7 @@ class Target:
     """
 
     def __init__(self, logp: Callable, dim: int, name: str = "", args: tuple = (), _fns=None):
+        _require_jax("Target")
         self.dim = int(dim)
         self.name = name
         self.args = args
@@ -118,6 +128,7 @@ class NumpyTarget:
 
 def gaussian_target(cov: np.ndarray, name: str = "gaussian") -> Target:
     """Zero-mean Gaussian N(0, cov) (analytic precision)."""
+    _require_jax("gaussian_target")
     cov = np.asarray(cov, dtype=float)
     prec = jnp.asarray(np.linalg.inv(cov))
     return Target(lambda q: -0.5 * q @ prec @ q, cov.shape[0], name)
@@ -170,6 +181,7 @@ def logistic_target(prior_sd: float = 2.5) -> Target:
 
 
 def logistic_for(X: np.ndarray, y: np.ndarray, prior_sd: float = 2.5) -> Target:
+    _require_jax("logistic_for")
     t = logistic_target(prior_sd)
     t.dim = X.shape[1]
     return t.bind(jnp.asarray(X), jnp.asarray(y))
@@ -211,12 +223,15 @@ class Metric:
         self.dense = self.minv.ndim == 2
         if self.dense:
             self.minv = 0.5 * (self.minv + self.minv.T)
-            # momentum covariance M = minv^{-1}; draw p = A z with A A' = M via the eigendecomposition (no explicit
-            # inverse or Cholesky, which fail for ill-conditioned Laplace/adapted matrices)
+            # momentum covariance M = minv^{-1}; clip eigenvalues of self.minv itself so momentum draws
+            # (Cov = M) and kinetic energy (p' minv p / 2) always use the exact same SPD matrix.
             w, V = np.linalg.eigh(self.minv)
             w = np.clip(w, 1e-12 * max(float(w.max()), 1e-300), None)
+            self.minv = (V * w) @ V.T
+            self.minv = 0.5 * (self.minv + self.minv.T)
             self._chol = V / np.sqrt(w)
         else:
+            self.minv = np.clip(self.minv, 1e-12 * max(float(self.minv.max()), 1e-300), None)
             self._sd = 1.0 / np.sqrt(self.minv)
 
     @classmethod

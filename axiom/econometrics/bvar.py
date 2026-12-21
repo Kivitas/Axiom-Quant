@@ -3,11 +3,11 @@
 Model   Y = X B + U,   rows u_t ~ N(0, Sigma),   X_t = [y_{t-1}', ..., y_{t-p}', 1]   (k = n p + 1 regressors).
 Prior   Sigma ~ IW(Psi, d),   vec(B) | Sigma ~ N(vec(b0), Sigma (x) Omega).
         b0   : random-walk mean (A_1 = delta I, other lags 0, constant 0),
-        Omega: diagonal, Omega[(lag l, var j)] = lambda^2 / (l^(2 alpha) * psi_j),   Omega[const] = c_var,
+        Omega: diagonal, Omega[(lag l, var j)] = lambda^2 / (l^(2 alpha) * sigma_j^2),   Omega[const] = c_var,
         Psi  : diag(psi_j),  psi_j = sigma_j^2 (d - n - 1)  with sigma_j^2 the AR(1)-residual variance of variable j
                over the *first part of the sample used for scaling* (data-dependent scale only, as in Minnesota practice).
-With d = n + 2 the prior variance of the lag-l coefficient on variable j in equation i is about
-(sigma_i / sigma_j)^2 lambda^2 / l^(2 alpha): the classical Minnesota shape.  ``lam`` (lambda) is the overall tightness.
+So the marginal prior variance E[Sigma_ii] * Omega[(l,j)] of the lag-l coefficient on variable j in equation i is
+(sigma_i / sigma_j)^2 lambda^2 / l^(2 alpha) for any d > n + 1: the classical Minnesota shape.  ``lam`` (lambda) is the overall tightness.
 
 Posterior (exact, conjugate)
     Omega_post^{-1} = X'X + Omega^{-1},   B_post = Omega_post (X'Y + Omega^{-1} b0),
@@ -86,8 +86,8 @@ def minnesota_prior(
     b0[:n, :] = np.diag(np.broadcast_to(np.asarray(delta, float), (n,)))
     om = np.zeros(k)
     for l in range(1, p + 1):
-        # (d - n - 1) * sigma2 = psi_j  =>  Omega entry = lam^2 / (l^(2 alpha) * psi_j) with psi_j = sigma2_j (d-n-1)
-        om[(l - 1) * n : l * n] = lam**2 / (l ** (2 * alpha) * sigma2 * (d - n - 1))
+        # E[Sigma_ii] = sigma2_i => marginal prior variance E[Sigma_ii] * Omega[(l,j)] = (sigma_i/sigma_j)^2 lam^2 / l^(2 alpha)
+        om[(l - 1) * n : l * n] = lam**2 / (l ** (2 * alpha) * sigma2)
     om[-1] = const_var
     psi = np.diag(sigma2 * (d - n - 1))
     return MinnesotaPrior(b0, om, psi, d, lam, alpha, p, n)

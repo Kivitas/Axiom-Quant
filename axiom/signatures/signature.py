@@ -135,13 +135,29 @@ def time_augment(paths: np.ndarray, t0: float = 0.0, t1: float = 1.0) -> np.ndar
 
 
 def lead_lag(paths: np.ndarray) -> np.ndarray:
-    """Lead-lag transform: (x_0,x_0),(x_1,x_0),(x_1,x_1),(x_2,x_1),... ; (B,L,d) -> (B,2L-1,2d).
+    """Lead-lag transform: (x_0,x_0),(x_1,x_0),(x_1,x_1),(x_2,x_1),...
+
+    Accepts 2-D ``(L, d)`` (returns ``(2L-1, 2d)``) or 3-D ``(B, L, d)`` (returns ``(B, 2L-1, 2d)``).
 
     The antisymmetric level-2 part of the result contains the realised quadratic variation (sum of dx^2), so the
     signature of the lead-lag path sees volatility, which the signature of the raw path does not (it is Chen-trivial).
     """
     p = np.asarray(paths, dtype=float)
+    if p.ndim == 2:
+        L, d = p.shape
+        if L < 1:
+            raise ValueError("path length L must be >= 1")
+        out = np.empty((2 * L - 1, 2 * d))
+        out[0::2, :d] = p
+        out[0::2, d:] = p
+        out[1::2, :d] = p[1:]
+        out[1::2, d:] = p[:-1]
+        return out
+    if p.ndim != 3:
+        raise ValueError(f"lead_lag expects 2-D (L, d) or 3-D (B, L, d) input, got shape {p.shape}")
     B, L, d = p.shape
+    if L < 1:
+        raise ValueError("path length L must be >= 1")
     out = np.empty((B, 2 * L - 1, 2 * d))
     out[:, 0::2, :d] = p
     out[:, 0::2, d:] = p

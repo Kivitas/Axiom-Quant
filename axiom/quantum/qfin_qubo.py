@@ -271,8 +271,9 @@ def simulated_annealing_swap(q: QUBO, sweeps: int, restarts: int, rng: np.random
         return 2.0 * (Qx[r, j] - Qx[r, i]) - 2.0 * q.Q[i, j] + q.l[j] - q.l[i]
 
     if T0 is None:
-        i, j = propose(X)
-        T0 = float(np.std(dE_of(X, Qx, i, j)))
+        n_probe = max(1, (32 + restarts - 1) // restarts)
+        dEs = [dE_of(X, Qx, *propose(X)) for _ in range(n_probe)]
+        T0 = float(np.std(np.concatenate(dEs)))
     T1 = T0 / 100.0 if T1 is None else T1
     best = E.copy()
     temps = T0 * (T1 / T0) ** (np.arange(sweeps) / max(sweeps - 1, 1)) if T0 > 0.0 else np.zeros(sweeps)
@@ -306,6 +307,8 @@ def sqa(q: QUBO, sweeps: int, restarts: int, rng: np.random.Generator, replicas:
     """
     if gamma0 <= 0.0 or gamma1 <= 0.0:
         raise ValueError("gamma0 and gamma1 must be > 0")
+    if replicas < 2:
+        raise ValueError("replicas must be >= 2")
     n, P = q.n, replicas
     sc = q.B_max if q.B_max > 0.0 else 1.0
     X = (rng.random((restarts, P, n)) < 0.5).astype(float)
@@ -379,7 +382,11 @@ def qaoa_xy_state(diag: np.ndarray, n: int, K: int, gammas: np.ndarray, betas: n
 
 
 def ring_pairs(n: int) -> list:
-    bonds = [(j, (j + 1) % n) for j in range(0, n - 1, 2)] + [(j, (j + 1) % n) for j in range(1, n, 2)]
+    if n < 2:
+        raise ValueError("ring_pairs requires n >= 2")
+    bonds = [(j, (j + 1) % n) for j in range(0, n - 1, 2)] + [(j, (j + 1) % n) for j in range(1, n - 1, 2)]
+    if n > 2:
+        bonds.append((n - 1, 0))
     return [_pair_indices(n, a, b) for a, b in bonds]
 
 

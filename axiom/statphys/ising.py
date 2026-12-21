@@ -37,7 +37,7 @@ import numpy as np
 from scipy import sparse
 from scipy.optimize import brentq
 from scipy.sparse.csgraph import connected_components
-from scipy.special import ellipk
+from scipy.special import ellipk, expit
 
 TC_ISING = 2.0 / np.log(1.0 + np.sqrt(2.0))  # Onsager, J = 1, k_B = 1: 2.2691853...
 TC_POTTS3 = 1.0 / np.log(1.0 + np.sqrt(3.0))  # exact q=3 Potts critical point (self-duality): 0.99497...
@@ -48,15 +48,23 @@ E_CRIT_ISING = -np.sqrt(2.0)  # exact energy per spin of the infinite lattice at
 def onsager_magnetization(T):
     """Spontaneous magnetisation per spin of the infinite lattice: (1 - sinh(2/T)^-4)^(1/8) for T<Tc, else 0."""
     T = np.asarray(T, dtype=float)
+    if np.any(T <= 0):
+        raise ValueError("T must be positive")
     out = np.zeros_like(T)
     low = T < TC_ISING
-    out[low] = (1.0 - np.sinh(2.0 / T[low]) ** -4) ** 0.125
+    if np.any(low):
+        two_k = 2.0 / T[low]
+        with np.errstate(over="ignore"):
+            sinh4_inv = np.where(two_k > 180.0, 0.0, np.sinh(two_k) ** -4)
+        out[low] = np.maximum(0.0, 1.0 - sinh4_inv) ** 0.125
     return out if out.ndim else float(out)
 
 
 def onsager_energy(T):
     """Exact energy per spin (h = 0, infinite lattice): -coth(2K)[1 + (2/pi)(2 tanh^2(2K) - 1) K1(kappa)]."""
     T = np.atleast_1d(np.asarray(T, dtype=float))
+    if np.any(T <= 0):
+        raise ValueError("T must be positive")
     e = np.empty_like(T)
     ultra_low = T < 0.003
     e[ultra_low] = -2.0
@@ -171,24 +179,43 @@ def _checker(L: int) -> np.ndarray:
     return _MASKS[L]
 
 
-def metropolis_sweep(s: np.ndarray, T, h=0.0, rng=None, J: float = 1.0) -> None:
-    """One checkerboard Metropolis sweep (in place; every spin proposed once). Requires even L."""
+def metropolis_sweep(s: np.ndarray, T, h=0.0, rng=None, J: float = 1.0, update: str = "metropolis") -> None:
+    """One checkerboard single-spin sweep (in place; every spin proposed once).
+
+    ``update="metropolis"`` requires an even square lattice with ``L >= 4`` (for ``L == 2``, periodic wrapping makes
+    ``dE == 0`` flips deterministic under Metropolis, causing non-ergodic limit cycles); use ``update="glauber"``
+    (heat-bath acceptance ``expit(-beta * dE)`` with ``dE == 0`` probability 0.5) for ergodic sampling at ``L == 2``
+    or any even ``L >= 2``.
+    """
     L = s.shape[-1]
     if L % 2 or s.shape[-2] != L:
         raise ValueError("checkerboard Metropolis needs an even square lattice; use metropolis_sweep_sequential")
+    if update not in ("metropolis", "glauber"):
+        raise ValueError("update must be 'metropolis' or 'glauber'")
+    if update == "metropolis" and L < 4:
+        raise ValueError("checkerboard Metropolis requires L >= 4 for ergodicity; use update='glauber' or sw_sweep for L=2")
+    Tb = _bc(T, s.ndim)
+    if np.any(Tb <= 0):
+        raise ValueError("T must be positive")
     rng = rng or np.random.default_rng()
-    beta = 1.0 / _bc(T, s.ndim)
+    beta = 1.0 / Tb
     hh = _bc(h, s.ndim)
     even = _checker(L)
     for mask in (even, ~even):
         nn = np.roll(s, 1, -1) + np.roll(s, -1, -1) + np.roll(s, 1, -2) + np.roll(s, -1, -2)
         dE = 2.0 * s * (J * nn + hh)
-        flip = (rng.random(s.shape) < np.exp(-beta * dE)) & mask
+        if update == "glauber":
+            prob = expit(-beta * dE)
+        else:
+            prob = np.where(dE <= 0.0, 1.0, np.exp(-np.clip(beta * dE, 0.0, 745.0)))
+        flip = (rng.random(s.shape) < prob) & mask
         np.negative(s, out=s, where=flip)
 
 
 def metropolis_sweep_sequential(s: np.ndarray, T: float, h: float = 0.0, rng=None, J: float = 1.0) -> None:
     """Reference single-lattice lexicographic Metropolis sweep (pure python, any L >= 3). In place."""
+    if T <= 0:
+        raise ValueError("T must be positive")
     rng = rng or np.random.default_rng()
     Lx, Ly = s.shape
     u = rng.random((Lx, Ly)).tolist()
@@ -197,7 +224,7 @@ def metropolis_sweep_sequential(s: np.ndarray, T: float, h: float = 0.0, rng=Non
         for j in range(Ly):
             nn = g[(i + 1) % Lx][j] + g[i - 1][j] + g[i][(j + 1) % Ly] + g[i][j - 1]
             dE = 2.0 * g[i][j] * (J * nn + h)
-            if dE <= 0 or u[i][j] < math.exp(-dE / T):
+            if dE <= 0 or (dE / T < 745.0 and u[i][j] < math.exp(-dE / T)):
                 g[i][j] = -g[i][j]
     s[...] = g
 
@@ -221,17 +248,19 @@ def _sw_labels(s: np.ndarray, p, rng) -> tuple[int, np.ndarray]:
 def sw_sweep(s: np.ndarray, T, h=0.0, rng=None, J: float = 1.0, q: int = 2, potts: bool = False) -> None:
     """One Swendsen-Wang update (in place). Default: Ising (+-1 spins, field h allowed); potts=True: q-state
     Potts with spins 0..q-1 (h must be 0)."""
-    rng = rng or np.random.default_rng()
     Tb = _bc(T, s.ndim)
+    if np.any(Tb <= 0):
+        raise ValueError("T must be positive")
+    rng = rng or np.random.default_rng()
     if not potts:
-        p = 1.0 - np.exp(-2.0 * J / Tb)
+        p = -np.expm1(-2.0 * J / Tb)
         ncl, lab = _sw_labels(s, p, rng)
         flat = lab.ravel()
         if np.any(np.asarray(h) != 0.0):
             size = np.bincount(flat, minlength=ncl)
             bh = np.zeros(ncl)
             bh[flat] = np.broadcast_to(_bc(h, s.ndim) / Tb, s.shape).ravel()
-            pup = 1.0 / (1.0 + np.exp(-2.0 * bh * size))
+            pup = expit(2.0 * bh * size)
             new = np.where(rng.random(ncl) < pup, 1, -1).astype(np.int8)
         else:
             new = (2 * rng.integers(0, 2, ncl) - 1).astype(np.int8)
@@ -239,7 +268,7 @@ def sw_sweep(s: np.ndarray, T, h=0.0, rng=None, J: float = 1.0, q: int = 2, pott
     else:
         if np.any(np.asarray(h) != 0.0):
             raise ValueError("Potts cluster update implemented for h = 0 only")
-        p = 1.0 - np.exp(-J / Tb)
+        p = -np.expm1(-J / Tb)
         ncl, lab = _sw_labels(s, p, rng)
         new = rng.integers(0, q, ncl).astype(np.int8)
         s[...] = new[lab.ravel()].reshape(s.shape)
@@ -300,6 +329,8 @@ def tau_int(x: np.ndarray, c: float = 6.0) -> dict:
     if x.ndim == 1:
         x = x[:, None]
     n, R = x.shape
+    if n < 4:
+        return dict(tau=0.5, window=0, ok=False, err=float("nan"), per_replica=[0.5] * R)
     xc = x - x.mean(0)
     f = np.fft.rfft(xc, n=2 * n, axis=0)
     acov = np.fft.irfft(f * np.conj(f), axis=0)[:n] / np.arange(n, 0, -1)[:, None]
@@ -334,25 +365,44 @@ def block_stats(x: np.ndarray, nblocks: int = 20) -> tuple[float, float]:
 
 def ising_stats(m: np.ndarray, e: np.ndarray, T: float, L: int, nblocks: int = 20) -> dict:
     """Averages with jackknife errors from one chain (m, e of shape (n,)):
-    <|m|>, <e>, Binder U = 1 - <m^4>/(3<m^2>^2), susceptibility chi = L^2 (<m^2> - <|m|>^2)/T."""
+    <|m|>, <e>, Binder U = 1 - <m^4>/(3<m^2>^2), susceptibility chi = L^2 (<m^2> - <|m|>^2)/T,
+    true susceptibility chi_true = L^2 (<m^2> - <m>^2)/T, and specific heat c_v = L^2 (<e^2> - <e>^2)/T^2."""
+    if T <= 0:
+        raise ValueError("T must be positive")
     n = m.size
     if nblocks < 2 or nblocks > n:
         raise ValueError(f"need 2 <= nblocks <= len(m) (got nblocks={nblocks}, len={n})")
     k = n // nblocks
-    a = np.abs(m[: k * nblocks]).reshape(nblocks, k).mean(1)
-    m2 = (m[: k * nblocks] ** 2).reshape(nblocks, k).mean(1)
-    m4 = (m[: k * nblocks] ** 4).reshape(nblocks, k).mean(1)
-    ee = e[: k * nblocks].reshape(nblocks, k).mean(1)
+    ms = m[: k * nblocks].reshape(nblocks, k)
+    es = e[: k * nblocks].reshape(nblocks, k)
+    m_signed = ms.mean(1)
+    a = np.abs(ms).mean(1)
+    m2 = (ms**2).mean(1)
+    m4 = (ms**4).mean(1)
+    ee = es.mean(1)
+    e2 = (es**2).mean(1)
 
-    def derived(a_, m2_, m4_):
+    def derived(m_, a_, m2_, m4_, e_, e2_):
         binder = 1.0 - m4_ / (3.0 * m2_**2) if m2_ > 0.0 else float("nan")
-        return binder, L * L * (m2_ - a_**2) / T
+        chi = L * L * (m2_ - a_**2) / T
+        chi_true = L * L * (m2_ - m_**2) / T
+        c_v = L * L * (e2_ - e_**2) / (T * T)
+        return binder, chi, chi_true, c_v
 
-    full = derived(a.mean(), m2.mean(), m4.mean())
+    full = derived(m_signed.mean(), a.mean(), m2.mean(), m4.mean(), ee.mean(), e2.mean())
     jk = []
     for i in range(nblocks):
         keep = np.arange(nblocks) != i
-        jk.append(derived(a[keep].mean(), m2[keep].mean(), m4[keep].mean()))
+        jk.append(
+            derived(
+                m_signed[keep].mean(),
+                a[keep].mean(),
+                m2[keep].mean(),
+                m4[keep].mean(),
+                ee[keep].mean(),
+                e2[keep].mean(),
+            )
+        )
     jk = np.array(jk)
     jerr = np.sqrt((nblocks - 1) / nblocks * ((jk - jk.mean(0)) ** 2).sum(0))
     se = lambda v: float(v.std(ddof=1) / np.sqrt(nblocks))  # noqa: E731
@@ -365,6 +415,10 @@ def ising_stats(m: np.ndarray, e: np.ndarray, T: float, L: int, nblocks: int = 2
         binder_err=float(jerr[0]),
         chi=float(full[1]),
         chi_err=float(jerr[1]),
+        chi_true=float(full[2]),
+        chi_true_err=float(jerr[2]),
+        c_v=float(full[3]),
+        c_v_err=float(jerr[3]),
         m2=float(m2.mean()),
     )
 
@@ -415,22 +469,30 @@ def binder_crossings(grids: dict, n_boot: int = 300, seed: int = 0) -> list[dict
     def root(f1, f2, lo, hi):
         t = np.linspace(lo, hi, 400)
         d = f2(t) - f1(t)
+        mid = 0.5 * (lo + hi)
+        candidates = []
+        zeros = np.nonzero(d == 0.0)[0]
+        if zeros.size:
+            candidates.extend(float(t[z]) for z in zeros)
         sgn = np.nonzero(np.sign(d[:-1]) * np.sign(d[1:]) < 0)[0]
-        if sgn.size == 0:
+        for i in sgn:
+            candidates.append(float(brentq(lambda x: f2(x) - f1(x), t[i], t[i + 1])))
+        if not candidates:
             return np.nan
-        i = sgn[np.argmin(np.abs(t[sgn] - 0.5 * (lo + hi)))]
-        return brentq(lambda x: f2(x) - f1(x), t[i], t[i + 1])
+        return float(min(candidates, key=lambda x: abs(x - mid)))
 
     for a, b in zip(Ls[:-1], Ls[1:]):
         ga, gb = grids[a], grids[b]
-        Ta, Tb = np.asarray(ga["T"]), np.asarray(gb["T"])
+        Ta, Tb = np.asarray(ga["T"], float), np.asarray(gb["T"], float)
         lo, hi = max(Ta.min(), Tb.min()), min(Ta.max(), Tb.max())
-        Ua, Ub = np.asarray(ga["binder"]), np.asarray(gb["binder"])
+        if lo >= hi:
+            raise ValueError(f"no overlapping temperature interval for L={a} and L={b}: [{lo}, {hi}]")
+        Ua, Ub = np.asarray(ga["binder"], float), np.asarray(gb["binder"], float)
         r0 = root(CubicSpline(Ta, Ua), CubicSpline(Tb, Ub), lo, hi)
         boots = []
         for _ in range(n_boot):
-            ua = Ua + rng.standard_normal(Ua.size) * np.asarray(ga["binder_err"])
-            ub = Ub + rng.standard_normal(Ub.size) * np.asarray(gb["binder_err"])
+            ua = Ua + rng.standard_normal(Ua.size) * np.asarray(ga["binder_err"], float)
+            ub = Ub + rng.standard_normal(Ub.size) * np.asarray(gb["binder_err"], float)
             r = root(CubicSpline(Ta, ua), CubicSpline(Tb, ub), lo, hi)
             if np.isfinite(r):
                 boots.append(r)

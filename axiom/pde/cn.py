@@ -10,21 +10,46 @@ payoff kink would otherwise excite in pure Crank-Nicolson.
 
 from __future__ import annotations
 
+import warnings
 from typing import Callable
 
 import numpy as np
 from scipy.linalg import solve_banded
 
 
-def _operator(x: np.ndarray, t: float, r: float, sigma_fn: Callable[[np.ndarray, float], np.ndarray], h: float):
-    """Tridiagonal (lower, diag, upper) of L on interior nodes."""
+def _operator(
+    x: np.ndarray,
+    t: float,
+    r: float,
+    sigma_fn: Callable[[np.ndarray, float], np.ndarray],
+    h: float,
+    q: float = 0.0,
+):
+    """Tridiagonal (lower, diag, upper) of L on interior nodes with optional continuous dividend yield ``q``."""
     s = np.asarray(sigma_fn(np.exp(x), t), dtype=float)
     a = 0.5 * s**2
-    b = r - 0.5 * s**2
+    b = r - q - 0.5 * s**2
     lower = a / h**2 - b / (2 * h)
     diag = -2 * a / h**2 - r
     upper = a / h**2 + b / (2 * h)
     return lower, diag, upper
+
+
+def _cell_peclet(
+    x: np.ndarray,
+    t: float,
+    r: float,
+    sigma_fn: Callable[[np.ndarray, float], np.ndarray],
+    h: float,
+    q: float = 0.0,
+) -> float:
+    """Maximum cell Peclet number Pe = |b| h / a over interior nodes."""
+    s = np.asarray(sigma_fn(np.exp(x), t), dtype=float)
+    a = 0.5 * s**2
+    b = r - q - 0.5 * s**2
+    with np.errstate(divide="ignore", invalid="ignore"):
+        pe = np.where(a > 0.0, np.abs(b) * h / a, np.where(b == 0.0, 0.0, np.inf))
+    return float(np.max(pe)) if pe.size else 0.0
 
 
 def price_grid(
@@ -39,6 +64,8 @@ def price_grid(
     lower_bc: Callable[[float, float], float],
     upper_bc: Callable[[float, float], float],
     rannacher_steps: int = 2,
+    q: float = 0.0,
+    warn_peclet: bool = True,
 ):
     """Solve on x in [x0 - L, x0 + L] with nx (even) intervals, nt time steps. Returns (x, u at tau=T).
 
@@ -58,13 +85,27 @@ def price_grid(
     u = payoff(np.exp(x)).astype(float)
     xi = x[1:-1]
 
+    if warn_peclet:
+        max_pe = _cell_peclet(xi, T, r, sigma_fn, h, q=q)
+        if max_pe > 2.0:
+            warnings.warn(
+                f"Cell Peclet number max Pe={max_pe:.2f} > 2.0; central differences may exhibit spatial oscillations. "
+                "Increase nx or reduce drift/grid spacing.",
+                RuntimeWarning,
+                stacklevel=2,
+            )
+
     def step(u, tau, dt_, theta):
         """Advance from tau to tau+dt_ with the theta-scheme (theta=1: implicit Euler, 1/2: CN)."""
-        t_old, t_new = T - tau, T - (tau + dt_)
-        lo_o, di_o, up_o = _operator(xi, t_old, r, sigma_fn, h)
-        lo_n, di_n, up_n = _operator(xi, t_new, r, sigma_fn, h)
+        t_new = T - (tau + dt_)
+        lo_n, di_n, up_n = _operator(xi, t_new, r, sigma_fn, h, q=q)
         ui = u[1:-1]
-        rhs = ui + (1 - theta) * dt_ * (lo_o * u[:-2] + di_o * ui + up_o * u[2:])
+        if theta == 1.0:
+            rhs = ui.copy()
+        else:
+            t_old = T - tau
+            lo_o, di_o, up_o = _operator(xi, t_old, r, sigma_fn, h, q=q)
+            rhs = ui + (1 - theta) * dt_ * (lo_o * u[:-2] + di_o * ui + up_o * u[2:])
         bl_new, br_new = lower_bc(x[0], tau + dt_), upper_bc(x[-1], tau + dt_)
         # implicit-part boundary contributions (the explicit part already used the old boundary values)
         rhs[0] += theta * dt_ * lo_n[0] * bl_new
@@ -90,15 +131,25 @@ def price_grid(
     return x, u
 
 
-def call_price(S0, K, r, sigma, T, nx, nt, sigma_fn=None, width_stds=8.0):
-    """European call by CN. ``sigma_fn(S, t)`` optional local vol; default constant sigma."""
+def call_price(S0, K, r, sigma, T, nx, nt, sigma_fn=None, width_stds=8.0, q: float = 0.0):
+    """European call by CN. ``sigma_fn(S, t)`` optional local vol; default constant sigma. ``q`` is dividend yield."""
+    custom_sigma = sigma_fn is not None
     if sigma_fn is None:
 
         def sigma_fn(S, t):
             return np.full_like(S, sigma)
 
     x0 = np.log(S0)
-    L = width_stds * sigma * np.sqrt(T) + abs(r) * T
+    s_eff = float(sigma)
+    if custom_sigma:
+        s_probe = np.array([S0, K, S0 * np.exp(-1.0), S0 * np.exp(1.0)], dtype=float)
+        probe_vals = np.concatenate(
+            [np.asarray(sigma_fn(s_probe, t), dtype=float).ravel() for t in (0.0, 0.5 * T, T)]
+        )
+        probe_vals = probe_vals[np.isfinite(probe_vals) & (probe_vals > 0.0)]
+        if probe_vals.size:
+            s_eff = max(s_eff, float(np.max(probe_vals)))
+    L = width_stds * s_eff * np.sqrt(T) + abs(r - q) * T
     if L == 0.0:
         L = max(abs(np.log(S0 / K)) + 1.0, 1.0)
     x, u = price_grid(
@@ -111,6 +162,7 @@ def call_price(S0, K, r, sigma, T, nx, nt, sigma_fn=None, width_stds=8.0):
         nx,
         nt,
         lower_bc=lambda xm, tau: 0.0,
-        upper_bc=lambda xM, tau: np.exp(xM) - K * np.exp(-r * tau),
+        upper_bc=lambda xM, tau: np.exp(xM - q * tau) - K * np.exp(-r * tau),
+        q=q,
     )
     return float(u[nx // 2]), x, u

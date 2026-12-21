@@ -118,7 +118,10 @@ def tt_round(cores: Cores, eps: float = 1e-10, max_rank: int | None = None) -> C
 
 def _rank_for(s: np.ndarray, delta: float, max_rank: int | None) -> int:
     """Smallest r with sqrt(sum_{j>=r} s_j^2) <= delta (and r <= max_rank), at least 1."""
-    tail = np.sqrt(np.cumsum((s**2)[::-1])[::-1])  # tail[j] = ||s[j:]||
+    if s.size == 0 or s[0] == 0.0:
+        return 1
+    scale = float(s[0])
+    tail = scale * np.sqrt(np.cumsum(((s / scale) ** 2)[::-1])[::-1])  # tail[j] = ||s[j:]||
     ok = np.nonzero(tail <= delta)[0]
     r = int(ok[0]) if ok.size else len(s)
     r = max(r, 1)
@@ -268,10 +271,15 @@ def tt_cross(
                 a, n, b = F.shape
                 q, _ = np.linalg.qr(F.reshape(a * n, b))
                 ix = maxvol(q)
+                q_sub = q[ix]
                 try:
-                    q_inv = np.linalg.inv(q[ix])
+                    cond = np.linalg.cond(q_sub)
+                    if not np.isfinite(cond) or cond > 1e12:
+                        q_inv = np.linalg.pinv(q_sub)
+                    else:
+                        q_inv = np.linalg.inv(q_sub)
                 except np.linalg.LinAlgError:
-                    q_inv = np.linalg.pinv(q[ix])
+                    q_inv = np.linalg.pinv(q_sub)
                 core = q @ q_inv
                 cores.append(core.reshape(a, n, -1))
                 left = np.concatenate([left[ix // n], (ix % n)[:, None]], axis=1)

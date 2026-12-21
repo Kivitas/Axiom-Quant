@@ -268,16 +268,17 @@ def evolve_density(spec: Spectrum, p0: np.ndarray, t: np.ndarray | float) -> np.
 def density_moments(x: np.ndarray, h: float, p: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """(mass, mean, variance) of a density (or rows of densities) on a uniform grid."""
     p = np.atleast_2d(p)
+    x = np.asarray(x, float)
     mass = p.sum(axis=1) * h
     mean = (p * x).sum(axis=1) * h / mass
-    var = (p * x**2).sum(axis=1) * h / mass - mean**2
+    var = (p * (x[None, :] - mean[:, None]) ** 2).sum(axis=1) * h / mass
     return mass, mean, var
 
 
 def ou_exact_moments(t, kappa: float, s: float, m0: float, v0: float = 0.0) -> tuple[np.ndarray, np.ndarray]:
     """Exact OU mean and variance from a Gaussian start N(m0, v0): m0 e^{-kt}, v0 e^{-2kt} + s^2/(2k)(1 - e^{-2kt})."""
     t = np.asarray(t, float)
-    return m0 * np.exp(-kappa * t), v0 * np.exp(-2 * kappa * t) + s**2 / (2 * kappa) * (1 - np.exp(-2 * kappa * t))
+    return m0 * np.exp(-kappa * t), v0 * np.exp(-2 * kappa * t) + s**2 / (2 * kappa) * (-np.expm1(-2 * kappa * t))
 
 
 # ----------------------------------------------------------------------------- CIR (Sturm-Liouville FV)

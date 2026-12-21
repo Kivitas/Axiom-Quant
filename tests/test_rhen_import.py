@@ -13,6 +13,7 @@ def _require_rhen():
 
 def test_load_rhen_version_and_no_shim_leak():
     _require_rhen()
+    pytest.importorskip("torch")
     # run in a fresh interpreter so the check is not affected by other tests' imports
     code = (
         "from axiom.decide import rhen_import as R\n"

@@ -514,19 +514,41 @@ def mse_loss(proxy: np.ndarray, h: np.ndarray) -> np.ndarray:
     return (proxy - h) ** 2
 
 
-def diebold_mariano(loss_a: np.ndarray, loss_b: np.ndarray, lags: int | None = None) -> tuple[float, float, float]:
+def diebold_mariano(
+    loss_a: np.ndarray,
+    loss_b: np.ndarray,
+    lags: int | None = None,
+    hln: bool = False,
+    h: int = 1,
+) -> tuple[float, float, float]:
     """Diebold-Mariano test of equal expected loss, H0: E[loss_a - loss_b] = 0, Bartlett/Newey-West long-run
-    variance. Returns (mean differential, DM statistic, two-sided normal p-value). Negative mean/statistic
-    means model A has the lower loss."""
+    variance. Returns (mean differential, DM statistic, two-sided p-value). Negative mean/statistic
+    means model A has the lower loss.
+
+    If ``hln=True``, applies the Harvey-Leybourne-Newbold (1997) finite-sample modification for forecast
+    horizon ``h`` and evaluates the two-sided p-value against Student-t(df = n - 1).
+    """
     d = np.asarray(loss_a, float) - np.asarray(loss_b, float)
     n = d.size
-    L = int(math.floor(4 * (n / 100.0) ** (2.0 / 9.0))) if lags is None else lags
+    if n < 2:
+        raise ValueError("need at least 2 observations for Diebold-Mariano test")
+    L = int(math.floor(4 * (n / 100.0) ** (2.0 / 9.0))) if lags is None else int(lags)
+    L = max(0, min(L, n - 1))
     dc = d - d.mean()
     lrv = float(dc @ dc) / n
     for k in range(1, L + 1):
         lrv += 2.0 * (1 - k / (L + 1.0)) * float(dc[k:] @ dc[:-k]) / n
     se = math.sqrt(max(lrv, 1e-300) / n)
     stat = float(d.mean() / se)
+    if hln:
+        if h < 1:
+            raise ValueError("forecast horizon h must be >= 1")
+        factor_sq = (n + 1.0 - 2.0 * h + h * (h - 1.0) / n) / n
+        if factor_sq <= 0.0:
+            raise ValueError(f"HLN adjustment undefined for n={n} and h={h}")
+        stat = float(stat * math.sqrt(factor_sq))
+        pval = float(2.0 * stats.t.sf(abs(stat), df=n - 1))
+        return float(d.mean()), stat, pval
     return float(d.mean()), stat, float(2 * stats.norm.sf(abs(stat)))
 
 

@@ -267,6 +267,8 @@ def auction_revenue_closed_form(kind: str, n: int, rho: float = 1.0) -> float:
     """Expected revenue, n iid U[0,1] bidders.  CRRA utility u(x) = x^rho only affects first-price (risk-averse: rho < 1)."""
     if n < 2:
         raise ValueError("need n >= 2")
+    if rho <= 0:
+        raise ValueError("rho must be > 0")
     if kind in ("second", "all_pay"):
         return (n - 1) / (n + 1)
     if kind == "first":
@@ -276,6 +278,8 @@ def auction_revenue_closed_form(kind: str, n: int, rho: float = 1.0) -> float:
 
 def auction_simulate(kind: str, n: int, n_auctions: int, seed: int, rho: float = 1.0) -> dict[str, float]:
     """Monte-Carlo revenue (auctioneer receives the winning bid in first/second price, all bids in all-pay)."""
+    if rho <= 0:
+        raise ValueError("rho must be > 0")
     rng = np.random.default_rng(seed)
     v = rng.random((n_auctions, n))
     if kind == "second":
@@ -293,6 +297,8 @@ def auction_simulate(kind: str, n: int, n_auctions: int, seed: int, rho: float =
 def first_price_best_response(n: int, value: float, rho: float, n_draws: int, seed: int, n_grid: int = 201) -> dict[str, float]:
     """Simulate a bidder with ``value`` against n-1 rivals bidding c*v_j (c = (n-1)/(n-1+rho)); return the argmax of simulated expected
     utility (v - b)^rho 1{win} over a bid grid.  Equilibrium requires argmax = c * value."""
+    if rho <= 0:
+        raise ValueError("rho must be > 0")
     rng = np.random.default_rng(seed)
     c = (n - 1) / (n - 1 + rho)
     rivals = (c * rng.random((n_draws, n - 1))).max(axis=1)
@@ -363,17 +369,19 @@ def simulate_zi_lob(cfg: ZIConfig) -> dict:
         if r < wl:  # limit order
             k = int(expo[t])
             if side_buy:
-                p = max(1, ba - 1 - k)
-                bidq[p] += 1
-                nb += 1
-                if p > bb:
-                    bb = p
+                if ba > 1:
+                    p = max(0, ba - 1 - k)
+                    bidq[p] += 1
+                    nb += 1
+                    if p > bb:
+                        bb = p
             else:
-                p = min(G - 2, bb + 1 + k)
-                askq[p] += 1
-                na += 1
-                if p < ba:
-                    ba = p
+                if bb < G - 2:
+                    p = min(G - 1, bb + 1 + k)
+                    askq[p] += 1
+                    na += 1
+                    if p < ba:
+                        ba = p
         elif r < wl + wm + wi:  # market order (noise or informed)
             informed = r >= wl + wm
             if informed:

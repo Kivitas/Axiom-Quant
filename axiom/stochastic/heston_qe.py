@@ -7,6 +7,8 @@ Also includes martingale correction (Andersen 2008, Eq. 32) on the log-spot step
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 
 from .heston import HestonParams
@@ -24,8 +26,9 @@ def qe_simulate(
     gamma1: float = 0.5,
     gamma2: float = 0.5,
     q: float = 0.0,
+    return_paths: bool = False,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Simulate terminal (S_T, v_T) under Heston using Andersen (2008) QE-M scheme."""
+    """Simulate terminal (S_T, v_T) or full paths (S_paths, v_paths) under Heston using Andersen (2008) QE-M."""
     if not (S0 > 0 and T > 0 and n_paths >= 1 and n_steps >= 1):
         raise ValueError("Invalid QE simulation parameters")
     if p.xi < 0 or p.theta < 0 or p.v0 < 0 or not (-1.0 <= p.rho <= 1.0):
@@ -37,14 +40,25 @@ def qe_simulate(
     x = np.full(n_paths, np.log(S0), dtype=float)
     v = np.full(n_paths, p.v0, dtype=float)
 
+    if return_paths:
+        S_paths = np.empty((n_paths, n_steps + 1), dtype=float)
+        v_paths = np.empty((n_paths, n_steps + 1), dtype=float)
+        S_paths[:, 0] = S0
+        v_paths[:, 0] = p.v0
+
     if p.xi == 0.0:
         # Exact deterministic variance path
-        for _ in range(n_steps):
+        for step in range(n_steps):
             v_next = p.theta + (v - p.theta) * ek
             v_avg = gamma1 * v + gamma2 * v_next
             z = rng.standard_normal(n_paths)
             x += (r - q - 0.5 * v_avg) * dt + np.sqrt(np.maximum(v_avg, 0.0) * dt) * z
             v = v_next
+            if return_paths:
+                S_paths[:, step + 1] = np.exp(x)
+                v_paths[:, step + 1] = v
+        if return_paths:
+            return S_paths, v_paths
         return np.exp(x), v
 
     c1 = p.xi * p.xi * ek / p.kappa * (1.0 - ek)
@@ -55,61 +69,74 @@ def qe_simulate(
     K3 = gamma1 * dt * (1.0 - p.rho * p.rho)
     K4 = gamma2 * dt * (1.0 - p.rho * p.rho)
     A = K2 + 0.5 * K4
+    n_fallback = 0
 
-    for _ in range(n_steps):
+    for step in range(n_steps):
         m = p.theta + (v - p.theta) * ek
         s2 = v * c1 + c2
         psi = s2 / np.maximum(m * m, 1e-300)
 
         v_next = np.empty(n_paths, dtype=float)
+        k0_step = np.full(n_paths, K0, dtype=float)
+
         # Branch 1: quadratic (low psi)
         low = psi <= psi_c
         if np.any(low):
-            psi_l = psi[low]
+            low_idx = np.flatnonzero(low)
+            psi_l = psi[low_idx]
             inv_p = 2.0 / np.maximum(psi_l, 1e-300)
             b2 = inv_p - 1.0 + np.sqrt(np.maximum(inv_p * (inv_p - 1.0), 0.0))
             b = np.sqrt(np.maximum(b2, 0.0))
-            a = m[low] / (1.0 + b2)
-            zv = rng.standard_normal(int(low.sum()))
-            v_next[low] = a * (b + zv) ** 2
+            a = m[low_idx] / (1.0 + b2)
+            zv = rng.standard_normal(low_idx.size)
+            v_next[low_idx] = a * (b + zv) ** 2
+
+            denom = 1.0 - 2.0 * A * a
+            ok = denom > 1e-12
+            if np.any(ok):
+                ok_idx = low_idx[ok]
+                k0_step[ok_idx] = -A * b2[ok] * a[ok] / denom[ok] + 0.5 * np.log(denom[ok]) - (K1 + 0.5 * K3) * v[ok_idx]
+            n_fallback += int((~ok).sum())
 
         # Branch 2: exponential with atom at 0 (high psi)
         high = ~low
         if np.any(high):
-            psi_h = psi[high]
+            high_idx = np.flatnonzero(high)
+            psi_h = psi[high_idx]
             prob = (psi_h - 1.0) / (psi_h + 1.0)
-            beta = (1.0 - prob) / np.maximum(m[high], 1e-300)
-            u = rng.uniform(0.0, 1.0, int(high.sum()))
-            v_next[high] = np.where(u <= prob, 0.0, np.log((1.0 - prob) / np.maximum(1.0 - u, 1e-300)) / beta)
+            beta = (1.0 - prob) / np.maximum(m[high_idx], 1e-300)
+            u = rng.uniform(0.0, 1.0, high_idx.size)
+            v_next[high_idx] = np.where(
+                u <= prob, 0.0, np.log((1.0 - prob) / np.maximum(1.0 - u, 1e-300)) / beta
+            )
 
-        # Martingale correction on K0 (Andersen 2008 Eq. 32)
-        k0_step = np.full(n_paths, K0, dtype=float)
-        if np.any(low):
-            psi_l = psi[low]
-            inv_p = 2.0 / np.maximum(psi_l, 1e-300)
-            b2 = inv_p - 1.0 + np.sqrt(np.maximum(inv_p * (inv_p - 1.0), 0.0))
-            a = m[low] / (1.0 + b2)
-            denom = 1.0 - 2.0 * A * a
-            ok = denom > 1e-12
-            if np.any(ok):
-                idx = np.where(low)[0][ok]
-                k0_step[idx] = -A * b2[ok] * a[ok] / denom[ok] + 0.5 * np.log(denom[ok]) - (K1 + 0.5 * K3) * v[idx]
-        if np.any(high):
-            psi_h = psi[high]
-            prob = (psi_h - 1.0) / (psi_h + 1.0)
-            beta = (1.0 - prob) / np.maximum(m[high], 1e-300)
             denom = beta - A
             ok = denom > 1e-12
             if np.any(ok):
-                idx = np.where(high)[0][ok]
+                ok_idx = high_idx[ok]
                 arg = prob[ok] + beta[ok] * (1.0 - prob[ok]) / denom[ok]
-                k0_step[idx] = -np.log(np.maximum(arg, 1e-300)) - (K1 + 0.5 * K3) * v[idx]
+                k0_step[ok_idx] = -np.log(np.maximum(arg, 1e-300)) - (K1 + 0.5 * K3) * v[ok_idx]
+            n_fallback += int((~ok).sum())
 
         # Normal draw for independent Brownian component
         z_x = rng.standard_normal(n_paths)
         x = x + (r - q) * dt + k0_step + K1 * v + K2 * v_next + np.sqrt(np.maximum(K3 * v + K4 * v_next, 0.0)) * z_x
         v = v_next
+        if return_paths:
+            S_paths[:, step + 1] = np.exp(x)
+            v_paths[:, step + 1] = v
 
+    if n_fallback > 0:
+        frac = n_fallback / (n_paths * n_steps)
+        warnings.warn(
+            f"QE-M martingale correction fell back to static K0 on {n_fallback} step-paths ({frac:.3%}); "
+            "consider increasing n_steps to avoid martingale bias.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+
+    if return_paths:
+        return S_paths, v_paths
     return np.exp(x), v
 
 

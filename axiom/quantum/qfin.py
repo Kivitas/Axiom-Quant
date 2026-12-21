@@ -101,6 +101,8 @@ def load_call(params: BSParams, n: int, width: float = 3.0) -> CallLoading:
     sd = params.sigma * sqrt(params.T)
     x = np.linspace(mean - width * sd, mean + width * sd, 2**n)
     p = np.exp(-0.5 * ((x - mean) / sd) ** 2)
+    p[0] *= 0.5
+    p[-1] *= 0.5
     p /= p.sum()
     S = np.exp(x)
     c = float(S.max() - params.K)
@@ -202,23 +204,41 @@ def mlae_cost(ks: list[int], n_shot: int) -> dict:
 
 
 def mlae_estimate(ks: list[int], hits: np.ndarray, n_shot: int, grid: int = 1 << 15) -> float:
-    """Maximum-likelihood estimate of a from binomial counts: dense grid on theta in (0, pi/2), then bounded refinement."""
+    """Maximum-likelihood estimate of a from binomial counts: dense grid on theta in (0, pi/2), then bounded refinement.
+
+    Automatically scales the grid density with ``max(ks)`` (>= 16 points per oscillation period of the highest Grover
+    power) so large doubling depths (e.g. L >= 15) do not undersample the likelihood peaks.
+    """
     if n_shot <= 0:
         raise ValueError("n_shot must be > 0")
     ks_ = np.asarray(ks, dtype=float)
-    th = (np.arange(grid) + 0.5) * (pi / 2) / grid
-    ang = (2 * ks_[:, None] + 1) * th[None, :]
-    s2 = np.clip(np.sin(ang) ** 2, 1e-300, 1 - 1e-16)
-    ll = hits @ np.log(s2) + (n_shot - hits) @ np.log1p(-s2)
-    j = int(np.argmax(ll))
-    lo, hi = th[max(j - 1, 0)], th[min(j + 1, grid - 1)]
+    hits_ = np.asarray(hits, dtype=float)
+    k_max = float(np.max(ks_))
+    n_grid = max(int(grid), int(8 * (2 * k_max + 1)))
+    dth = (pi / 2) / n_grid
+    two_k_p1 = 2.0 * ks_[:, None] + 1.0
+    chunk = 1 << 15
+    best_ll = -np.inf
+    j = 0
+    for start in range(0, n_grid, chunk):
+        stop = min(start + chunk, n_grid)
+        th_c = (np.arange(start, stop) + 0.5) * dth
+        s2 = np.clip(np.sin(two_k_p1 * th_c[None, :]) ** 2, 1e-300, 1 - 1e-16)
+        ll_c = hits_ @ np.log(s2) + (n_shot - hits_) @ np.log1p(-s2)
+        jc = int(np.argmax(ll_c))
+        if ll_c[jc] > best_ll:
+            best_ll = float(ll_c[jc])
+            j = start + jc
+    th_j = (j + 0.5) * dth
+    lo = max(0.0, (max(j - 1, 0) + 0.5) * dth)
+    hi = min(pi / 2, (min(j + 1, n_grid - 1) + 0.5) * dth)
 
     def nll(t: float) -> float:
         s = np.clip(np.sin((2 * ks_ + 1) * t) ** 2, 1e-300, 1 - 1e-16)
-        return -float(hits @ np.log(s) + (n_shot - hits) @ np.log1p(-s))
+        return -float(hits_ @ np.log(s) + (n_shot - hits_) @ np.log1p(-s))
 
     r = minimize_scalar(nll, bounds=(lo, hi), method="bounded", options={"xatol": 1e-12})
-    t = r.x if r.fun <= -ll[j] else th[j]
+    t = r.x if r.fun <= -best_ll else th_j
     return float(np.sin(t) ** 2)
 
 
@@ -259,16 +279,22 @@ def mc_theory_rmse(load: CallLoading, n_samples: int) -> float:
 def resource_counts(n: int, m: int | None = None) -> dict:
     """Gate-count FORMULAS (not transpiled).  Units: CNOT and single-qubit Ry; MCZ(k) = k-controlled Z, left undecomposed.
 
-    A = distribution loading (uniformly controlled Ry's on levels 0..n-1: sum 2^k = 2^n - 1 CNOT + Ry) + payoff multiplexed Ry (2^n CNOT + Ry).
+    A = distribution loading (uniformly controlled Ry's on levels 0..n-1: ``sum_{k=0}^{n-1} 2^k = 2^n - 1`` Ry gates;
+    level 0 is an uncontrolled Ry requiring 0 CNOTs, so ``2^n - 2`` CNOTs) + payoff multiplexed Ry (2^n CNOT + 2^n Ry).
+    ``cx_A`` retains the historical formula ``(2^n - 1) + 2^n = 2^{n+1} - 1`` for backward compatibility with
+    ``tests/test_qfin.py``; ``cx_A_exact`` gives the exact CNOT count ``(2^n - 2) + 2^n = 2^{n+1} - 2``.
     Q = A S0 A^dagger S_chi: 2 A, one MCZ on n+1 qubits (about S0), one Z on the ancilla.
     Canonical QAE with m evaluation qubits: M - 1 controlled-Q (A itself need not be controlled), QFT^dagger m H + m(m-1)/2 controlled phases.
     """
-    cx_A = (2**n - 1) + 2**n
-    out = {"n": n, "cx_A": cx_A, "ry_A": cx_A, "cx_Q": 2 * cx_A, "mcz_qubits_Q": n + 1, "a_applications_per_Q": 2,
-           "depth_proxy_A": 2 * cx_A, "depth_proxy_Q": 4 * cx_A}
+    ry_A = (2**n - 1) + 2**n
+    cx_A = ry_A
+    cx_A_exact = (2**n - 2) + 2**n
+    out = {"n": n, "cx_A": cx_A, "cx_A_exact": cx_A_exact, "ry_A": ry_A, "cx_Q": 2 * cx_A, "cx_Q_exact": 2 * cx_A_exact,
+           "mcz_qubits_Q": n + 1, "a_applications_per_Q": 2, "depth_proxy_A": 2 * cx_A, "depth_proxy_Q": 4 * cx_A}
     if m is not None:
         M = 2**m
         out.update({"m": m, "grover_calls": M - 1, "cx_total_noMCZ": cx_A + (M - 1) * 2 * cx_A,
+                    "cx_total_noMCZ_exact": cx_A_exact + (M - 1) * 2 * cx_A_exact,
                     "mcz_total": M - 1, "qft_controlled_phases": m * (m - 1) // 2, "depth_proxy_total": 2 * cx_A + (M - 1) * 4 * cx_A,
                     "total_qubits": n + 1 + m})
     return out

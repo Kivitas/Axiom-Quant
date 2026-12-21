@@ -226,3 +226,145 @@ def bq_system() -> dict:
     L = np.array([[1.0, 0.0], [-0.6, 0.8]])  # long-run responses (lower triangular)
     B = np.linalg.solve(C1, L)
     return {"coefs": A1[None], "impact": B, "names": ["dy", "u"], "intercept": np.zeros(2), "long_run": L}
+
+
+# ------------------------------------------------------------------------------- HD & Proxy SVAR (SVAR-IV)
+def historical_decomposition(res, impact: np.ndarray) -> dict:
+    """Exact structural historical decomposition of a fitted VAR(p) given impact matrix ``impact`` (B).
+
+    Satisfies the exact additivity identity ``y[t] == base[t] + hd[t].sum(axis=1)`` for every
+    effective sample observation ``t = 0..T_eff - 1``.
+    Returns dict(hd (T_eff, n, n), base (T_eff, n), y (T_eff, n), shocks (T_eff, n), impact, max_abs_error).
+    """
+    B = np.asarray(impact, dtype=float)
+    n, p, T_eff = res.n, res.p, res.nobs
+    if B.shape != (n, n):
+        raise ValueError(f"impact must have shape ({n}, {n}), got {B.shape}")
+    if np.linalg.matrix_rank(B) < n:
+        raise ValueError("impact matrix must be invertible")
+
+    # Structural shocks: u_t = B e_t => e_t = B^{-1} u_t
+    shocks = np.linalg.solve(B, res.resid.T).T  # (T_eff, n)
+    Phi = ma_coefficients(res.coefs, T_eff - 1)  # (T_eff, n, n)
+    Theta = Phi @ B  # (T_eff, n, n)
+
+    # hd[t, i, j] = sum_{s=0}^{t} Theta[s, i, j] * shocks[t - s, j]
+    hd = np.zeros((T_eff, n, n), dtype=float)
+    for t in range(T_eff):
+        # Vectorized inner sum over lag s = 0..t
+        hd[t] = np.einsum("sij,sj->ij", Theta[: t + 1], shocks[t::-1])
+
+    # Baseline (deterministic intercept + initial-condition forecast with zero shocks)
+    t0 = res.Y.shape[0] - T_eff
+    y_actual = np.asarray(res.Y[t0:], dtype=float)
+    base = np.zeros((T_eff, n), dtype=float)
+    hist = list(res.Y[t0 - p : t0][::-1])  # most recent first
+    c = res.intercept if res.trend == "c" else np.zeros(n)
+    for t in range(T_eff):
+        yt = c.copy()
+        for l in range(p):
+            yt = yt + res.coefs[l] @ hist[l]
+        base[t] = yt
+        hist = [yt] + hist[:-1]
+
+    max_err = float(np.max(np.abs(y_actual - (base + hd.sum(axis=2)))))
+    return {
+        "hd": hd,
+        "base": base,
+        "y": y_actual,
+        "shocks": shocks,
+        "impact": B,
+        "max_abs_error": max_err,
+    }
+
+
+def svar_iv(var_res, z: np.ndarray, target_shock: int = 0, horizon: int = 20) -> dict:
+    """Mertens-Ravn (2013) / Stock-Watson (2012, 2018) proxy SVAR (external instrument identification).
+
+    Identifies the structural impact column of ``target_shock`` using external instrument ``z``
+    (aligned with either ``var_res.resid`` of length ``T_eff`` or ``var_res.Y`` of length ``T``).
+    NaN entries in ``z`` are dropped to support shorter proxy samples; infinite values raise.
+    Returns dict with ``b_unit``, ``b_1sd``, ``rel_impact``, ``irf_unit``, ``irf_1sd``,
+    ``first_stage_f``, ``first_stage_r2``, ``weak_instrument``, and ``n_valid``.
+    """
+    n, T_eff = var_res.n, var_res.nobs
+    if not (0 <= target_shock < n):
+        raise ValueError(f"target_shock must be in [0, {n - 1}]")
+    if horizon < 0:
+        raise ValueError("horizon must be >= 0")
+    zv = np.asarray(z, dtype=float).ravel()
+    if len(zv) == var_res.Y.shape[0]:
+        t0 = var_res.Y.shape[0] - T_eff
+        zv = zv[t0:]
+    elif len(zv) != T_eff:
+        raise ValueError(f"z length ({len(zv)}) must match T_eff ({T_eff}) or T ({var_res.Y.shape[0]})")
+    if np.any(np.isinf(zv)):
+        raise ValueError("z must not contain infinite values")
+
+    valid = np.isfinite(zv)
+    m = int(valid.sum())
+    if m < 10:
+        raise ValueError(f"Need at least 10 valid instrument observations, got {m}")
+    z_v = zv[valid]
+    u_v = np.asarray(var_res.resid[valid], dtype=float)
+    zc = z_v - z_v.mean()
+    if float(zc @ zc) <= 1e-24:
+        raise ValueError("Instrument z has zero variance on the valid sample")
+
+    others = [j for j in range(n) if j != target_shock]
+    up = u_v[:, target_shock]
+    uq = u_v[:, others]
+
+    # First stage: regress target reduced-form residual u_p on [1, z]
+    X_fs = np.column_stack([np.ones(m), z_v])
+    b_fs, _, _, _ = np.linalg.lstsq(X_fs, up, rcond=None)
+    e_fs = up - X_fs @ b_fs
+    rss = float(e_fs @ e_fs)
+    tss = float(np.sum((up - up.mean()) ** 2))
+    r2_fs = 1.0 - rss / tss if tss > 0 else 0.0
+    s2_fs = rss / max(m - 2, 1)
+    se_pi = float(np.sqrt(s2_fs / float(zc @ zc)))
+    t_fs = float(b_fs[1] / se_pi) if se_pi > 0 else float("inf")
+    f_fs = float(t_fs * t_fs)
+
+    # Covariance moments s = (1/m) sum z_c * u_t
+    sp = float((zc @ up) / m)
+    if abs(sp) <= 1e-14:
+        raise ValueError("Instrument is uncorrelated with target residual")
+    sq = (zc @ uq) / m
+    delta = sq / sp  # (n-1,)
+
+    b_unit = np.zeros(n, dtype=float)
+    b_unit[target_shock] = 1.0
+    if others:
+        b_unit[others] = delta
+
+    # Mertens-Ravn (2013) closed-form 1-SD structural shock scale b_p^2
+    Sigma = np.asarray(var_res.sigma, dtype=float)
+    s_pp = float(Sigma[target_shock, target_shock])
+    if others:
+        s_qp = Sigma[np.ix_(others, [target_shock])].ravel()  # (n-1,)
+        s_qq = Sigma[np.ix_(others, others)]  # (n-1, n-1)
+        diff = s_qp - delta * s_pp
+        mid = s_qq - np.outer(delta, s_qp) - np.outer(s_qp, delta) + s_pp * np.outer(delta, delta)
+        mid = 0.5 * (mid + mid.T)
+        b_p_sq = s_pp - float(diff @ np.linalg.solve(mid, diff))
+        b_p = float(np.sqrt(max(b_p_sq, 0.0)))
+    else:
+        b_p = float(np.sqrt(max(s_pp, 0.0)))
+    b_1sd = b_p * b_unit
+
+    Phi = ma_coefficients(var_res.coefs, horizon)  # (H+1, n, n)
+    irf_unit = np.einsum("hij,j->hi", Phi, b_unit)
+    irf_1sd = np.einsum("hij,j->hi", Phi, b_1sd)
+    return {
+        "b_unit": b_unit,
+        "b_1sd": b_1sd,
+        "rel_impact": delta,
+        "irf_unit": irf_unit,
+        "irf_1sd": irf_1sd,
+        "first_stage_f": f_fs,
+        "first_stage_r2": float(r2_fs),
+        "weak_instrument": bool(f_fs < 10.0),
+        "n_valid": m,
+    }

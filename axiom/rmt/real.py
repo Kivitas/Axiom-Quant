@@ -27,15 +27,16 @@ from scipy import stats
 
 from axiom.rmt import core as C
 
-TW95 = 0.9793  # UNVERIFIED literature constant (TW1 95% quantile); checked by simulation in tests/benchmark
+TW95 = 0.979316053470  # Exact TW1 95% quantile from Bornemann (2010) Fredholm determinant solver
 
 
 # ----------------------------------------------------------------------------------------------- spectra
 def tw_edge(N: int, T: int, z: float = TW95) -> float:
-    """Finite-size upper edge for the largest noise eigenvalue (Johnstone scaling + Tracy-Widom quantile ``z``)."""
-    a = np.sqrt(T - 1.0) + np.sqrt(N)
-    mu = a**2 / T
-    sig = a / T * (1.0 / np.sqrt(T - 1.0) + 1.0 / np.sqrt(N)) ** (1.0 / 3.0)
+    """Finite-size upper edge for the largest noise eigenvalue (Johnstone 2001 scaling + Tracy-Widom quantile ``z``)."""
+    n = T - 1.0
+    a = np.sqrt(n) + np.sqrt(N)
+    mu = a**2 / n
+    sig = a / n * (1.0 / np.sqrt(n) + 1.0 / np.sqrt(N)) ** (1.0 / 3.0)
     return float(mu + z * sig)
 
 

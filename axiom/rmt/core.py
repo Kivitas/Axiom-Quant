@@ -10,8 +10,13 @@ import numpy as np
 
 
 def mp_edges(q: float, s2: float = 1.0) -> tuple[float, float]:
-    if not 0 < q <= 1:
-        raise ValueError("q = N/T must be in (0, 1]")
+    """Marchenko-Pastur continuous bulk edges (lambda_-, lambda_+) for any aspect ratio q = N/T > 0.
+
+    For 0 < q <= 1 the continuous density carries unit mass on [lambda_-, lambda_+].
+    For q > 1 the spectrum has a point mass of weight (1 - 1/q) at 0 and continuous mass 1/q on [lambda_-, lambda_+].
+    """
+    if q <= 0:
+        raise ValueError("q = N/T must be > 0")
     return s2 * (1 - np.sqrt(q)) ** 2, s2 * (1 + np.sqrt(q)) ** 2
 
 
@@ -25,12 +30,17 @@ def mp_pdf(x: np.ndarray, q: float, s2: float = 1.0) -> np.ndarray:
 
 
 def mp_cdf(x: np.ndarray, q: float, s2: float = 1.0, n_grid: int = 20001) -> np.ndarray:
+    """Marchenko-Pastur CDF (including the point mass 1 - 1/q at 0 when q > 1)."""
     lo, hi = mp_edges(q, s2)
     g = np.linspace(lo, hi, n_grid)
     pdf = mp_pdf(g, q, s2)
     c = np.concatenate([[0.0], np.cumsum(0.5 * (pdf[1:] + pdf[:-1]) * np.diff(g))])
-    c /= c[-1]
-    return np.interp(x, g, c, left=0.0, right=1.0)
+    mass_cont = min(1.0, 1.0 / q)
+    mass_zero = max(0.0, 1.0 - 1.0 / q)
+    c *= mass_cont / c[-1]
+    xa = np.asarray(x, dtype=float)
+    out = np.where(xa >= 0.0, mass_zero, 0.0) + np.interp(xa, g, c, left=0.0, right=mass_cont)
+    return float(out) if np.ndim(x) == 0 else out
 
 
 def sample_corr(X: np.ndarray) -> np.ndarray:
@@ -57,10 +67,16 @@ def clip_denoise(C: np.ndarray, T: int) -> np.ndarray:
     w, V = np.linalg.eigh(C)
     noise = w <= hi
     if noise.any():
+        w_noise = float(w[noise].mean())
+        if not np.isfinite(w_noise) or w_noise <= 0.0:
+            raise ValueError(f"clip_denoise requires positive mean noise eigenvalue (got {w_noise:.3e})")
         w = w.copy()
-        w[noise] = w[noise].mean()
+        w[noise] = w_noise
     out = (V * w) @ V.T
-    d = np.sqrt(np.diag(out))
+    diag = np.diag(out)
+    if np.any(diag <= 0.0):
+        raise ValueError("clip_denoise encountered non-positive diagonal variance after reconstruction")
+    d = np.sqrt(diag)
     return out / np.outer(d, d)  # renormalise to a correlation matrix
 
 
@@ -69,17 +85,18 @@ def ledoit_wolf(X: np.ndarray) -> tuple[np.ndarray, float]:
 
     Formulas: S sample covariance (divide by T, data demeaned), mu = tr(S)/N, d2 = ||S - mu I||_F^2 / N,
     b2 = min(d2, (1/T^2) sum_t ||x_t x_t' - S||_F^2 / N), delta = b2 / d2, Sigma = delta mu I + (1-delta) S.
+
+    Uses the exact identity sum_t ||x_t x_t' - S||_F^2 = sum_t ||x_t||_2^4 - T ||S||_F^2.
     """
     T, N = X.shape
     Xc = X - X.mean(0)
     S = Xc.T @ Xc / T
     mu = np.trace(S) / N
     d2 = np.sum((S - mu * np.eye(N)) ** 2) / N
-    b2 = 0.0
-    for t in range(T):
-        xt = Xc[t][:, None]
-        b2 += np.sum((xt @ xt.T - S) ** 2) / N
-    b2 = min(b2 / T**2, d2)
+    row_sq = np.einsum("ij,ij->i", Xc, Xc)
+    s_frob2 = float(np.sum(S * S))
+    sum_dev2 = max(0.0, float(np.sum(row_sq * row_sq)) - T * s_frob2)
+    b2 = min(sum_dev2 / (N * T**2), d2)
     delta = b2 / d2 if d2 > 0 else 0.0
     return delta * mu * np.eye(N) + (1 - delta) * S, float(delta)
 

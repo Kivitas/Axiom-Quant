@@ -53,9 +53,15 @@ def bernoulli(z: np.ndarray) -> np.ndarray:
     z = np.asarray(z, dtype=float)
     out = np.empty_like(z)
     small = np.abs(z) < 1e-6
+    hi = z > 700.0
+    lo = z < -700.0
+    mid = ~(small | hi | lo)
     out[small] = 1.0 - z[small] / 2.0 + z[small] ** 2 / 12.0
-    zz = z[~small]
-    out[~small] = zz / np.expm1(np.clip(zz, -700.0, 700.0))
+    out[hi] = 0.0
+    out[lo] = -z[lo]
+    if np.any(mid):
+        zz = z[mid]
+        out[mid] = zz / np.expm1(zz)
     return out
 
 
@@ -111,16 +117,28 @@ def _bands(grid: Grid, t: float, mu: Coef, sigma: Coef, scheme: str, bc: str) ->
     """Tridiagonal operator L(t) as (lower, diag, upper) arrays of length n (lower[0], upper[-1] unused)."""
     h = grid.h
     xf = grid.faces
-    xe = np.concatenate(([grid.xmin - 0.5 * h], grid.centers, [grid.xmax + 0.5 * h]))  # ghost-extended centres
     mu_f = np.asarray(mu(xf, t), dtype=float)
     s_f = np.asarray(sigma(xf, t), dtype=float)
-    s_e = np.asarray(sigma(xe, t), dtype=float)
-    if np.any(s_e <= 0) or np.any(s_f <= 0) or not np.all(np.isfinite(s_e)):
+    if np.any(s_f <= 0) or not np.all(np.isfinite(s_f)):
         raise ValueError("sigma must be finite and strictly positive on the grid")
     if not np.all(np.isfinite(mu_f)):
         raise ValueError("mu must be finite on the grid")
-    D_f, D_e = 0.5 * s_f**2, 0.5 * s_e**2
-    DL, DR = D_e[:-1], D_e[1:]  # face f sits between extended cells f and f+1
+    if bc == "reflecting":
+        # Boundary fluxes F_0 = F_N = 0, so ghost cell values are never used; stay inside [xmin, xmax].
+        s_c = np.asarray(sigma(grid.centers, t), dtype=float)
+        if np.any(s_c <= 0) or not np.all(np.isfinite(s_c)):
+            raise ValueError("sigma must be finite and strictly positive on the grid")
+        D_c = 0.5 * s_c**2
+        D_f = 0.5 * s_f**2
+        DL = np.concatenate(([D_f[0]], D_c))
+        DR = np.concatenate((D_c, [D_f[-1]]))
+    else:
+        xe = np.concatenate(([grid.xmin - 0.5 * h], grid.centers, [grid.xmax + 0.5 * h]))  # ghost-extended centres
+        s_e = np.asarray(sigma(xe, t), dtype=float)
+        if np.any(s_e <= 0) or not np.all(np.isfinite(s_e)):
+            raise ValueError("sigma must be finite and strictly positive on the grid")
+        D_f, D_e = 0.5 * s_f**2, 0.5 * s_e**2
+        DL, DR = D_e[:-1], D_e[1:]  # face f sits between extended cells f and f+1
     if scheme == "central":
         Fl = 0.5 * mu_f + DL / h
         Fr = 0.5 * mu_f - DR / h
@@ -207,18 +225,21 @@ def solve(
         # one-sided limits at regime boundaries
         ta_eff = t_a + (eps if k in seg_starts else 0.0)
         tb_eff = t_b - (eps if (k + 1) in bp_steps else 0.0)
-        if cache_t.get("t") == ta_eff:
-            b_old = cache_t["b"]
-        else:
-            b_old = bands(ta_eff)
         if k < rannacher:
             # two backward-Euler half steps (midpoint operator evaluated at the interior midpoint)
             t_m = 0.5 * (ta_eff + tb_eff)
             b_m = bands(t_m)
             b_new = bands(tb_eff)
-            p = _step(b_m, b_m, p, dt / 2, 1.0)
-            p = _step(b_new, b_new, p, dt / 2, 1.0)
+            p = _step(None, b_m, p, dt / 2, 1.0)
+            p = _step(None, b_new, p, dt / 2, 1.0)
         else:
+            if theta < 1.0:
+                if cache_t.get("t") == ta_eff:
+                    b_old = cache_t["b"]
+                else:
+                    b_old = bands(ta_eff)
+            else:
+                b_old = None
             b_new = bands(tb_eff)
             p = _step(b_old, b_new, p, dt, theta)
         cache_t = {"t": tb_eff, "b": b_new}

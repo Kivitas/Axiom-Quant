@@ -293,7 +293,8 @@ def qq_test(counts: np.ndarray) -> dict[str, float]:
     d = counts[..., 1] + counts[..., 2]
     pd = d / n
     q_k = pd[:, 0] - pd[:, 1]
-    var_k = pd[:, 0] * (1 - pd[:, 0]) / n[:, 0] + pd[:, 1] * (1 - pd[:, 1]) / n[:, 1]
+    p_pool = (d[:, 0] + d[:, 1]) / (n[:, 0] + n[:, 1])
+    var_k = p_pool * (1.0 - p_pool) * (1.0 / n[:, 0] + 1.0 / n[:, 1])
     q = float(q_k.mean())
     se = float(np.sqrt(var_k.sum()) / len(q_k))
     chi2 = float(np.sum(q_k**2 / np.clip(var_k, 1e-12, None)))

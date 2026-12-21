@@ -108,6 +108,7 @@ def predicted_holonomy_shift(n: int, tri: tuple[int, int, int], kappa: float) ->
 def hodge_split(A: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Least-squares split on the complete graph: (potential phi_a = mean_b A[a,b], curl part C = A - (phi_a - phi_b))."""
     A = np.asarray(A, dtype=float)
+    check_antisymmetric(A)
     phi = A.mean(axis=-1)
     C = A - (phi[..., :, None] - phi[..., None, :])
     return phi, C
@@ -160,6 +161,8 @@ def series_moment(j2: int, K: int) -> list[Fraction]:
 
 def exact_moment(g: float, j2: int, n_grid: int = 40001) -> float:
     """<y^{j2}> under exp(-y^2/2 - g y^4/4), by trapezoid quadrature (spectrally accurate for this analytic, rapidly decaying integrand)."""
+    if g < 0:
+        raise ValueError("g must be >= 0 for a convergent quartic integral")
     L = 12.0
     y = np.linspace(-L, L, n_grid)
     w = np.exp(-(y**2) / 2 - g * y**4 / 4)
@@ -253,7 +256,7 @@ def wick_diagrams_order2() -> dict:
 
 
 def tree_solution(m: float, lam: float, h: float) -> float:
-    """Classical (tree) solution: real root of m x + lam x^3 = h that is a local minimum of V (V'' > 0), nearest to h/m if several."""
+    """Classical (tree) solution: real root of m x + lam x^3 = h that globally minimises V(x) = m x^2/2 + lam x^4/4 - h x."""
     if lam < 0:
         raise ValueError("lam must be >= 0 for a confining potential")
     if lam == 0.0:
@@ -265,7 +268,7 @@ def tree_solution(m: float, lam: float, h: float) -> float:
     mins = [x for x in r if m + 3 * lam * x * x > 0]
     if not mins:
         raise ValueError("no stable classical solution")
-    return float(min(mins, key=lambda x: abs(x - h / m if m != 0 else x)))
+    return float(min(mins, key=lambda x: 0.5 * m * x * x + 0.25 * lam * x**4 - h * x))
 
 
 def one_loop_shift(m: float, lam: float, h: float) -> float:
@@ -316,17 +319,21 @@ def autocorr_first_order(m: float, lam: float, D: float, ts: np.ndarray) -> np.n
 
 
 def simulate_sde(m: float, lam: float, h: float, D: float, T: float, dt: float, n_paths: int, seed: int,
-                 x0: float = 0.0, record_every: int = 1) -> tuple[np.ndarray, np.ndarray]:
+                 x0: float = 0.0, record_every: int = 1, tamed: bool = False) -> tuple[np.ndarray, np.ndarray]:
     """Euler-Maruyama paths of dx = (h - m x - lam x^3) dt + sqrt(2D) dW (vectorised over paths).  Returns (times, X[n_rec, n_paths]).
 
-    Euler bias is O(dt); keep dt small relative to 1/(m + 3 lam <x^2>)."""
+    Euler bias is O(dt); keep dt small relative to 1/(m + 3 lam <x^2>).  When ``tamed=True``, uses the tamed Euler-Maruyama
+    drift ``drift / (1 + dt * |drift|)`` (Hutzenthaler-Jentzen-Kloeden) to prevent cubic-drift blow-up."""
     rng = np.random.default_rng(seed)
     n = int(round(T / dt))
     x = np.full(n_paths, x0, dtype=float)
     rec_t, rec_x = [0.0], [x.copy()]
     sq = np.sqrt(2 * D * dt)
     for i in range(1, n + 1):
-        x = x + (h - m * x - lam * x**3) * dt + sq * rng.standard_normal(n_paths)
+        drift = h - m * x - lam * x**3
+        if tamed:
+            drift = drift / (1.0 + dt * np.abs(drift))
+        x = x + drift * dt + sq * rng.standard_normal(n_paths)
         if i % record_every == 0:
             rec_t.append(i * dt)
             rec_x.append(x.copy())
