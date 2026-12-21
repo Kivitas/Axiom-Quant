@@ -271,8 +271,10 @@ def max_cell_peclet(grid: Grid, mu: Coef, sigma: Coef, t: float = 0.0) -> float:
 
 def ou_moments(t: float, kappa: float, theta: float, s: float, x0: float, var0: float = 0.0) -> tuple[float, float]:
     """Exact mean and variance of dX = kappa (theta - X) dt + s dW, X_0 ~ N(x0, var0)."""
+    if kappa == 0.0:
+        return x0, var0 + s**2 * t
     e = np.exp(-kappa * t)
-    return theta + (x0 - theta) * e, var0 * e**2 + s**2 * (1.0 - e**2) / (2.0 * kappa)
+    return theta + (x0 - theta) * e, var0 * e**2 + s**2 * (-np.expm1(-2.0 * kappa * t)) / (2.0 * kappa)
 
 
 def ou_exact_cell_average(grid: Grid, t: float, kappa: float, theta: float, s: float, x0: float, sd0: float):
@@ -300,7 +302,11 @@ def discrete_stationary(grid: Grid, mu: Coef, sigma: Coef, scheme: str, t: float
         p = np.exp(logw) / D_c
     else:
         # F=0: p_{j+1} (D_{j+1}/h - mu/2) = p_j (D_j/h + mu/2)
-        ratio = (D_c[:-1] / h + 0.5 * mu_f) / (D_c[1:] / h - 0.5 * mu_f)
+        den = D_c[1:] / h - 0.5 * mu_f
+        num = D_c[:-1] / h + 0.5 * mu_f
+        if np.any(den == 0.0):
+            raise ValueError("central discrete stationary solution is singular (cell Peclet number Pe == 2)")
+        ratio = num / den
         p = np.concatenate(([1.0], np.cumprod(ratio)))
     return p / (p.sum() * h)
 
@@ -349,9 +355,12 @@ def euler_maruyama_paths(
     x = np.asarray(x0, dtype=float).copy()
     dt = T / nsteps
     sq = np.sqrt(dt)
+    span = xmax - xmin
+    period = 2.0 * span
     for k in range(nsteps):
         t = k * dt
         x = x + np.asarray(mu(x, t)) * dt + np.asarray(sigma(x, t)) * sq * rng.standard_normal(x.shape)
-        x = np.where(x < xmin, 2 * xmin - x, x)
-        x = np.where(x > xmax, 2 * xmax - x, x)
+        # Triangle-wave reflection keeps arbitrarily large steps inside [xmin, xmax]
+        u = np.mod(x - xmin, period)
+        x = xmin + np.where(u <= span, u, period - u)
     return x

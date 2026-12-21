@@ -268,8 +268,10 @@ class PaperBuilder:
             i += 1
         return None
 
+    _AND_SPLIT = re.compile(r"\s+and\s+(?=(?:rec:|val:|exists|'|[-0-9]))")
+
     def cond(self, expr: str) -> bool:
-        for part in [p for p in re.split(r"\s+and\s+(?=(?:rec:|val:|exists|'|[-0-9]))", expr.strip())]:
+        for part in [p for p in self._AND_SPLIT.split(expr.strip())]:
             part = part.strip()
             if part.startswith("exists "):
                 nm = part[7:].strip()
@@ -303,7 +305,7 @@ class PaperBuilder:
                 for c, _ in n.branches:
                     if c is None:
                         continue
-                    for part in re.split(r"\s+and\s+", c):
+                    for part in self._AND_SPLIT.split(c.strip()):
                         for tok in _scan_refs(part):
                             self._check_ref_syntax(tok, f"{where}:{n.line}")
                         for nm in re.findall(r"val:(\w+)", part):

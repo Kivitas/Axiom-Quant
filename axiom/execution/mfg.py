@@ -90,10 +90,13 @@ def closed_form(p: MFGParams, t: np.ndarray):
     d = np.sqrt(p.kc**2 + 4 * p.rho**2)
     rp, rm = 0.5 * (-p.kc + d), 0.5 * (-p.kc - d)
     z = p.zeta / p.a
-    # A + B = Q0 ; A e^{rp T}(rp + z) + B e^{rm T}(rm + z) = 0
-    m = np.array([[1.0, 1.0], [np.exp(rp * p.T) * (rp + z), np.exp(rm * p.T) * (rm + z)]])
-    A, B = np.linalg.solve(m, [p.q0_mean, 0.0])
-    return A * np.exp(rp * t) + B * np.exp(rm * t), A * rp * np.exp(rp * t) + B * rm * np.exp(rm * t)
+    # Scale A_tilde = A * exp(rp * T) so all exponentials have non-positive arguments:
+    # A_tilde * exp(-rp * T) + B = Q0 ; A_tilde * (rp + z) + B * exp(rm * T) * (rm + z) = 0
+    m = np.array([[np.exp(-rp * p.T), 1.0], [rp + z, np.exp(rm * p.T) * (rm + z)]])
+    a_tilde, B = np.linalg.solve(m, [p.q0_mean, 0.0])
+    ep = np.exp(-rp * (p.T - t))
+    em = np.exp(rm * t)
+    return a_tilde * ep + B * em, a_tilde * rp * ep + B * rm * em
 
 
 def feedback(p: MFGParams, t: np.ndarray, q: np.ndarray) -> np.ndarray:

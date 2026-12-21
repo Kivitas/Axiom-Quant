@@ -42,7 +42,7 @@ pub struct Consumer<T, const BROKEN: bool = false> {
 
 /// Capacity is rounded up to a power of two (minimum 2).
 pub fn channel<T, const B: bool>(cap: usize) -> (Producer<T, B>, Consumer<T, B>) {
-    let cap = cap.max(2).next_power_of_two();
+    let cap = cap.max(2).checked_next_power_of_two().expect("spsc capacity overflow");
     let buf: Vec<_> = (0..cap).map(|_| UnsafeCell::new(MaybeUninit::uninit())).collect();
     let inner = Arc::new(Inner {
         head: CachePadded(AtomicUsize::new(0)),

@@ -47,8 +47,12 @@ def split_rhat(x: np.ndarray) -> float:
 def rhat(x: np.ndarray) -> float:
     """Rank-normalised split R-hat (max of bulk and folded)."""
     s = _split(np.asarray(x, float))
+    if np.all(s == s.flat[0]):
+        return float("nan")
     bulk = _rhat_plain(_rank_normalize(s))
     folded = _rhat_plain(_rank_normalize(np.abs(s - np.median(s))))
+    if not (np.isfinite(bulk) or np.isfinite(folded)):
+        return float("nan")
     return float(np.nanmax([bulk, folded]))
 
 
@@ -119,7 +123,10 @@ def ess_var(x: np.ndarray) -> float:
 def ebfmi(energy: np.ndarray) -> float:
     """E-BFMI for one chain: sum (E_n - E_{n-1})^2 / sum (E_n - mean E)^2."""
     e = np.asarray(energy, float)
-    return float(np.sum(np.diff(e) ** 2) / np.sum((e - e.mean()) ** 2))
+    denom = float(np.sum((e - e.mean()) ** 2))
+    if denom <= 0.0:
+        return float("nan")
+    return float(np.sum(np.diff(e) ** 2) / denom)
 
 
 def energy_stats(energy: np.ndarray) -> dict:

@@ -45,7 +45,9 @@ def ergodic_distribution(P: np.ndarray) -> np.ndarray:
 
 def expected_durations(P: np.ndarray) -> np.ndarray:
     """Expected sojourn time in each regime, 1 / (1 - p_kk) (in periods)."""
-    return 1.0 / (1.0 - np.diag(P))
+    d = np.diag(P)
+    with np.errstate(divide="ignore"):
+        return np.where(d >= 1.0, np.inf, 1.0 / (1.0 - d))
 
 
 def _check_P(P: np.ndarray) -> None:
@@ -340,21 +342,28 @@ def fit_mle(
 ) -> MSResult:  # fmt: skip
     """Direct maximum likelihood (ergodic initial law), started from EM. Standard errors (natural parameters
     mu, sigma2, P[i,j]) by the delta method from the numerical Hessian of the unconstrained log-likelihood."""
+    if switch not in SWITCH:
+        raise ValueError(f"switch must be one of {SWITCH}")
     y = np.asarray(y, float).ravel()
+    if np.sum(~np.isnan(y)) < 20 * K:
+        raise ValueError("too few observations for this many regimes")
     st = start or fit_em(y, K, switch, n_starts=n_starts, seed=seed)
     u0 = _pack(st.mu, st.sigma2, st.P, switch)
     r = optimize.minimize(lambda u: -_ll_u(u, y, K, switch), u0, method="L-BFGS-B", options={"maxiter": 300, "ftol": 1e-13, "gtol": 1e-7})
     u = r.x
     mu, s2, P = _unpack(u, K, switch)
+    used_em_fallback = False
     if -r.fun < st.loglik:  # never return something worse than the EM start
         mu, s2, P, u = st.mu, st.sigma2, st.P, u0
+        used_em_fallback = True
     mu, s2, P, o = _order(mu, s2, P, switch)
     fh = hamilton_filter(y, mu, s2, P)
     sm = kim_smoother(fh["filt"], fh["pred"], P)
     ses = None
     if se:
         ses = _mle_se(y, mu, s2, P, switch, K)
-    return MSResult(mu, s2, P, fh["loglik"], switch, "mle", int(np.sum(~np.isnan(y))), bool(r.success), int(r.nit), fh["filt"], fh["pred"], sm, ergodic_distribution(P), se=ses)
+    converged = False if used_em_fallback else bool(r.success)
+    return MSResult(mu, s2, P, fh["loglik"], switch, "mle", int(np.sum(~np.isnan(y))), converged, int(r.nit), fh["filt"], fh["pred"], sm, ergodic_distribution(P), se=ses)
 
 
 def _natural(u, K, switch):
@@ -422,6 +431,8 @@ def roc_auc(score: np.ndarray, label: np.ndarray) -> float:
     from scipy.stats import rankdata
 
     score, label = np.asarray(score, float), np.asarray(label).astype(bool)
+    ok = np.isfinite(score)
+    score, label = score[ok], label[ok]
     n1, n0 = label.sum(), (~label).sum()
     if n1 == 0 or n0 == 0:
         return float("nan")

@@ -4,7 +4,9 @@ import numpy as np
 import pytest
 from scipy.sparse.csgraph import minimum_spanning_tree
 
-from axiom.tda import persistence as P
+pytest.importorskip("ripser")
+
+from axiom.tda import persistence as P  # noqa: E402
 
 
 def top(dgm, k=3):

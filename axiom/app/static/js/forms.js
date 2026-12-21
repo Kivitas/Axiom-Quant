@@ -7,12 +7,24 @@ export function paramFields(params) {
     const id = uid("p");
     const t = String(p.type || "").toLowerCase();
     let input;
-    if (t === "bool" || t === "boolean") {
+    const nullable = p.default === null || !!p.nullable;
+    const hasChoices = Array.isArray(p.choices) && p.choices.length > 0;
+    if (t === "list" && hasChoices) {
+      const defSet = new Set(Array.isArray(p.default) ? p.default.map(String) : []);
+      input = el("select", { id, multiple: true, size: String(Math.min(Math.max(p.choices.length, 2), 6)) },
+        p.choices.map((c) => el("option", { value: String(c), selected: defSet.has(String(c)) }, String(c))));
+    } else if (hasChoices) {
+      input = el("select", { id, required: !nullable },
+        p.choices.map((c) => el("option", { value: String(c), selected: c === p.default }, String(c))));
+    } else if (t === "bool" || t === "boolean") {
       input = el("input", { id, type: "checkbox", checked: !!p.default });
     } else if (t === "int" || t === "integer" || t === "float" || t === "number") {
       input = el("input", {
-        id, type: "number", value: p.default, min: p.min, max: p.max, step: t.startsWith("int") ? "1" : "any", required: true,
+        id, type: "number", value: p.default === null || p.default === undefined ? "" : p.default, min: p.min, max: p.max, step: t.startsWith("int") ? "1" : "any", required: !nullable,
       });
+    } else if (t === "list") {
+      const val = Array.isArray(p.default) ? p.default.join(", ") : (p.default === undefined || p.default === null ? "" : String(p.default));
+      input = el("input", { id, type: "text", value: val, placeholder: "comma-separated" });
     } else {
       input = el("input", { id, type: "text", value: p.default === undefined || p.default === null ? "" : p.default });
     }
@@ -24,10 +36,20 @@ export function paramFields(params) {
     values() {
       const out = {};
       for (const { p, t, input } of controls) {
-        if (t === "bool" || t === "boolean") out[p.name] = input.checked;
-        else if (t === "int" || t === "integer") out[p.name] = parseInt(input.value, 10);
-        else if (t === "float" || t === "number") out[p.name] = parseFloat(input.value);
-        else out[p.name] = input.value;
+        const hasChoices = Array.isArray(p.choices) && p.choices.length > 0;
+        if (t === "list" && hasChoices) {
+          out[p.name] = Array.from(input.selectedOptions || [], (o) => o.value);
+        } else if (hasChoices) {
+          if (t === "int" || t === "integer") out[p.name] = input.value.trim() === "" ? null : parseInt(input.value, 10);
+          else if (t === "float" || t === "number") out[p.name] = input.value.trim() === "" ? null : parseFloat(input.value);
+          else out[p.name] = input.value;
+        } else if (t === "bool" || t === "boolean") out[p.name] = input.checked;
+        else if (t === "int" || t === "integer") out[p.name] = input.value.trim() === "" ? null : parseInt(input.value, 10);
+        else if (t === "float" || t === "number") out[p.name] = input.value.trim() === "" ? null : parseFloat(input.value);
+        else if (t === "list") {
+          const items = input.value.split(",").map((s) => s.trim()).filter(Boolean);
+          out[p.name] = items.length ? items : [];
+        } else out[p.name] = input.value;
       }
       return out;
     },

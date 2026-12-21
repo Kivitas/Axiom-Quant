@@ -27,6 +27,12 @@ class HestonParams:
 def _cf(u, T, r, p: HestonParams, S0):
     """E[exp(i u ln S_T)] under the risk-neutral measure."""
     i = 1j
+    if abs(p.xi) < 1e-8:
+        if abs(p.kappa) < 1e-12:
+            v_int = p.v0 * T
+        else:
+            v_int = p.theta * T + (p.v0 - p.theta) * (-np.expm1(-p.kappa * T)) / p.kappa
+        return np.exp(i * u * (np.log(S0) + r * T) - 0.5 * (u * u + i * u) * v_int)
     b = p.kappa - p.rho * p.xi * i * u
     d = np.sqrt(b * b + p.xi**2 * (i * u + u * u))
     g = (b - d) / (b + d)
@@ -44,8 +50,8 @@ def call_price(S0, K, r, T, p: HestonParams) -> float:
             f = _cf(u, T, r, p, S0)
         return (np.exp(-1j * u * np.log(K)) * f / (1j * u)).real
 
-    P1 = 0.5 + quad(integrand, 1e-10, 200, args=(1,), limit=400)[0] / np.pi
-    P2 = 0.5 + quad(integrand, 1e-10, 200, args=(2,), limit=400)[0] / np.pi
+    P1 = 0.5 + quad(integrand, 1e-10, np.inf, args=(1,), limit=400)[0] / np.pi
+    P2 = 0.5 + quad(integrand, 1e-10, np.inf, args=(2,), limit=400)[0] / np.pi
     return float(S0 * P1 - K * np.exp(-r * T) * P2)
 
 

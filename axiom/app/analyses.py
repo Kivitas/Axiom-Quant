@@ -18,6 +18,7 @@ import datetime as dt
 import hashlib
 import math
 import pathlib
+import threading
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -66,10 +67,12 @@ def validate_params(spec: list[dict[str, Any]], given: Any) -> dict[str, Any]:
         n, t = s["name"], s["type"]
         v = given.get(n, s["default"])
         if v is None:
+            if s.get("default") is not None and not s.get("nullable"):
+                raise InvalidInputError(f"parameter {n!r} cannot be null")
             out[n] = None
             continue
         if t == "int":
-            if isinstance(v, bool) or not isinstance(v, (int, float)) or float(v) != int(v):
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(float(v)) or float(v) != int(v):
                 raise InvalidInputError(f"parameter {n!r} must be an integer")
             v = int(v)
         elif t == "float":
@@ -204,7 +207,10 @@ def resolve_panel(state: AppState, body: dict[str, Any]) -> Resolved:
         for item in sel:
             if not isinstance(item, dict):
                 raise InvalidInputError("each series entry must be an object {dataset_id, column}")
-            ds = state.datasets.get(str(item.get("dataset_id")))
+            did_item = item.get("dataset_id")
+            if not isinstance(did_item, str):
+                raise InvalidInputError("each series entry requires a string dataset_id")
+            ds = state.datasets.get(did_item)
             col = item.get("column")
             if col is None:
                 cols = numeric_columns(ds)
@@ -217,11 +223,16 @@ def resolve_panel(state: AppState, body: dict[str, Any]) -> Resolved:
                 raise InvalidInputError(f"dataset {ds.id} has no date column; combining datasets needs dates")
             if d.duplicated().any():
                 raise InvalidInputError(f"dataset {ds.id} has duplicate dates")
+            if d.isna().any():
+                raise InvalidInputError(f"dataset {ds.id} has missing dates")
+            idx = pd.DatetimeIndex(d)
+            if not idx.is_monotonic_increasing:
+                raise InvalidInputError(f"dataset {ds.id} dates are not in ascending order; re-upload with sort_by_date or sort the file")
             name = f"{ds.label}:{col}"
             if name in seen:
                 raise InvalidInputError(f"{name} selected twice")
             seen.add(name)
-            parts.append(pd.Series(s.to_numpy(), index=pd.DatetimeIndex(d), name=name))
+            parts.append(pd.Series(s.to_numpy(), index=idx, name=name))
             if ds not in used:
                 used.append(ds)
         union = pd.concat(parts, axis=1, join="outer").sort_index()
@@ -802,10 +813,7 @@ def rule_positions(prices: np.ndarray, rule: str, fast: int, slow: int, lookback
         pos[ok] = np.where(mom[ok] > 0, 1.0, -1.0 if allow_short else 0.0)
     elif rule == "mean_reversion":
         m = _sma(prices, lookback)
-        c = np.cumsum(np.insert(prices**2, 0, 0.0))
-        var = np.full(n, np.nan)
-        var[lookback - 1:] = (c[lookback:] - c[:-lookback]) / lookback - m[lookback - 1:] ** 2
-        sd = np.sqrt(np.maximum(var, 0.0))
+        sd = pd.Series(prices).rolling(lookback).std(ddof=0).to_numpy()
         z = np.where(sd > 0, (prices - m) / np.where(sd > 0, sd, 1.0), 0.0)
         cur = 0.0
         for t in range(lookback - 1, n):
@@ -925,16 +933,20 @@ class _PackDict(dict):
         self._loader_name = loader_name
         self._loading = False
         self._loaded = False
+        self._lock = threading.RLock()
 
     def _ensure(self) -> None:
-        if self._loaded or self._loading:
+        if self._loaded:
             return
-        self._loading = True
-        try:
-            globals()[self._loader_name](self)
-            self._loaded = True
-        finally:
-            self._loading = False
+        with self._lock:
+            if self._loaded or self._loading:
+                return
+            self._loading = True
+            try:
+                globals()[self._loader_name](self)
+                self._loaded = True
+            finally:
+                self._loading = False
 
     def __getitem__(self, k):
         self._ensure()

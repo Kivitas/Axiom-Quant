@@ -74,12 +74,17 @@ def fit_gpd(excesses) -> dict:
     xi, lb = best.x
     beta = float(np.exp(lb))
     H = _num_hessian(lambda p: gpd_nll(p, y), best.x)
-    try:
-        cov = np.linalg.inv(H)
-        se_xi = float(np.sqrt(max(cov[0, 0], 0)))
-        se_lb = float(np.sqrt(max(cov[1, 1], 0)))
-        cov_xi_b = float(cov[0, 1] * beta)
-    except np.linalg.LinAlgError:
+    if not np.all(np.isfinite(H)):
+        H = _num_hessian(lambda p: gpd_nll(p, y), best.x, h=(1e-5, 1e-5))
+    if np.all(np.isfinite(H)):
+        try:
+            cov = np.linalg.inv(H)
+            se_xi = float(np.sqrt(max(cov[0, 0], 0)))
+            se_lb = float(np.sqrt(max(cov[1, 1], 0)))
+            cov_xi_b = float(cov[0, 1] * beta)
+        except np.linalg.LinAlgError:
+            se_xi = se_lb = cov_xi_b = float("nan")
+    else:
         se_xi = se_lb = cov_xi_b = float("nan")
     return {
         "xi": float(xi), "beta": beta, "se_xi": se_xi, "se_beta": float(beta * se_lb), "cov_xi_beta": cov_xi_b,
@@ -123,13 +128,22 @@ class PotFit:
 
     def var_ci(self, p: float, level: float = 0.95) -> tuple[float, float]:
         """Delta-method CI for VaR_p (uses the MLE covariance of (xi, beta) and the binomial variance of zeta)."""
+        if not (0.0 < p < self.zeta):
+            raise ValueError(f"p must satisfy 0 < p < zeta ({self.zeta})")
+
         def f(xi, beta, zeta):
+            if abs(xi) < 1e-8:
+                return self.u - beta * np.log(p / zeta)
             return self.u + beta / xi * ((p / zeta) ** (-xi) - 1.0)
 
         x0 = np.array([self.xi, self.beta, self.zeta])
         g = np.zeros(3)
         for i in range(3):
             h = 1e-5 * max(1.0, abs(x0[i]))
+            if i == 2:
+                h = min(h, 0.25 * self.zeta, 0.25 * (1.0 - self.zeta))
+                if h <= 0:
+                    continue
             a, b = x0.copy(), x0.copy()
             a[i] += h
             b[i] -= h

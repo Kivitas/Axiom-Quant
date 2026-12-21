@@ -15,6 +15,7 @@ from __future__ import annotations
 from .base import (
     Provider,
     ProviderRequestError,
+    ProviderSchemaError,
     RequestSpec,
     _iso,
     caps,
@@ -33,8 +34,8 @@ class Fmp(Provider):
     CAPABILITIES = caps(SUPPORT, search=True, verified="unverified")
 
     def build_request(self, symbol, start, end, asset_class="stock", interval="1d", **params):
-        p = {"symbol": symbol, "from": _iso(start), "to": _iso(end)}
-        p.update(params)
+        p = dict(params)
+        p.update({"symbol": symbol, "from": _iso(start), "to": _iso(end)})
         return RequestSpec("https://financialmodelingprep.com/stable/historical-price-eod/full", p, key_param="apikey")
 
     def check_body(self, payload):
@@ -54,8 +55,10 @@ class Fmp(Provider):
         )
 
     def parse_search(self, payload, q, asset_class):
-        return [
-            search_row(r.get("symbol") if isinstance(r, dict) else None, r.get("name"), None, r.get("exchange"),
-                       r.get("currency"), "fmp search")
-            for r in need_list(payload, "fmp search response")
-        ]  # fmt: skip
+        out = []
+        for r in need_list(payload, "fmp search response"):
+            if not isinstance(r, dict):
+                raise ProviderSchemaError("schema drift: expected object in fmp search response")
+            out.append(search_row(r.get("symbol"), r.get("name"), None, r.get("exchange"),
+                                  r.get("currency"), "fmp search"))  # fmt: skip
+        return out

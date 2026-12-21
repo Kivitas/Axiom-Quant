@@ -59,13 +59,15 @@ def _centered(r, min_n: int = 50) -> np.ndarray:
         raise ValueError(f"need a 1-D return series with at least {min_n} observations")
     if not np.all(np.isfinite(x)):
         raise ValueError("returns contain non-finite values")
+    if np.all(x == x[0]):
+        return np.zeros_like(x)
     return x - x.mean()
 
 
 def acf(x, max_lag: int) -> np.ndarray:
     """Sample autocorrelations at lags 1..max_lag (mean removed, biased denominator n)."""
     x = np.asarray(x, dtype=float)
-    x = x - x.mean()
+    x = np.zeros_like(x) if (x.size > 0 and np.all(x == x[0])) else (x - x.mean())
     n = x.size
     if max_lag >= n:
         raise ValueError("max_lag must be < n")
@@ -78,6 +80,8 @@ def acf(x, max_lag: int) -> np.ndarray:
 def excess_kurtosis(r) -> float:
     x = _centered(r, min_n=8)
     m2 = np.mean(x**2)
+    if m2 == 0.0:
+        return float("nan")
     return float(np.mean(x**4) / m2**2 - 3.0)
 
 
@@ -94,7 +98,10 @@ def hill_tail_index(r, k: int | None = None, frac: float = 0.05) -> float:
         raise ValueError("k out of range")
     if x[k] <= 0:
         return float("nan")
-    return float(1.0 / np.mean(np.log(x[:k] / x[k])))
+    denom = float(np.mean(np.log(x[:k] / x[k])))
+    if denom == 0.0:
+        return float("nan")
+    return float(1.0 / denom)
 
 
 def ljung_box(r, m: int = 20) -> tuple[float, float]:
@@ -111,12 +118,17 @@ def robust_ljung_box(r, m: int = 20) -> tuple[float, float]:
     Q = sum z_k^2 ~ chi2(m) under no autocorrelation with (conditionally) heteroskedastic martingale-difference
     returns. Returns (Q, p-value)."""
     x = np.asarray(r, dtype=float)
+    if x.size > 0 and np.all(x == x[0]):
+        return 0.0, 1.0
     x = x - x.mean()
     n = x.size
     s2 = float(np.mean(x**2))
+    if s2 == 0.0:
+        return 0.0, 1.0
     rho = acf(x, m)
     tau = np.array([np.sum(x[k:] ** 2 * x[:-k] ** 2) / n / s2**2 for k in range(1, m + 1)])
-    Q = float(n * np.sum(rho**2 / tau))
+    terms = np.where(tau > 0.0, rho**2 / np.where(tau > 0.0, tau, 1.0), 0.0)
+    Q = float(n * np.sum(terms))
     return Q, float(stats.chi2.sf(Q, m))
 
 

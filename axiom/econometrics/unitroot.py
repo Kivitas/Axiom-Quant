@@ -122,6 +122,10 @@ def adf(y, regression: str = "c", maxlag: int | None = None, autolag: str | None
         maxlag = min(n // 2 - ntrend - 1, maxlag)
         if maxlag < 0:
             raise ValueError("sample too short")
+    else:
+        maxlag = int(maxlag)
+        if maxlag < 0 or n - 1 - maxlag <= ntrend + 1 + maxlag:
+            raise ValueError("maxlag is negative or too large for sample size")
     if autolag is None:
         lag = maxlag
     else:
@@ -171,6 +175,8 @@ def _bartlett_lrv(u: np.ndarray, lags: int) -> tuple[float, float]:
     lrv = g0
     for j in range(1, lags + 1):
         lrv += 2.0 * (1.0 - j / (lags + 1.0)) * float(u[j:] @ u[:-j]) / n
+    if lrv <= 0.0:
+        raise ValueError("long-run variance estimate is non-positive")
     return g0, lrv
 
 
@@ -205,6 +211,8 @@ def _kpss_null(regression: str, nobs: int, lags: int, n_sim: int = N_SIM, seed: 
 def kpss(y, regression: str = "c", lags: int | None = None) -> UnitRootResult:
     """KPSS test. H0: (trend-)stationary. ``regression`` in {"c" (level), "ct" (trend)}; right-tailed."""
     y = np.asarray(y, float).ravel()
+    if np.any(~np.isfinite(y)):
+        raise ValueError("y must be finite")
     if regression not in ("c", "ct"):
         raise ValueError("regression must be 'c' or 'ct'")
     n = y.size
@@ -223,6 +231,8 @@ def pp(y, regression: str = "c", lags: int | None = None) -> UnitRootResult:
     """Phillips-Perron tau: Dickey-Fuller regression y_t on [det, y_{t-1}] corrected by a Bartlett long-run
     variance (default lag ``ceil(12 (T/100)^{1/4})`` unless given)."""
     y = np.asarray(y, float).ravel()
+    if np.any(~np.isfinite(y)):
+        raise ValueError("y must be finite")
     n_all = y.size
     L = int(math.ceil(12.0 * (n_all / 100.0) ** 0.25)) if lags is None else int(lags)
     # regress y_t on y_{t-1} (+ det); statistic uses the centred level for numerical stability when a constant is present

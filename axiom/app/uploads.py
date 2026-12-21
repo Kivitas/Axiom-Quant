@@ -77,7 +77,8 @@ def parse_upload(
     steps: list[str] = []
     try:
         if ext == ".csv":
-            header = next(csv.reader(io.StringIO(content[:65536].decode("utf-8-sig", errors="replace"))), [])
+            with io.TextIOWrapper(io.BytesIO(content), encoding="utf-8-sig", errors="replace", newline="") as tf:
+                header = next(csv.reader(tf), [])
             dups = sorted({h for h in header if header.count(h) > 1})
             if dups:
                 raise UploadError("file has duplicate column names: " + ", ".join(dups))

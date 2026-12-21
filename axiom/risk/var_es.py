@@ -147,6 +147,8 @@ class Forecasts:
 
 
 def _hist_window_forecasts(losses, p, window, pos):
+    if not (0.0 < p < 1.0):
+        raise ValueError("tail probability p must satisfy 0 < p < 1")
     from numpy.lib.stride_tricks import sliding_window_view
 
     W = sliding_window_view(losses, window)  # W[j] = losses[j: j+window]; forecast day = j+window
@@ -228,7 +230,10 @@ def rolling_forecasts(returns, p: float, method: str, window: int = 1000, step: 
                 tail = u > 1 - f.zeta
                 out = np.quantile(zs, np.clip(u, 0, 1))
                 pp = np.maximum(1 - u[tail], 1e-300)
-                out[tail] = f.u + f.beta / f.xi * ((pp / f.zeta) ** (-f.xi) - 1.0)
+                if abs(f.xi) < 1e-8:
+                    out[tail] = f.u - f.beta * np.log(pp / f.zeta)
+                else:
+                    out[tail] = f.u + f.beta / f.xi * ((pp / f.zeta) ** (-f.xi) - 1.0)
                 return out
 
             blk["ppf"] = ppf
@@ -289,6 +294,8 @@ def christoffersen_cc(hits, p: float) -> dict:
 def acerbi_szekely_z2(losses, var, es, p: float) -> float:
     """Z2 = mean_t( L_t * 1[L_t > VaR_t] / (p ES_t) ) - 1. E[Z2] = 0 under a correct (VaR, ES) pair; > 0 = risk underestimated."""
     L, v, e = (np.asarray(a, dtype=float) for a in (losses, var, es))
+    if np.any(e <= 0.0):
+        raise ValueError("ES forecasts must be strictly positive for Acerbi-Szekely Z2")
     return float(np.mean(np.where(L > v, L, 0.0) / (p * e)) - 1.0)
 
 
@@ -296,6 +303,8 @@ def z2_pvalue_mc(fc: Forecasts, n_sim: int = 2000, seed: int = 0, losses=None) -
     """One-sided MC p-value of Z2 (H1: Z2 larger than under the forecast model). If ``losses`` (aligned to fc.pos) is given the
     observed Z2 is computed from it. Under H0 each day's loss is drawn from the forecast distribution: only the tail beyond
     ``1-p`` matters for Z2 so only ``tail_ppf`` on ``u > 1-p`` is evaluated."""
+    if np.any(np.asarray(fc.es, dtype=float) <= 0.0):
+        raise ValueError("ES forecasts must be strictly positive for Acerbi-Szekely Z2")
     rng = np.random.default_rng(seed)
     T = len(fc.pos)
     acc = np.zeros(n_sim)

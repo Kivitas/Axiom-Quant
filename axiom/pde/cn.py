@@ -46,6 +46,12 @@ def price_grid(
     """
     if nx % 2:
         raise ValueError("nx must be even so that x0 sits on a node")
+    if nt < 1:
+        raise ValueError("nt must be >= 1")
+    if T <= 0:
+        raise ValueError("T must be > 0")
+    if half_width <= 0:
+        raise ValueError("half_width must be > 0")
     x = x0 - half_width + np.arange(nx + 1) * (2 * half_width / nx)
     h = x[1] - x[0]
     dt = T / nt
@@ -93,6 +99,8 @@ def call_price(S0, K, r, sigma, T, nx, nt, sigma_fn=None, width_stds=8.0):
 
     x0 = np.log(S0)
     L = width_stds * sigma * np.sqrt(T) + abs(r) * T
+    if L == 0.0:
+        L = max(abs(np.log(S0 / K)) + 1.0, 1.0)
     x, u = price_grid(
         lambda S: np.maximum(S - K, 0.0),
         x0,

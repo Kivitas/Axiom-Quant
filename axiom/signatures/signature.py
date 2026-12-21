@@ -328,6 +328,8 @@ def sig_kernel_pde(x: np.ndarray, y: np.ndarray, order_refine: int = 1) -> float
     dx, dy = np.diff(x, axis=0), np.diff(y, axis=0)
     G = dx @ dy.T
     r = int(order_refine)
+    if r < 1:
+        raise ValueError("order_refine must be >= 1")
     if r > 1:
         G = np.kron(G, np.ones((r, r))) / (r * r)
     n, m = G.shape

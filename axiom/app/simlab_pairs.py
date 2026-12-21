@@ -94,7 +94,7 @@ def simulate_pair(py: np.ndarray, px: np.ndarray, beta: np.ndarray, target: np.n
                     cur.update({"exit_idx": t, "pnl": cash - cur["cash_before"], "closed": True})
                     trades.append(cur)
                     cur, sy, sx = None, 0.0, 0.0
-                if d != 0:
+                if d != 0 and cash > 0:
                     b = float(beta[t - 1])
                     N = frac * cash
                     ny = d * N / (1.0 + abs(b))
@@ -105,7 +105,9 @@ def simulate_pair(py: np.ndarray, px: np.ndarray, beta: np.ndarray, target: np.n
                     costs += c
                     sy, sx = ny / py[t], nx / px[t]
                     cur = {"side": d, "entry_idx": t, "beta": b, "cash_before": cash + ny + nx + c, "closed": False}
-                pos = d
+                    pos = d
+                else:
+                    pos = 0
         if pos != 0 and borrow_per_bar > 0:
             short = max(-sy, 0.0) * py[t] + max(-sx, 0.0) * px[t]
             cash -= borrow_per_bar * short
@@ -189,7 +191,7 @@ def s_pairs_tester(p: dict[str, Any], seed: int, res: Resolved | None) -> dict[s
         ["annualised volatility", m["volatility"]], ["Sharpe ratio (risk-free rate 0)", m["sharpe"]],
         ["maximum drawdown", m["max_drawdown"]], ["round trips closed", len(closed)],
         ["win rate (closed)", (sum(t["pnl"] > 0 for t in closed) / len(closed)) if closed else None],
-        ["time in market", in_mkt], ["turnover (traded notional / mean equity)", r["traded"] / float(np.mean(eq))],
+        ["time in market", in_mkt], ["turnover (traded notional / mean equity)", r["traded"] / float(np.mean(eq)) if float(np.mean(eq)) > 0 else None],
         ["costs paid (fees, slippage, borrow)", r["costs"]], ["bars", n]],
         f"{labels[0]} to {labels[-1]}; hedge = {p['hedge']}; {names[0]} (y) vs {names[1]} (x); costs {p['fee_bps']} bp fee + "
         f"{p['slippage_bps']} bp slippage per fill per leg. The comparison baseline is cash (0 return).")

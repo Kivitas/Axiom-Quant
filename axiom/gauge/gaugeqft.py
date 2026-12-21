@@ -179,7 +179,9 @@ def pade(coef: list[Fraction], L: int, M: int) -> tuple[list[Fraction], list[Fra
     rhs = [-coef[L + i] for i in range(1, M + 1)]
     n = M
     for col in range(n):  # exact Gaussian elimination
-        piv = next(r for r in range(col, n) if Mx[r][col] != 0)
+        piv = next((r for r in range(col, n) if Mx[r][col] != 0), None)
+        if piv is None:
+            raise ValueError(f"degenerate [{L}/{M}] Pade system (singular matrix at column {col})")
         Mx[col], Mx[piv] = Mx[piv], Mx[col]
         rhs[col], rhs[piv] = rhs[piv], rhs[col]
         for r in range(n):
@@ -254,7 +256,11 @@ def tree_solution(m: float, lam: float, h: float) -> float:
     """Classical (tree) solution: real root of m x + lam x^3 = h that is a local minimum of V (V'' > 0), nearest to h/m if several."""
     if lam < 0:
         raise ValueError("lam must be >= 0 for a confining potential")
-    r = np.roots([lam, 0.0, m, -h]) if lam > 0 else np.array([h / m])
+    if lam == 0.0:
+        if m <= 0.0:
+            raise ValueError("no stable classical solution for lam == 0 and m <= 0")
+        return float(h / m)
+    r = np.roots([lam, 0.0, m, -h])
     r = np.sort(r[np.abs(r.imag) < 1e-9].real)
     mins = [x for x in r if m + 3 * lam * x * x > 0]
     if not mins:
@@ -284,6 +290,8 @@ def autocorr_exact(m: float, lam: float, D: float, ts: np.ndarray, n_grid: int =
     """Exact stationary autocovariance C(t) = <x(0) x(t)> (h = 0) from the spectrum of the Fokker-Planck operator.
 
     With psi0 ~ exp(-V/2D), H = -D d^2 + V'^2/(4D) - V''/2 is symmetric with H psi0 = 0 and C(t) = sum_n <psi0|x|psi_n>^2 exp(-e_n t)."""
+    if m <= 0.0:
+        raise ValueError("m must be > 0 in autocorr_exact")
     Lbox = 8.0 * np.sqrt(D / m) + (4.0 * D / max(lam, 1e-12)) ** 0.25 * 3 if lam > 0 else 10.0 * np.sqrt(D / m)
     Lbox = min(Lbox, 14.0 * np.sqrt(D / m) + 6)
     x = np.linspace(-Lbox, Lbox, n_grid)

@@ -318,12 +318,21 @@ def _header_lines(s: dict[str, Any]) -> list[tuple[str, str]]:
     return rows
 
 
+def _safe_float(x: Any) -> float:
+    if x is None or isinstance(x, (str, bool, dict, list, tuple)):
+        return float("nan")
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return float("nan")
+
+
 def _series_stats(ser: dict[str, Any]) -> list[list[Any]]:
     rows = []
     for name, vals in (ser.get("columns") or {}).items():
         a = _numlist(vals) if isinstance(vals, list) else None
         if a is None and isinstance(vals, list):
-            a = np.array([np.nan if (x is None or isinstance(x, (str, bool))) else float(x) for x in vals], float)
+            a = np.array([_safe_float(x) for x in vals], float)
         if a is None or len(a) == 0:
             rows.append([name, 0, None, None, None, None, None])
             continue
@@ -397,7 +406,7 @@ def _svg(ser: dict[str, Any], watermark: str | None) -> str:
     arrs = {}
     for name, vals in cols.items():
         if isinstance(vals, list):
-            arrs[str(name)] = np.array([np.nan if (x is None or isinstance(x, (str, bool))) else float(x) for x in vals], float)
+            arrs[str(name)] = np.array([_safe_float(x) for x in vals], float)
     n = max((len(a) for a in arrs.values()), default=0)
     allv = np.concatenate([a[np.isfinite(a)] for a in arrs.values()]) if arrs else np.array([])
     if n < 2 or len(allv) == 0:
@@ -424,10 +433,13 @@ def _svg(ser: dict[str, Any], watermark: str | None) -> str:
         legend.append(f'<tspan fill="{col}">&#9632; {esc(name)}  </tspan>')
     idx = {str(x): i for i, x in enumerate(xs)}
     for m in ser.get("markers") or []:
-        if isinstance(m, dict) and str(m.get("x")) in idx and isinstance(m.get("price"), (int, float)) and lo <= m["price"] <= hi:
+        price = m.get("price") if isinstance(m, dict) else None
+        if (isinstance(m, dict) and str(m.get("x")) in idx
+                and isinstance(price, (int, float)) and not isinstance(price, bool)
+                and np.isfinite(price) and lo <= price <= hi):
             col = "#2ca02c" if m.get("side") == "buy" else "#d62728"
-            parts.append(f'<circle cx="{px(idx[str(m["x"])]):.1f}" cy="{py(m["price"]):.1f}" r="2.6" fill="{col}"/>')
-    parts += [f'<text x="{PAD}" y="14" font-size="11" fill="#333">{legend and "".join(legend)}</text>',
+            parts.append(f'<circle cx="{px(idx[str(m["x"])]):.1f}" cy="{py(price):.1f}" r="2.6" fill="{col}"/>')
+    parts += [f'<text x="{PAD}" y="14" font-size="11" fill="#333">{"".join(legend)}</text>',
               f'<text x="4" y="{PAD}" font-size="10" fill="#555">{esc(_num(hi))}</text>',
               f'<text x="4" y="{H - PAD + 4}" font-size="10" fill="#555">{esc(_num(lo))}</text>']
     if xs:

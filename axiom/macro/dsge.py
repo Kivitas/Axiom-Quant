@@ -266,20 +266,30 @@ def lyapunov(T, S):
 
 
 def _inv_logdet(F):
-    """Inverse and log|det| of a symmetric positive-definite matrix; explicit cofactors for k <= 3 (fast under autodiff)."""
+    """Inverse and log|det| of a symmetric positive-definite matrix; explicit cofactors for k <= 3 (fast under autodiff).
+
+    Uses a double-where guard on ``det > 0`` so reverse-mode gradients through singular/non-PD regions remain finite.
+    """
     k = F.shape[0]
     if k == 1:
-        return 1.0 / F, jnp.log(F[0, 0])
+        det = F[0, 0]
+        ok = jnp.isfinite(det) & (det > 0.0)
+        safe_det = jnp.where(ok, det, 1.0)
+        return jnp.array([[1.0 / safe_det]]), jnp.log(safe_det), ok
     if k == 2:
         a, b, c, d_ = F[0, 0], F[0, 1], F[1, 0], F[1, 1]
         det = a * d_ - b * c
-        return jnp.array([[d_, -b], [-c, a]]) / det, jnp.log(det)
+        ok = jnp.isfinite(det) & (det > 0.0)
+        safe_det = jnp.where(ok, det, 1.0)
+        return jnp.array([[d_, -b], [-c, a]]) / safe_det, jnp.log(safe_det), ok
     if k == 3:
         a, b, c = F[0, 0], F[0, 1], F[0, 2]
         d_, e, f = F[1, 0], F[1, 1], F[1, 2]
         g, h, i = F[2, 0], F[2, 1], F[2, 2]
         A, B, C = e * i - f * h, -(d_ * i - f * g), d_ * h - e * g
         det = a * A + b * B + c * C
+        ok = jnp.isfinite(det) & (det > 0.0)
+        safe_det = jnp.where(ok, det, 1.0)
         adj = jnp.array(
             [
                 [A, -(b * i - c * h), b * f - c * e],
@@ -287,18 +297,15 @@ def _inv_logdet(F):
                 [C, -(a * h - b * g), a * e - b * d_],
             ]
         )
-        return adj / det, jnp.log(det)
+        return adj / safe_det, jnp.log(safe_det), ok
     sign, logdet = jnp.linalg.slogdet(F)
-    return jnp.linalg.inv(F), logdet
+    ok = (sign > 0) & jnp.isfinite(logdet)
+    safe_F = jnp.where(ok, F, jnp.eye(k))
+    _, safe_logdet = jnp.linalg.slogdet(safe_F)
+    return jnp.linalg.inv(safe_F), safe_logdet, ok
 
 
-def kalman_loglik(T, R, Z, d, y, mask=None):
-    """Gaussian log-likelihood of y (N x k) for alpha_{t+1} = T alpha_t + R e, y_t = d + Z alpha_t (no meas. error).
-
-    ``mask`` (N x k of 0/1) marks observed entries; missing entries are skipped exactly (not filled): the
-    corresponding rows of Z are zeroed and the innovation variance set to 1 so they add 0 to the determinant and the
-    quadratic form.  Initial state ~ N(0, P0) with P0 the stationary covariance.
-    """
+def _kalman_loglik_checked(T, R, Z, d, y, mask=None):
     N, k = y.shape
     if mask is None:
         mask = jnp.ones_like(y)
@@ -308,29 +315,42 @@ def kalman_loglik(T, R, Z, d, y, mask=None):
     a0 = jnp.zeros(T.shape[0])
 
     def step(carry, inp):
-        a, P, ll = carry
+        a, P, ll, ok = carry
         yt, mt = inp
         Zm = Z * mt[:, None]
         v = mt * (yt - d - Z @ a)
         F = Zm @ P @ Zm.T + jnp.diag(1.0 - mt)
-        Fi, logdet = _inv_logdet(F)
+        Fi, logdet, det_ok = _inv_logdet(F)
         Fi_v = Fi @ v
         ll = ll - 0.5 * (logdet + v @ Fi_v + jnp.sum(mt) * jnp.log(2 * jnp.pi))
         K = P @ Zm.T
         af = a + K @ Fi_v
         Pf = P - K @ Fi @ K.T
         Pf = 0.5 * (Pf + Pf.T)
-        return (T @ af, T @ Pf @ T.T + S, ll), None
+        return (T @ af, T @ Pf @ T.T + S, ll, ok & det_ok), None
 
-    (_, _, ll), _ = jax.lax.scan(step, (a0, P0, 0.0), (y, mask))
-    return ll
+    (_, _, ll, ok), _ = jax.lax.scan(step, (a0, P0, 0.0, jnp.array(True)), (y, mask))
+    return ll, ok
+
+
+def kalman_loglik(T, R, Z, d, y, mask=None):
+    """Gaussian log-likelihood of y (N x k) for alpha_{t+1} = T alpha_t + R e, y_t = d + Z alpha_t (no meas. error).
+
+    ``mask`` (N x k of 0/1) marks observed entries; missing entries are skipped exactly (not filled): the
+    corresponding rows of Z are zeroed and the innovation variance set to 1 so they add 0 to the determinant and the
+    quadratic form.  Initial state ~ N(0, P0) with P0 the stationary covariance.
+    """
+    ll, ok = _kalman_loglik_checked(T, R, Z, d, y, mask)
+    return jnp.where(ok, ll, jnp.nan)
 
 
 def loglik(theta, y, mask=None):
     """DSGE log-likelihood; -inf-like penalty (-1e10) if the parameters are indeterminate/explosive."""
     T, R, Z, d, valid = obs_matrices(theta)
-    ll = kalman_loglik(T, R, Z, d, y, mask)
-    return jnp.where(valid & jnp.isfinite(ll), ll, -1e10)
+    T_safe = jnp.where(valid, T, jnp.zeros_like(T))
+    ll, ok = _kalman_loglik_checked(T_safe, R, Z, d, y, mask)
+    good = valid & ok & jnp.isfinite(ll)
+    return jnp.where(good, ll, -1e10)
 
 
 # ---------------------------------------------------------------------------------------- IRFs, variance decomposition
@@ -342,7 +362,8 @@ def irf(theta, horizon: int = 21, unit: bool = False):
     T, R, Zlev, valid = state_space(theta)
     if unit:
         sd = jnp.array([theta[8], theta[9], theta[10]])
-        R = R / sd[None, :]
+        safe_sd = jnp.where(sd > 0.0, sd, 1.0)
+        R = jnp.where(sd[None, :] > 0.0, R / safe_sd[None, :], 0.0)
     scale = jnp.array([1.0, 4.0, 4.0])[:, None]
 
     def body(Tp, _):
@@ -427,6 +448,8 @@ class Prior:
         if self.kind == "gamma":
             return (m / s) ** 2, s**2 / m  # shape, scale
         if self.kind == "beta":
+            if not (0.0 < m < 1.0) or s <= 0.0 or s**2 >= m * (1.0 - m):
+                raise ValueError("beta prior requires 0 < mean < 1, sd > 0, and sd^2 < mean * (1 - mean)")
             nu = m * (1 - m) / s**2 - 1
             return m * nu, (1 - m) * nu
         return m, s
@@ -480,7 +503,7 @@ def to_theta(u, priors: tuple[Prior, ...] = PRIORS):
         elif pr.transform == "unit":
             s = jax.nn.sigmoid(x)
             th.append(s)
-            lj = lj + jnp.log(s) + jnp.log1p(-s)
+            lj = lj + jax.nn.log_sigmoid(x) + jax.nn.log_sigmoid(-x)
         else:
             th.append(x)
     return jnp.stack(th), lj
@@ -491,10 +514,16 @@ def to_unconstrained(theta, priors: tuple[Prior, ...] = PRIORS) -> np.ndarray:
     for k, pr in enumerate(priors):
         x = float(theta[k])
         if pr.transform == "pos":
+            if x <= 0.0:
+                raise ValueError(f"{pr.name} must be > 0, got {x}")
             u.append(np.log(x))
         elif pr.transform == "shift1":
+            if x <= 1.0:
+                raise ValueError(f"{pr.name} must be > 1, got {x}")
             u.append(np.log(x - 1.0))
         elif pr.transform == "unit":
+            if not (0.0 < x < 1.0):
+                raise ValueError(f"{pr.name} must be in (0, 1), got {x}")
             u.append(np.log(x / (1 - x)))
         else:
             u.append(x)
@@ -516,7 +545,8 @@ def make_logpost(priors: tuple[Prior, ...] = PRIORS):
         theta, lj = to_theta(u, priors)
         ll = loglik(theta, y, mask)
         lpost = ll + log_prior(theta, priors) + lj
-        return jnp.where(jnp.isfinite(lpost) & (ll > -1e9), lpost, -1e10)
+        good = jnp.isfinite(lpost) & (ll > -1e9)
+        return jnp.where(good, lpost, -1e10)
 
     return logp
 

@@ -127,9 +127,11 @@ def _cap_gross(w: np.ndarray, cap: float) -> np.ndarray:
 class Study:
     """Builds weights for all strategies on a return panel; ``weights_fn(name)`` plugs into ``axiom.backtest.engine.run_backtest``."""
 
-    def __init__(self, rf: pd.Series, cfg: StudyConfig | None = None):
+    def __init__(self, rf: pd.Series, cfg: StudyConfig | None = None, borrow_spread: float = 0.0, periods: float = 252.0):
         self.cfg = cfg or StudyConfig()
         self.rf = rf
+        self.borrow_spread = float(borrow_spread)
+        self.periods = float(periods)
         self._tcache: dict[str, dict[str, np.ndarray]] = {}
         self._memo: dict[tuple, dict[str, np.ndarray]] = {}
         self.stats: dict = {}
@@ -157,12 +159,16 @@ class Study:
         ew_ret = R.mean(1)
         flags = V.regime_flags(ew_ret, cfg.regime_window, cfg.regime_threshold, cfg.regime_min_periods)
         vol_ew = V.trailing_vol(ew_ret, cfg.vol_window)
+        borrow_daily = self.borrow_spread / self.periods
         Wc = np.zeros((len(names), N))
         Wall = np.zeros((len(names), T, N))
         for t in range(T):
             if t > 0:
-                g = Wc @ R[t] + (1.0 - Wc.sum(1)) * rf[t]
-                Wc = Wc * (1.0 + R[t]) / (1.0 + g)[:, None]
+                net_pos = Wc.sum(1)
+                g = Wc @ R[t] + (1.0 - net_pos) * rf[t] - borrow_daily * np.maximum(net_pos - 1.0, 0.0)
+                denom = 1.0 + g
+                safe_denom = np.where(denom > 0.0, denom, 1.0)[:, None]
+                Wc = np.where((denom > 0.0)[:, None], Wc * (1.0 + R[t]) / safe_denom, 0.0)
             if t in rebal:
                 tg = self._targets(R[t - cfg.window + 1 : t + 1] - rf[t - cfg.window + 1 : t + 1, None])
                 new = np.zeros_like(Wc)

@@ -43,8 +43,8 @@ class Finnhub(Provider):
     def build_request(self, symbol, start, end, asset_class="stock", interval="1d", **params):
         if start is None or end is None:
             raise ProviderRequestError("finnhub: start and end are required")
-        p = {"symbol": symbol, "resolution": _RES[interval], "from": unix_s(start), "to": unix_s(end, True)}
-        p.update(params)
+        p = dict(params)
+        p.update({"symbol": symbol, "resolution": _RES[interval], "from": unix_s(start), "to": unix_s(end, True)})
         return RequestSpec(f"https://finnhub.io/api/v1/{_PATH[asset_class]}/candle", p, key_header="X-Finnhub-Token")
 
     def check_body(self, payload):
@@ -72,8 +72,11 @@ class Finnhub(Provider):
         return RequestSpec("https://finnhub.io/api/v1/search", {"q": q}, key_header="X-Finnhub-Token")
 
     def parse_search(self, payload, q, asset_class):
+        results = need(payload, "result", "finnhub search response")
+        if not isinstance(results, list):
+            raise ProviderSchemaError("schema drift: expected list for finnhub search result")
         out = []
-        for r in need(payload, "result", "finnhub search response") or []:
+        for r in results:
             label = _LABEL.get(str(need(r, "type", "finnhub search hit")).lower())
             if asset_class is not None and label != asset_class:
                 continue

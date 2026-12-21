@@ -54,11 +54,11 @@ class TwelveData(Provider):
             raise ProviderRequestError(f"twelvedata: {asset_class} symbols are BASE/QUOTE pairs such as 'EUR/USD'")
         intra = is_intraday(interval)
         e = _iso(end)
-        p = {
+        p = dict(params)
+        p.update({
             "symbol": symbol, "interval": _INTERVAL[interval], "start_date": _iso(start),
             "end_date": f"{e}T23:59:59" if (intra and e) else e, "order": "asc", "timezone": "UTC",
-        }  # fmt: skip
-        p.update(params)
+        })  # fmt: skip
         return RequestSpec("https://api.twelvedata.com/time_series", p, key_header="Authorization", key_prefix="apikey ")
 
     def check_body(self, payload):

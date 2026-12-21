@@ -197,20 +197,30 @@ def apply_filters(v: Any, filters: list[str], fetch_path: Callable[[str], Any]) 
         elif name == "any":
             v = any(bool(x) for x in _flat(v))
         elif name == "round":
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(float(v)):
+                raise RefError(f"round needs a finite number, got {v!r}")
             v = int(round(v))
         elif name == "endswith":
             v = str(v).endswith(arg)
         elif name == "abs":
+            if isinstance(v, bool) or not isinstance(v, (int, float)):
+                raise RefError(f"abs needs a number, got {v!r}")
             v = abs(v)
         elif name == "count":
             v = sum(1 for x in _flat(v) if str(x) == arg)
         elif name in ("maxkey", "minkey"):
-            if not isinstance(v, dict):
-                raise RefError(f"{name} needs a dict of numbers")
-            v = (max if name == "maxkey" else min)(v, key=lambda k: v[k])
+            if not isinstance(v, dict) or not v:
+                raise RefError(f"{name} needs a non-empty dict of numbers")
+            try:
+                v = (max if name == "maxkey" else min)(v, key=lambda k: v[k])
+            except TypeError as e:
+                raise RefError(f"{name} failed: {e}") from None
         elif name in ("div", "sub"):
             other = fetch_path(arg)
-            v = v / other if name == "div" else v - other
+            try:
+                v = v / other if name == "div" else v - other
+            except (TypeError, ZeroDivisionError) as e:
+                raise RefError(f"{name} failed: {e}") from None
         else:
             raise RefError(f"unknown filter {f!r}")
     return v, fmt

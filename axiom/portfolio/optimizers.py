@@ -44,7 +44,7 @@ def cov_estimate(X: np.ndarray, kind: str = "sample") -> np.ndarray:
     """
     X = np.asarray(X, dtype=float)
     if kind == "sample":
-        return np.cov(X, rowvar=False)
+        return np.atleast_2d(np.cov(X, rowvar=False))
     if kind == "lw":
         return rmt.ledoit_wolf(X)[0]
     if kind == "clip":
@@ -144,14 +144,18 @@ def mean_variance(mu: np.ndarray, Sigma: np.ndarray, risk_aversion: float, long_
 def max_sharpe(mu: np.ndarray, Sigma: np.ndarray, long_only: bool = True) -> np.ndarray | None:
     """Tangency (maximum Sharpe) portfolio for EXCESS returns ``mu`` normalised to ``sum w = 1``.
 
-    Long/short: ``w proportional to Sigma^-1 mu``. Long-only: solve ``min y'Sigma y  s.t.  mu'y = 1, y >= 0`` (a QP whose solution
+    Long/short: ``w proportional to Sigma^-1 mu`` (returns ``None`` when ``1' Sigma^-1 mu <= 0``, where normalisation flips the
+    portfolio to minimum Sharpe or divides by zero). Long-only: solve ``min y'Sigma y  s.t.  mu'y = 1, y >= 0`` (a QP whose solution
     is proportional to the max-Sharpe weights, valid when some ``mu_i > 0``) and normalise. Returns ``None`` when no asset has a
     positive excess return (the long-only problem is then unbounded/degenerate); the caller must choose a fallback.
     """
     mu = np.asarray(mu, dtype=float)
     if not long_only:
         y = np.linalg.solve(Sigma, mu)
-        return y / y.sum()
+        s = float(y.sum())
+        if s <= 0.0 or s <= 1e-12 * float(np.abs(y).sum()):
+            return None
+        return y / s
     k = int(np.argmax(mu))
     if mu[k] <= 0:
         return None
@@ -175,10 +179,23 @@ def risk_parity(Sigma: np.ndarray, budgets: np.ndarray | None = None, tol: float
     stationary point satisfies ``x_i (Sigma x)_i = b_i`` for all i, i.e. risk contributions proportional to the budgets ``b``.
     Quadratic convergence: contributions equal to machine precision after ~8-10 iterations.
     """
+    Sigma = np.asarray(Sigma, dtype=float)
     n = len(Sigma)
-    b = np.full(n, 1.0 / n) if budgets is None else np.asarray(budgets, dtype=float) / np.sum(budgets)
-    x = np.sqrt(b) / np.sqrt(np.diag(Sigma))
-    x *= np.sqrt(b.sum() / (x @ Sigma @ x))
+    diag = np.diag(Sigma)
+    if np.any(diag <= 0.0) or not np.all(np.isfinite(diag)):
+        raise ValueError("Sigma must have finite strictly positive diagonal variances")
+    if budgets is None:
+        b = np.full(n, 1.0 / n)
+    else:
+        b_raw = np.asarray(budgets, dtype=float)
+        if b_raw.shape != (n,) or np.any(b_raw <= 0.0) or not np.all(np.isfinite(b_raw)):
+            raise ValueError("budgets must be a finite strictly positive vector of length n")
+        b = b_raw / b_raw.sum()
+    x = np.sqrt(b) / np.sqrt(diag)
+    x_var = float(x @ Sigma @ x)
+    if x_var <= 0.0 or not np.isfinite(x_var):
+        raise ValueError("Sigma must be positive definite")
+    x *= np.sqrt(b.sum() / x_var)
 
     def f(z):
         return 0.5 * z @ Sigma @ z - b @ np.log(z)
@@ -205,6 +222,8 @@ def cvar_ru(losses: np.ndarray, beta: float) -> tuple[float, float]:
     ``CVaR = min_a a + mean((L - a)^+)/(1-beta)``; the minimiser is a ``beta``-quantile (VaR) of the sample. With ``S`` scenarios,
     ``k = (1-beta) S``: CVaR is the average of the ``k`` largest losses with fractional weight on the boundary one.
     """
+    if not (0.0 <= beta < 1.0):
+        raise ValueError("beta must satisfy 0 <= beta < 1")
     L = np.sort(np.asarray(losses, dtype=float))[::-1]
     S = len(L)
     k = (1.0 - beta) * S

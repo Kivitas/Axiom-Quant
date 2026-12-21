@@ -53,19 +53,19 @@ class Eodhd(Provider):
     CAPABILITIES = caps(SUPPORT, search=True, verified="docs")
 
     def build_request(self, symbol, start, end, asset_class="stock", interval="1d", **params):
+        sym = quote(symbol, safe="")
         if interval in _INTRA:
-            p = {"fmt": "json", "interval": _INTRA[interval]}
+            forced: dict = {"fmt": "json", "interval": _INTRA[interval]}
             if start is not None:
-                p["from"] = unix_s(start)
+                forced["from"] = unix_s(start)
             if end is not None:
-                p["to"] = unix_s(end, True)
-            p.update(params)
-            p["fmt"] = "json"
-            return RequestSpec(f"https://eodhd.com/api/intraday/{symbol}", p, key_param="api_token")
-        p = {"fmt": "json", "from": _iso(start), "to": _iso(end), "period": _PERIOD[interval]}
-        p.update(params)
-        p["fmt"] = "json"
-        return RequestSpec(f"https://eodhd.com/api/eod/{symbol}", p, key_param="api_token")
+                forced["to"] = unix_s(end, True)
+            p = dict(params)
+            p.update(forced)
+            return RequestSpec(f"https://eodhd.com/api/intraday/{sym}", p, key_param="api_token")
+        p = dict(params)
+        p.update({"fmt": "json", "from": _iso(start), "to": _iso(end), "period": _PERIOD[interval]})
+        return RequestSpec(f"https://eodhd.com/api/eod/{sym}", p, key_param="api_token")
 
     def parse(self, payload, symbol, start, end, asset_class="stock", interval="1d"):
         rows = need_list(payload, "eodhd response")

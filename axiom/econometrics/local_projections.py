@@ -32,13 +32,18 @@ def newey_west_se(X: np.ndarray, u: np.ndarray, lags: int) -> np.ndarray:
         w = 1.0 - l / (lags + 1.0)
         G = Xu[l:].T @ Xu[:-l]
         S += w * (G + G.T)
-    XtX_inv = np.linalg.inv(X.T @ X)
+    try:
+        XtX_inv = np.linalg.inv(X.T @ X)
+    except np.linalg.LinAlgError:
+        XtX_inv = np.linalg.pinv(X.T @ X)
     V = XtX_inv @ S @ XtX_inv
-    return np.sqrt(np.diag(V))
+    return np.sqrt(np.maximum(np.diag(V), 0.0))
 
 
 def _controls(Y: np.ndarray, p: int, shock_var: int | None, contemporaneous: bool) -> tuple[np.ndarray, np.ndarray]:
     """Return (W, idx) with W (T-p, c) controls aligned with t = p..T-1 and the time indices idx."""
+    if p < 1:
+        raise ValueError("p must be >= 1")
     T, n = Y.shape
     cols = [np.ones((T - p, 1))]
     if contemporaneous and shock_var is not None and shock_var > 0:
@@ -78,7 +83,10 @@ def local_projection(
         # scale: residual sd of the impulse variable given its controls (impact of a unit structural shock)
         c = np.linalg.lstsq(W, s, rcond=None)[0]
         r = s - W @ c
-        sd = float(np.sqrt(r @ r / (len(s) - W.shape[1])))
+        dof = len(s) - W.shape[1]
+        if dof <= 0:
+            raise ValueError("sample too short for the number of controls")
+        sd = float(np.sqrt(r @ r / dof))
     z = stats.norm.ppf(0.5 + level / 2)
     irf = np.zeros((horizon + 1, n))
     se = np.zeros((horizon + 1, n))
@@ -159,7 +167,12 @@ def smooth_local_projection(
     s = Y[idx, shock_var]
     c = np.linalg.lstsq(W, s, rcond=None)[0]
     r = s - W @ c
-    sd = float(np.sqrt(r @ r / (len(s) - W.shape[1])))
+    dof = len(s) - W.shape[1]
+    if dof <= 0:
+        raise ValueError("sample too short for the number of controls")
+    sd = float(np.sqrt(r @ r / dof))
+    if W.shape[0] - horizon <= 0:
+        raise ValueError("sample too short for the requested horizon and lag length")
     yt, stl = _partial_out(Y, s, W, horizon)
     B = _bspline_basis(horizon, n_basis)
     D = np.diff(np.eye(n_basis), n=2, axis=0)
@@ -169,6 +182,8 @@ def smooth_local_projection(
         rng = rng or np.random.default_rng(0)
         m = len(stl)
         bl = block or max(2, horizon // 2)
+        if m < bl:
+            raise ValueError(f"common sample length ({m}) must be >= bootstrap block length ({bl})")
         nb = int(np.ceil(m / bl))
         draws = np.zeros((n_boot,) + irf.shape)
         for b in range(n_boot):

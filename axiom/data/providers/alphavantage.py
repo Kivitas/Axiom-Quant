@@ -73,28 +73,29 @@ class AlphaVantage(Provider):
 
     def build_request(self, symbol, start, end, asset_class="stock", interval="1d", **params):
         intra = interval in _AV
-        p: dict = {}
+        forced: dict = {}
         if asset_class in ("stock", "etf"):
             fn = "TIME_SERIES_INTRADAY" if intra else f"TIME_SERIES_{_fnname(interval)}"
-            p = {"function": fn, "symbol": symbol}
+            forced = {"function": fn, "symbol": symbol}
         elif asset_class == "fx":
             a, b = _pair(symbol, asset_class)
-            p = {"function": "FX_INTRADAY" if intra else f"FX_{_fnname(interval)}", "from_symbol": a, "to_symbol": b}
+            forced = {"function": "FX_INTRADAY" if intra else f"FX_{_fnname(interval)}", "from_symbol": a, "to_symbol": b}
         elif asset_class == "crypto":
             a, b = _pair(symbol, asset_class)
-            p = {"function": "CRYPTO_INTRADAY" if intra else f"DIGITAL_CURRENCY_{_fnname(interval)}", "symbol": a, "market": b}
+            forced = {"function": "CRYPTO_INTRADAY" if intra else f"DIGITAL_CURRENCY_{_fnname(interval)}", "symbol": a, "market": b}
         else:  # commodity: the symbol is the function name
             fn = symbol.strip().upper()
             if fn not in _COMMODITY:
                 raise self.unsupported(f"commodity {symbol[:20]!r} (supported: {', '.join(_COMMODITY)})")
             if interval not in _COMMODITY[fn]:
                 raise self.unsupported(f"interval {interval!r} for commodity {fn} (supported: {', '.join(_COMMODITY[fn])})")
-            p = {"function": fn, "interval": _COMMODITY[fn][interval]}
+            forced = {"function": fn, "interval": _COMMODITY[fn][interval]}
         if intra:
-            p["interval"] = _AV[interval]
+            forced["interval"] = _AV[interval]
         if asset_class != "commodity":
-            p["outputsize"] = "compact"
-        p.update(params)
+            forced["outputsize"] = "compact"
+        p = dict(params)
+        p.update(forced)
         return RequestSpec("https://www.alphavantage.co/query", p, key_param="apikey")
 
     def check_body(self, payload):

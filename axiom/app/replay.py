@@ -296,7 +296,7 @@ class ReplayManager:
             raise InvalidInputError(f"side must be one of {list(SIDES)}")
         qty = body.get("qty")
         if side == "close":
-            if qty not in (None, 0):
+            if isinstance(qty, bool) or qty not in (None, 0):
                 raise InvalidInputError("close takes no quantity")
             qty = None
         else:

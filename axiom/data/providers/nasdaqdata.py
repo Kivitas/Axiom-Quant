@@ -11,6 +11,8 @@ column lower-cased with spaces as underscores.
 
 from __future__ import annotations
 
+from urllib.parse import quote
+
 from .base import (
     Provider,
     ProviderRateLimitError,
@@ -32,9 +34,13 @@ class NasdaqData(Provider):
     CAPABILITIES = caps(SUPPORT, search=False, verified="unverified")
 
     def build_request(self, symbol, start, end, asset_class="macro", interval="1d", **params):
-        p = {"start_date": _iso(start), "end_date": _iso(end), "order": "asc"}
-        p.update(params)
-        return RequestSpec(f"https://data.nasdaq.com/api/v3/datasets/{symbol}.json", p, key_param="api_key")
+        parts = symbol.split("/")
+        if len(parts) != 2 or not all(parts) or any(part in (".", "..") for part in parts):
+            raise ProviderRequestError("nasdaqdata: symbol must be DB/CODE")
+        sym = "/".join(quote(part, safe="") for part in parts)
+        p = dict(params)
+        p.update({"start_date": _iso(start), "end_date": _iso(end), "order": "asc"})
+        return RequestSpec(f"https://data.nasdaq.com/api/v3/datasets/{sym}.json", p, key_param="api_key")
 
     def check_body(self, payload):
         if isinstance(payload, dict) and "quandl_error" in payload:
@@ -49,5 +55,12 @@ class NasdaqData(Provider):
         data = need_list(need(ds, "data", "nasdaqdata dataset"), "data")
         if not names or any(not isinstance(r, list) or len(r) != len(names) for r in data):
             raise ProviderSchemaError("schema drift: rows do not match column_names")
-        cols = {str(n).lower().replace(" ", "_"): [r[i] for r in data] for i, n in enumerate(names) if i > 0}
+        cols: dict[str, list] = {}
+        for i, n in enumerate(names):
+            if i == 0:
+                continue
+            cname = str(n).lower().replace(" ", "_")
+            if cname in cols:
+                raise ProviderSchemaError(f"schema drift: duplicate column name {cname!r}")
+            cols[cname] = [r[i] for r in data]
         return finish_frame([r[0] for r in data], cols, "nasdaqdata rows")

@@ -160,6 +160,8 @@ def tt_svd(a: np.ndarray, eps: float = 0.0, max_rank: int | None = None) -> tupl
 
 def qtt_from_vector(v: np.ndarray, eps: float = 1e-10, max_rank: int | None = None) -> tuple[Cores, dict]:
     """Quantised TT of a vector of length 2^L (index bits, most significant first)."""
+    if len(v) == 0:
+        raise ValueError("vector must be non-empty")
     n = int(np.log2(len(v)))
     if 2**n != len(v):
         raise ValueError("length must be a power of two")
@@ -177,12 +179,17 @@ def maxvol(a: np.ndarray, tol: float = 1.05, max_iter: int = 200) -> np.ndarray:
         return np.arange(m)
     _, _, piv = sla.qr(a.T, pivoting=True, mode="economic")
     idx = np.array(piv[:r])
-    b = np.linalg.solve(a[idx].T, a.T).T  # a @ inv(a[idx])
+    try:
+        b = np.linalg.solve(a[idx].T, a.T).T  # a @ inv(a[idx])
+    except np.linalg.LinAlgError:
+        b = np.linalg.lstsq(a[idx].T, a.T, rcond=None)[0].T
     for _ in range(max_iter):
         i, j = np.unravel_index(np.argmax(np.abs(b)), b.shape)
         if abs(b[i, j]) <= tol:
             break
         col, row = b[:, j].copy(), b[i, :].copy()
+        if row[j] == 0.0:
+            break
         b -= np.outer(col, row) / row[j]
         b[:, j] = col / row[j]
         idx[j] = i
@@ -261,7 +268,11 @@ def tt_cross(
                 a, n, b = F.shape
                 q, _ = np.linalg.qr(F.reshape(a * n, b))
                 ix = maxvol(q)
-                core = q @ np.linalg.inv(q[ix])
+                try:
+                    q_inv = np.linalg.inv(q[ix])
+                except np.linalg.LinAlgError:
+                    q_inv = np.linalg.pinv(q[ix])
+                core = q @ q_inv
                 cores.append(core.reshape(a, n, -1))
                 left = np.concatenate([left[ix // n], (ix % n)[:, None]], axis=1)
                 lefts.append(left)

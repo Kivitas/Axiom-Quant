@@ -46,16 +46,20 @@ export async function render(root) {
     const note = el("div");
     const colSelects = [];
 
+    let colReq = 0;
     async function loadCols() {
+      const mine = ++colReq;
       clear(inputsHost);
       colSelects.length = 0;
       let cols;
       try {
         cols = await datasetColumns(dsSel.value);
       } catch (e) {
+        if (mine !== colReq) return;
         inputsHost.append(errorBox(e));
         return;
       }
+      if (mine !== colReq) return;
       const ds = store.datasets.find((d) => d.id === dsSel.value);
       for (const inp of a.inputs || []) {
         const id = uid("col");

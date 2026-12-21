@@ -22,6 +22,8 @@ not offered.
 
 from __future__ import annotations
 
+from urllib.parse import quote
+
 from .base import (
     Provider,
     ProviderRequestError,
@@ -55,22 +57,24 @@ class Tiingo(Provider):
     CAPABILITIES = caps(SUPPORT, search=True, verified="unverified")
 
     def build_request(self, symbol, start, end, asset_class="stock", interval="1d", **params):
-        p = {"startDate": _iso(start), "endDate": _iso(end)}
+        sym = quote(symbol, safe="")
+        forced = {"startDate": _iso(start), "endDate": _iso(end)}
         if asset_class in ("stock", "etf"):
             if interval in ("1d", "1mo"):
-                url = f"https://api.tiingo.com/tiingo/daily/{symbol}/prices"
+                url = f"https://api.tiingo.com/tiingo/daily/{sym}/prices"
                 if interval == "1mo":
-                    p["resampleFreq"] = "monthly"
+                    forced["resampleFreq"] = "monthly"
             else:
-                url = f"https://api.tiingo.com/iex/{symbol}/prices"
-                p.update(resampleFreq=_FREQ[interval], columns="open,high,low,close,volume")
+                url = f"https://api.tiingo.com/iex/{sym}/prices"
+                forced.update(resampleFreq=_FREQ[interval], columns="open,high,low,close,volume")
         elif asset_class == "fx":
-            url = f"https://api.tiingo.com/tiingo/fx/{symbol}/prices"
-            p["resampleFreq"] = _FREQ[interval]
+            url = f"https://api.tiingo.com/tiingo/fx/{sym}/prices"
+            forced["resampleFreq"] = _FREQ[interval]
         else:
             url = "https://api.tiingo.com/tiingo/crypto/prices"
-            p.update(tickers=symbol, resampleFreq=_FREQ[interval])
-        p.update(params)
+            forced.update(tickers=symbol, resampleFreq=_FREQ[interval])
+        p = dict(params)
+        p.update(forced)
         return RequestSpec(url, p, key_header="Authorization", key_prefix="Token ")
 
     def check_body(self, payload):

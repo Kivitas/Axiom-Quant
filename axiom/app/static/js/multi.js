@@ -88,11 +88,11 @@ export async function render(root, ctx) {
       }
     });
     api.onView(({ a, b }) => {
-      if (!syncTime.checked) return;
-      const t0 = String(data.dates[Math.max(0, Math.floor(a))]);
-      const t1 = String(data.dates[Math.min(data.dates.length - 1, Math.ceil(b) - 1)]);
+      if (!syncTime.checked || !data.dates.length) return;
+      const t0 = String(data.dates[Math.max(0, Math.min(data.dates.length - 1, Math.floor(a)))]);
+      const t1 = String(data.dates[Math.max(0, Math.min(data.dates.length - 1, Math.ceil(b) - 1))]);
       for (const o of panes) {
-        if (o === pane || !o.chart) continue;
+        if (o === pane || !o.chart || !o.data || !o.data.dates.length) continue;
         const i0 = lowerBound(o.data.dates, t0);
         const i1 = Math.max(i0 + 2, lowerBound(o.data.dates, t1) + 1);
         o.chart.__chart.setView(i0, i1, true);

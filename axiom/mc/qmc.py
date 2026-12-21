@@ -33,7 +33,7 @@ def _reverse_bits32(x: np.ndarray) -> np.ndarray:
 
 def _laine_karras(x: np.ndarray, seed: int) -> np.ndarray:
     with np.errstate(over="ignore"):
-        x = x + _U32(seed)
+        x = x + _U32(int(seed) & 0xFFFFFFFF)
         x ^= x * _U32(0x6C50B47C)
         x ^= x * _U32(0xB82F1E52)
         x ^= x * _U32(0xC7AFE638)

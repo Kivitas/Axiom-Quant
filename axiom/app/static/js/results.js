@@ -14,11 +14,11 @@ function normTable(t) {
     columns = columns || Object.keys(rows[0]);
     rows = rows.map((r) => columns.map((c) => r[c]));
   }
-  return { title: t.title || t.name || "", columns: columns || [], rows };
+  return { title: t.title || t.name || "", columns: columns || [], rows, note: t.note || "" };
 }
 
 export function renderTable(t, opts = {}) {
-  const { title, columns, rows } = normTable(t);
+  const { title, columns, rows, note } = normTable(t);
   const tb = el("tbody");
   for (const r of rows) {
     tb.append(
@@ -39,7 +39,18 @@ export function renderTable(t, opts = {}) {
     el("thead", null, el("tr", null, columns.map((c) => el("th", { scope: "col" }, c)))),
     tb,
   );
-  return el("div", null, title ? el("div", { class: "caption" }, title) : null, el("div", { class: "tablewrap", tabindex: 0 }, table));
+  return el("div", null,
+    title ? el("div", { class: "caption" }, title) : null,
+    el("div", { class: "tablewrap", tabindex: 0 }, table),
+    note ? el("div", { class: "muted", style: "font-size:12px;margin-top:4px" }, String(note)) : null);
+}
+
+function renderLattice(lat) {
+  if (!lat || !Array.isArray(lat.grid)) return null;
+  const rows = lat.grid.map((row) => (Array.isArray(row) ? row.map((v) => (v > 0 ? "+" : "-")).join("") : String(row))).join("\n");
+  return el("div", null,
+    lat.title ? el("div", { class: "caption" }, String(lat.title)) : null,
+    el("pre", { class: "mono", style: "font-size:10px;line-height:1;overflow:auto" }, rows));
 }
 
 export function normSeries(s) {
@@ -56,6 +67,10 @@ export function renderResult(container, result, { watermark = null } = {}) {
   const wrap = el("div", { class: "stack", "data-testid": "result" });
   for (const t of r.text || []) wrap.append(el("p", null, typeof t === "string" ? t : JSON.stringify(t)));
   for (const t of r.tables || []) wrap.append(renderTable(t));
+  if (r.lattice) {
+    const ln = renderLattice(r.lattice);
+    if (ln) wrap.append(ln);
+  }
   for (const s of r.series || []) {
     const ns = normSeries(s);
     drawLineChart(wrap, { ...ns, watermark });

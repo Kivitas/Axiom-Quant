@@ -19,9 +19,9 @@ def _match_brace(s: str, i: int) -> int:
     for j in range(i, len(s)):
         if s[j] == "\\":
             continue
-        if s[j] == "{" and s[j - 1] != "\\":
+        if s[j] == "{" and (j == 0 or s[j - 1] != "\\"):
             depth += 1
-        elif s[j] == "}" and s[j - 1] != "\\":
+        elif s[j] == "}" and (j == 0 or s[j - 1] != "\\"):
             depth -= 1
             if depth == 0:
                 return j
@@ -117,6 +117,15 @@ def tex_to_md(src: str) -> str:
     return md
 
 
+def _render_img(m: re.Match) -> str:
+    alt, src = m.group(1), m.group(2)
+    raw_src = re.sub(r"[\s\x00-\x1f]+", "", html.unescape(src)).lower()
+    sm = re.match(r"^([a-z][a-z0-9+.-]*):", raw_src)
+    if sm and sm.group(1) not in ("http", "https"):
+        return alt
+    return f'<img alt="{alt}" src="{src}">'
+
+
 def _inline(s: str) -> str:
     """Inline markdown -> HTML (code, bold, italic, sup, math kept verbatim)."""
     parts = _split_math(s)
@@ -125,12 +134,12 @@ def _inline(s: str) -> str:
         if is_math:
             out.append(f'<span class="math">{html.escape(chunk)}</span>')
             continue
-        chunk = html.escape(chunk, quote=False)
+        chunk = html.escape(chunk, quote=True)
         chunk = chunk.replace("&lt;sup&gt;", "<sup>").replace("&lt;/sup&gt;", "</sup>")
         chunk = re.sub(r"`([^`]+)`", r"<code>\1</code>", chunk)
         chunk = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", chunk)
         chunk = re.sub(r"(?<![*\w])\*([^*\n]+)\*(?![*\w])", r"<em>\1</em>", chunk)
-        chunk = re.sub(r"!\[([^\]]*)\]\(([^)]+)\)", r'<img alt="\1" src="\2">', chunk)
+        chunk = re.sub(r"!\[([^\]]*)\]\(([^)]+)\)", _render_img, chunk)
         out.append(chunk)
     return "".join(out)
 
@@ -163,10 +172,14 @@ def md_to_html(md: str, title: str = "") -> str:
                 i += 1
             out.append("<ul>" + "".join(items) + "</ul>")
         elif ln.startswith("|"):
+            start = i
             rows = []
             while i < len(lines) and lines[i].startswith("|"):
                 rows.append([c.strip() for c in lines[i].strip().strip("|").split("|")])
                 i += 1
+            if len(rows) < 2:
+                out.append(f"<p>{_inline(' '.join(lines[start:i]))}</p>")
+                continue
             head, body = rows[0], [r for r in rows[2:]]
             t = "<table><thead><tr>" + "".join(f"<th>{_inline(c)}</th>" for c in head) + "</tr></thead><tbody>"
             for r in body:

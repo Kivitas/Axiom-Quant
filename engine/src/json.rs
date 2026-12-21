@@ -41,13 +41,22 @@ fn scan(line: &str) -> Option<Fields<'_>> {
         return None;
     }
     i += 1;
+    let mut after_comma = false;
     loop {
         skip_ws(b, &mut i);
         match b.get(i)? {
-            b'}' => return Some(f),
+            b'}' => {
+                if after_comma {
+                    return None;
+                }
+                i += 1;
+                skip_ws(b, &mut i);
+                return if i == b.len() { Some(f) } else { None };
+            }
             b'"' => {}
             _ => return None,
         }
+        after_comma = false;
         i += 1;
         let ks = i;
         while *b.get(i)? != b'"' {
@@ -101,7 +110,10 @@ fn scan(line: &str) -> Option<Fields<'_>> {
         }
         skip_ws(b, &mut i);
         match b.get(i)? {
-            b',' => i += 1,
+            b',' => {
+                i += 1;
+                after_comma = true;
+            }
             b'}' => {}
             _ => return None,
         }

@@ -2,10 +2,11 @@ import { api, getJSON, sendJSON } from "./api.js";
 import { store, refresh } from "./store.js";
 import { el, clear, errorBox, provBadge, provDetail, field, uid, fmtNum, emptyState } from "./ui.js";
 import { watchlistCard } from "./watchlists.js";
+import { forgetColumns } from "./forms.js";
 
 const PAGE = 25;
 const ASSET_CLASSES = ["stock", "etf", "index", "crypto", "fx", "commodity", "macro"];
-const INTERVALS = ["1d", "1h", "15m", "5m", "1m", "1w", "1mo"];
+const INTERVALS = ["1d", "4h", "1h", "30m", "15m", "5m", "1m", "1w", "1mo"];
 let caps = null;
 let capsError = null;
 let flash = null;
@@ -114,7 +115,10 @@ function providerCard(p, rerender) {
     searchBtn.disabled = true;
     searchOut.append(el("div", { class: "notice" }, "Searching " + p.name + "..."));
     try {
-      const r = await getJSON("/api/providers/" + encodeURIComponent(p.name) + "/search?q=" + encodeURIComponent(q) + "&asset_class=" + encodeURIComponent(acSel.value));
+      const ac = acSel.value && !(acSel.selectedOptions[0] && acSel.selectedOptions[0].disabled) && p.name !== "fmp"
+        ? "&asset_class=" + encodeURIComponent(acSel.value)
+        : "";
+      const r = await getJSON("/api/providers/" + encodeURIComponent(p.name) + "/search?q=" + encodeURIComponent(q) + ac);
       clear(searchOut);
       const res = r.results || [];
       if (!res.length) {
@@ -308,6 +312,7 @@ function datasetTable(rerender) {
         el("a", { class: "btn small", href: "#/chart?ds=" + encodeURIComponent(d.id) }, "Chart"),
         el("button", { class: "btn small danger", type: "button", onclick: async () => {
           try { await api("/api/datasets/" + encodeURIComponent(d.id), { method: "DELETE" }); } catch (err) { wrap.prepend(errorBox(err)); return; }
+          forgetColumns(d.id);
           await refresh(); rerender();
         } }, "Delete")))));
   }

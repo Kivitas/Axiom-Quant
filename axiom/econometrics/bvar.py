@@ -39,6 +39,8 @@ from .var import cholesky_impact, fit_var, irf, lag_matrices
 
 def _scale_variances(Y: np.ndarray, p: int) -> np.ndarray:
     """AR(1) residual variance of each series (univariate OLS with constant) on the given data."""
+    if len(Y) <= 3:
+        raise ValueError("need at least 4 observations to estimate AR(1) scale variances")
     s2 = np.zeros(Y.shape[1])
     for j in range(Y.shape[1]):
         y = Y[:, j]
@@ -77,6 +79,8 @@ def minnesota_prior(
     (Sigma_ii * const_var, i.e. sd = 10 residual sd for the default: weakly informative)."""
     n = len(sigma2)
     d = float(n + 2) if d is None else float(d)
+    if d <= n + 1:
+        raise ValueError(f"d must be > n + 1 ({n + 1}) so the inverse-Wishart prior mean exists")
     k = n * p + 1
     b0 = np.zeros((k, n))
     b0[:n, :] = np.diag(np.broadcast_to(np.asarray(delta, float), (n,)))

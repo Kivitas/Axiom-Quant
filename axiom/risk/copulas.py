@@ -50,9 +50,14 @@ def t_logc(u: np.ndarray, rho: float, nu: float) -> np.ndarray:
 
 
 def clayton_logc(u: np.ndarray, theta: float) -> np.ndarray:
-    a, b = np.clip(u[:, 0], EPS, 1), np.clip(u[:, 1], EPS, 1)
-    s = a**-theta + b**-theta - 1.0
-    return np.log1p(theta) - (1 + theta) * (np.log(a) + np.log(b)) - (2 + 1 / theta) * np.log(s)
+    a, b = np.clip(u[:, 0], EPS, 1.0), np.clip(u[:, 1], EPS, 1.0)
+    log_a, log_b = np.log(a), np.log(b)
+    la, lb = -theta * log_a, -theta * log_b
+    mx = np.maximum(la, lb)
+    mn = np.minimum(la, lb)
+    # a^-th + b^-th - 1 = exp(mx) * (1 + exp(mn - mx) * (1 - exp(-mn)))
+    log_s = mx + np.log1p(np.exp(mn - mx) * (-np.expm1(-mn)))
+    return np.log1p(theta) - (1.0 + theta) * (log_a + log_b) - (2.0 + 1.0 / theta) * log_s
 
 
 # ------------------------------------------------------------------------------------------- fitting

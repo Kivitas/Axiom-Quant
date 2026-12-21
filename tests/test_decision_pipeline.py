@@ -11,10 +11,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from axiom.decide import audit as A
-from axiom.decide import pipeline as PL
-from axiom.decide import policy as P
-from axiom.decide.evidence import FEATURE_NAMES
+pytest.importorskip("torch")
+
+from axiom.decide import audit as A  # noqa: E402
+from axiom.decide import pipeline as PL  # noqa: E402
+from axiom.decide import policy as P  # noqa: E402
+from axiom.decide.evidence import FEATURE_NAMES  # noqa: E402
 
 FI = {n: i for i, n in enumerate(FEATURE_NAMES)}
 

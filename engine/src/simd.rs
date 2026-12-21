@@ -129,8 +129,8 @@ unsafe fn last_set_avx2(words: &[u64], upto: usize) -> Option<usize> {
 #[inline]
 pub fn first_set(avx2: bool, words: &[u64], from: usize) -> Option<usize> {
     #[cfg(target_arch = "x86_64")]
-    if avx2 {
-        // SAFETY: callers only pass avx2=true after `avx2_available()` returned true.
+    if avx2 && avx2_available() {
+        // SAFETY: `avx2_available()` just confirmed AVX2 support on this CPU.
         return unsafe { first_set_avx2(words, from) };
     }
     let _ = avx2;
@@ -140,7 +140,7 @@ pub fn first_set(avx2: bool, words: &[u64], from: usize) -> Option<usize> {
 #[inline]
 pub fn last_set(avx2: bool, words: &[u64], upto: usize) -> Option<usize> {
     #[cfg(target_arch = "x86_64")]
-    if avx2 {
+    if avx2 && avx2_available() {
         // SAFETY: see `first_set`.
         return unsafe { last_set_avx2(words, upto) };
     }
@@ -190,7 +190,7 @@ unsafe fn notional_sum_avx2(px: &[u32], qty: &[u32]) -> (u64, u64) {
 
 pub fn notional_sum(avx2: bool, px: &[u32], qty: &[u32]) -> (u64, u64) {
     #[cfg(target_arch = "x86_64")]
-    if avx2 {
+    if avx2 && avx2_available() {
         // SAFETY: see `first_set`.
         return unsafe { notional_sum_avx2(px, qty) };
     }

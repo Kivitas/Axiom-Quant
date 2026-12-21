@@ -1099,22 +1099,28 @@ def a_walkforward(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     frows, oos_all, is_best, oos_best, oos_mean_cfg = [], [], [], [], []
     for fi, (tr, te) in enumerate(folds, 1):
         is_sr = np.array([sharpe_of(R[tr, j], ppy) for j in range(K)])
-        sel = int(np.nanargmax(np.where(np.isfinite(is_sr), is_sr, -np.inf)))
+        sel = int(np.nanargmax(np.where(np.isfinite(is_sr), is_sr, -np.inf))) if np.isfinite(is_sr).any() else 0
         oos_sr = sharpe_of(R[te, sel], ppy)
         all_oos = np.array([sharpe_of(R[te, j], ppy) for j in range(K)])
         oos_all.append(R[te, sel])
         is_best.append(float(is_sr[sel]))
         oos_best.append(oos_sr)
-        oos_mean_cfg.append(float(np.nanmean(all_oos)))
+        oos_mean_cfg.append(float(np.nanmean(all_oos)) if np.isfinite(all_oos).any() else float("nan"))
         frows.append([fi, f"{tr[0]}..{tr[-1]}" + (" (+ others)" if p["scheme"] == "purged_kfold" else ""), f"{te[0]}..{te[-1]}",
-                      json.dumps(cfgs[sel][0]), float(is_sr[sel]), oos_sr, float(np.nanmean(all_oos)), float(np.nanmedian(all_oos))])
+                      json.dumps(cfgs[sel][0]), float(is_sr[sel]), oos_sr,
+                      float(np.nanmean(all_oos)) if np.isfinite(all_oos).any() else float("nan"),
+                      float(np.nanmedian(all_oos)) if np.isfinite(all_oos).any() else float("nan")])
     pooled = np.concatenate(oos_all)
     pooled_sr = sharpe_of(pooled, ppy)
-    mean_is, mean_oos = float(np.nanmean(is_best)), float(np.nanmean(oos_best))
+    mean_is = float(np.nanmean(is_best)) if np.isfinite(is_best).any() else float("nan")
+    mean_oos = float(np.nanmean(oos_best)) if np.isfinite(oos_best).any() else float("nan")
     mom = val.sharpe_moments(pooled)
     ntr = K + p["prior_trials"]
     is_all = np.array([sharpe_of(R[:, j], ppy) for j in range(K)])
-    var_tr = float(np.nanvar(is_all / math.sqrt(ppy), ddof=1)) if K > 1 else 1.0 / len(pooled)  # per-period variance of trial Sharpes
+    var_tr = (float(np.nanvar(is_all / math.sqrt(ppy), ddof=1))
+              if K > 1 and int(np.isfinite(is_all).sum()) > 1 else 1.0 / len(pooled))  # per-period variance of trial Sharpes
+    if not math.isfinite(var_tr):
+        var_tr = 1.0 / len(pooled)
     dsr = val.deflated_sharpe(mom["sr"], len(pooled), ntr, max(var_tr, 1e-12), mom["skew"], mom["kurt"])
     pbo = None
     if K >= 2 and n >= 8 * 20:
@@ -1129,10 +1135,10 @@ def a_walkforward(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         "mean out-of-sample Sharpe of the selected configuration (ann.)": mean_oos,
         "pooled out-of-sample Sharpe (ann.)": pooled_sr,
         "degradation: in-sample minus out-of-sample Sharpe": mean_is - mean_oos,
-        "mean out-of-sample Sharpe of ALL configurations (ann.)": float(np.nanmean(oos_mean_cfg)),
+        "mean out-of-sample Sharpe of ALL configurations (ann.)": float(np.nanmean(oos_mean_cfg)) if np.isfinite(oos_mean_cfg).any() else float("nan"),
         "deflated Sharpe of the pooled out-of-sample returns": dsr["dsr"],
         "probability of backtest overfitting (CSCV, S=8)": pbo})
-    best_full = int(np.nanargmax(np.where(np.isfinite(is_all), is_all, -np.inf)))
+    best_full = int(np.nanargmax(np.where(np.isfinite(is_all), is_all, -np.inf))) if np.isfinite(is_all).any() else 0
     cfg_tab = _tab("All configurations (full-sample Sharpe; for reference only: selecting on it is the overfitting this test warns about)",
                    ["configuration", "full-sample Sharpe (ann.)"], [[json.dumps(cfgs[j][0]), float(is_all[j])] for j in range(K)])
     series = [_ser("In-sample vs out-of-sample Sharpe of the selected configuration by fold", {"in-sample": is_best, "out-of-sample": oos_best},

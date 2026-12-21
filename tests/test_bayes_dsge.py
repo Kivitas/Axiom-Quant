@@ -3,16 +3,17 @@
 All data are simulated; every statistical check is seeded and uses standard-error based tolerances.
 """
 
-import jax
-import jax.numpy as jnp
 import numpy as np
 import pytest
 from scipy.stats import multivariate_normal as mvn
 
-from axiom.bayes import diagnostics as dg
-from axiom.bayes import hmc as H
-from axiom.bayes import nuts as N
-from axiom.macro import dsge as D
+jax = pytest.importorskip("jax")
+jnp = pytest.importorskip("jax.numpy")
+
+from axiom.bayes import diagnostics as dg  # noqa: E402
+from axiom.bayes import hmc as H  # noqa: E402
+from axiom.bayes import nuts as N  # noqa: E402
+from axiom.macro import dsge as D  # noqa: E402
 
 TH0 = np.array([1.5, 0.15, 1.5, 0.125, 0.7, 0.6, 0.5, 0.4, 0.5, 0.15, 0.15, 0.5, 2.5, 2.0])
 

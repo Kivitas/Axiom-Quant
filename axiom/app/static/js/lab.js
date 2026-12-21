@@ -142,17 +142,20 @@ async function renderLab(root) {
     const paramsHost = el("div", { class: "row", style: "margin-top:8px" });
     let pf = paramFields([]);
     const runBtn = el("button", { class: "btn primary", type: "submit", "data-testid": "run-sim" }, real ? "Run simulation on this data" : "Run simulation");
+    let colReq = 0;
     function drawPanel() {
       if (!real) return;
+      const mine = ++colReq;
       clear(dataPanel);
       const d = store.datasets.find((x) => x.id === dsSel.value);
       const p = d && (Array.isArray(d.provenance) ? d.provenance[0] : d.provenance);
       dataPanel.append(el("h3", null, "Data panel (real series, provenance)"), provBadge(p));
       clear(colSel);
       datasetColumns(dsSel.value).then((cols) => {
+        if (mine !== colReq) return;
         clear(colSel);
         colSel.append(...cols.map((c) => el("option", { value: c }, c)));
-      }).catch((e) => dataPanel.append(errorBox(e)));
+      }).catch((e) => { if (mine === colReq) dataPanel.append(errorBox(e)); });
     }
     function drawParams() {
       clear(paramsHost);

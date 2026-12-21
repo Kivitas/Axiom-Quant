@@ -190,6 +190,8 @@ def brier_binary(p, y) -> float:
     y = _binary(y)
     if len(p) != len(y):
         raise ValueError("length mismatch")
+    if not np.all(np.isfinite(p)) or p.min() < 0.0 or p.max() > 1.0:
+        raise ValueError("probabilities must be finite and in [0, 1]")
     return float(np.mean((p - y) ** 2))
 
 
@@ -283,6 +285,12 @@ def risk_at_coverage(confidence, loss, coverage: float) -> float | None:
     """Risk of the most confident ``ceil(coverage * n)`` examples (ties broken by the stable order)."""
     c = np.asarray(confidence, float)
     l = np.asarray(loss, float)
+    if c.size == 0 or c.shape != l.shape:
+        raise ValueError("empty or mismatched inputs")
+    if not np.all(np.isfinite(c)) or not np.all(np.isfinite(l)):
+        raise ValueError("confidence and loss must be finite")
+    if not math.isfinite(coverage) or not 0.0 <= coverage <= 1.0:
+        raise ValueError("coverage must be in [0, 1]")
     k = int(math.ceil(coverage * len(c) - 1e-12))
     if k < 1:
         return None
@@ -297,6 +305,8 @@ def conformal_quantile(scores, alpha: float) -> float:
     n = len(s)
     if n == 0:
         raise ValueError("empty calibration set")
+    if not math.isfinite(alpha) or alpha < 0.0 or alpha >= 1.0:
+        raise ValueError("alpha must be in [0, 1)")
     k = math.ceil((n + 1) * (1 - alpha))
     return math.inf if k > n else float(s[max(k, 1) - 1])
 

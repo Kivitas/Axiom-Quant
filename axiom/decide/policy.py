@@ -85,8 +85,8 @@ class UtilityPolicy:
         self.constraints = constraints or Constraints()
         if not 0.0 <= min_confidence <= 1.0:
             raise ValueError("min_confidence must be in [0, 1]")
-        if not (fallback == "hold" or isinstance(fallback, (int, float))):
-            raise ValueError("fallback must be 'hold' or a number")
+        if not (fallback == "hold" or (isinstance(fallback, (int, float)) and not isinstance(fallback, bool) and math.isfinite(float(fallback)))):
+            raise ValueError("fallback must be 'hold' or a finite number")
         self.min_confidence = float(min_confidence)
         self.fallback = fallback
         self.initial = float(initial_position)
@@ -115,7 +115,11 @@ class UtilityPolicy:
         blocked: list[str] = []
         for k in self.constraints.required_evidence:
             v = evidence.get(k, float("nan"))
-            if v is None or not math.isfinite(float(v)):
+            try:
+                ok_v = v is not None and not isinstance(v, bool) and math.isfinite(float(v))
+            except (TypeError, ValueError):
+                ok_v = False
+            if not ok_v:
                 blocked.append(f"missing required evidence '{k}'")
         if p.shape != (self.payoff.shape[1],) or not np.isfinite(p).all() or abs(p.sum() - 1.0) > 1e-6:
             blocked.append("engine probabilities are not a finite distribution over the task's states")
@@ -143,6 +147,8 @@ def combine(decisions: Sequence[Decision], prev: float | None, initial: float = 
 
     EXECUTE only if every sub-decision executes; any BLOCKED -> BLOCKED; otherwise ABSTAIN. A non-executing sub-decision
     already carries its own fallback position as its target, so the minimum is taken over those too."""
+    if not decisions:
+        raise ValueError("decisions must not be empty")
     tgt = min(d.target for d in decisions)
     if any(d.outcome == BLOCKED for d in decisions):
         out = BLOCKED

@@ -103,7 +103,12 @@ def _rma_core(x: np.ndarray, n: int) -> np.ndarray:
         return out
     out[n - 1] = x[:n].mean()
     for i in range(n, len(x)):
-        out[i] = (out[i - 1] * (n - 1) + x[i]) / n
+        if not np.isfinite(x[i]):
+            out[i] = out[i - 1]
+        elif not np.isfinite(out[i - 1]):
+            out[i] = x[i]
+        else:
+            out[i] = (out[i - 1] * (n - 1) + x[i]) / n
     return out
 
 
@@ -141,6 +146,8 @@ def bollinger(close: Any, n: int = 20, k: float = 2.0) -> tuple[np.ndarray, np.n
 
 
 def true_range(high: np.ndarray, low: np.ndarray, close: np.ndarray) -> np.ndarray:
+    if len(high) == 0:
+        return _nan(0)
     pc = np.concatenate([[NAN], close[:-1]])
     tr = np.fmax(np.fmax(high - low, np.abs(high - pc)), np.abs(low - pc))
     tr[0] = high[0] - low[0]
@@ -217,6 +224,8 @@ def vwap(high: Any, low: Any, close: Any, volume: Any, groups: np.ndarray | None
 
 def rolling_vol(close: Any, n: int = 20, periods_per_year: int = 252) -> np.ndarray:
     c = _f(close)
+    if len(c) == 0:
+        return _nan(0)
     if np.any(c[np.isfinite(c)] <= 0):
         raise InvalidInputError("rolling_vol needs strictly positive prices (log returns)")
     with np.errstate(invalid="ignore"):

@@ -72,6 +72,8 @@ class AR1Gaussian:
     name = "ar1_gauss"
 
     def __init__(self, c: float = 0.0, phi: float = 0.9, sigma: float = 1.0):
+        if abs(phi) >= 1.0:
+            raise ValueError("AR1Gaussian requires |phi| < 1 for stationarity")
         self.c, self.phi, self.sigma = c, phi, sigma
 
     def simulate(self, n: int, rng: np.random.Generator, burn: int = 300) -> dict:
@@ -97,6 +99,8 @@ class ArGarchT:
     def __init__(self, phi: float = 0.2, omega: float = 0.02, a: float = 0.10, b: float = 0.88, nu: float = 5.0):
         if a + b >= 1:
             raise ValueError("need a+b<1")
+        if nu <= 2.0:
+            raise ValueError("need nu>2")
         self.phi, self.omega, self.a, self.b, self.nu = phi, omega, a, b, nu
 
     def _z(self, rng, size):

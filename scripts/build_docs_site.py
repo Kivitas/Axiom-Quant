@@ -649,22 +649,41 @@ class Site:
         shots = sorted(p.name for p in FIG_DIR.glob("app_*.png"))
         figs = []
         for name in shots:
-            mm = re.match(r"app_(.*?)_mock_fixture_(\d+)\.png$", name)
-            label = mm.group(1).replace("_", " ") if mm else name
-            width = mm.group(2) if mm else ""
+            mm_mock = re.match(r"app_(.*?)_mock_fixture_(\d+)\.png$", name)
+            mm_real = re.match(r"app_v3_realserver_testfile_(.*?)_(\d+)\.png$", name)
+            mm_cur = re.match(r"app_current_(.*?)_(\d+_.*)\.png$", name)
+            if mm_mock:
+                label = mm_mock.group(1).replace("_", " ")
+                width = mm_mock.group(2)
+                caption = f"{label.capitalize()}, {width} px wide: {MOCK_CAPTION}"
+                alt = f"Dashboard screenshot, {label}, {width} px wide ({MOCK_CAPTION})"
+            elif mm_real:
+                label = mm_real.group(1).replace("_", " ")
+                width = mm_real.group(2)
+                note = "real FastAPI server with uploaded seeded RNG test CSV (not market data)"
+                caption = f"{label.capitalize()}, {width} px wide: {note}"
+                alt = f"Dashboard screenshot, {label}, {width} px wide ({note})"
+            elif mm_cur:
+                label = (mm_cur.group(1) + " " + mm_cur.group(2)).replace("_", " ")
+                note = "real FastAPI server with uploaded seeded RNG test CSV (not market data)"
+                caption = f"{label.capitalize()}: {note}"
+                alt = f"Dashboard screenshot, {label} ({note})"
+            else:
+                label = name.removeprefix("app_").removesuffix(".png").replace("_", " ")
+                note = "seeded test data (not market data)"
+                caption = f"{label.capitalize()}: {note}"
+                alt = f"Dashboard screenshot, {label} ({note})"
             self.used_figs.add(name)
             size = png_size(FIG_DIR / name)
             dims = f" width=\"{size[0]}\" height=\"{size[1]}\"" if size else ""
-            alt = f"Dashboard screenshot, {label}, {width} px wide ({MOCK_CAPTION})"
             figs.append(f"<figure><img src=\"figures/{name}\" alt=\"{html.escape(alt)}\"{dims} loading=\"lazy\" "
-                        f"decoding=\"async\"><figcaption>{html.escape(label.capitalize())}, {width} px wide: "
-                        f"{MOCK_CAPTION}</figcaption></figure>")
+                        f"decoding=\"async\"><figcaption>{html.escape(caption)}</figcaption></figure>")
         body = ("<h1 id=\"app-guide\">App guide</h1>" + guide +
                 "<p>The app shows only data from your own provider key or your own uploaded files; read the "
                 "<a href=\"data-policy.html\">data policy</a>.</p>"
                 "<h2 id=\"screenshots\">Screenshots</h2>"
-                f"<div class=\"note\">Every screenshot below is a <strong>{MOCK_CAPTION}</strong>: it was taken "
-                "against a test mock server to document the interface contract. It is not market data and not a result.</div>"
+                "<div class=\"note\">None of the screenshots below show real market data. Mock-fixture shots were taken "
+                "against a contract test server; real-server shots use uploaded files of seeded random numbers.</div>"
                 f"<div class=\"shots\">{''.join(figs)}</div>")
         self.page("app.html", "App guide", body, "app.html", "How to run the dashboard.")
 

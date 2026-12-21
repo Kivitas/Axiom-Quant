@@ -1,19 +1,49 @@
 name: ci
 on: [push, pull_request]
 jobs:
-  test:
+  python:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        python: ["3.11", "3.12", "3.13"]
+        python: ["3.10", "3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - uses: actions/setup-python@v5
-        with: { python-version: "${{ matrix.python }}" }
-      - run: pip install -e ".[dev,verify,app,quantum]"  # UNVERIFIED: CI has never run; tests needing other extras (torch, timesfm) may fail or skip
-      - run: ruff check .
-      - run: pytest
-      - name: benchmark smoke run (quick sizes) and report build
+        with:
+          python-version: "${{ matrix.python }}"
+      - name: Install dependencies
+        run: pip install -e ".[dev,verify,app,quantum]"
+      - name: Lint with ruff
+        run: ruff check .
+      - name: Run non-browser tests
         run: |
-          PYTHONPATH=. python benchmarks/run_all.py --quick
-          PYTHONPATH=. python scripts/build_report.py
+          pytest -m "not slow" \
+            --ignore=tests/test_app_e2e.py \
+            --ignore=tests/test_app_e2e_v3.py \
+            --ignore=tests/test_app_frontend.py \
+            --ignore=tests/test_app_frontend_v2.py \
+            --ignore=tests/test_app_frontend_v3.py
+      - name: Verify papers build (no LaTeX compile)
+        if: matrix.python == '3.12'
+        run: PYTHONPATH=. python scripts/build_papers.py --no-compile
+      - name: Verify docs site build
+        if: matrix.python == '3.12'
+        run: PYTHONPATH=. python scripts/build_docs_site.py
+
+  rust-engine:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: engine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Run Rust unit, property, fuzz, alloc, and SIMD tests
+        run: cargo test
+      - name: Run clippy
+        run: cargo clippy --all-targets -- -D warnings

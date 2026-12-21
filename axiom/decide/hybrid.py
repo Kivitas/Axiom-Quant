@@ -213,7 +213,7 @@ class ArloHybrid:
 
     @classmethod
     def load(cls, path: str | Path) -> ArloHybrid:
-        ck = torch.load(path, map_location="cpu", weights_only=False)
+        ck = torch.load(path, map_location="cpu", weights_only=True)
         dec = ArloDecider(ArloConfig(**ck["cfg"]), ck["task"], ck["n_classes"], None, ck["train_bank"])
         dec.load_state_dict(ck["state_dict"])
         h = cls(dec, Tolerances(**ck["tolerances"]))

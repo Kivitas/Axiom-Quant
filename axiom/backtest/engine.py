@@ -129,8 +129,12 @@ def run_backtest(
     constraints: Constraints | None = None,
     check_causal: bool = True,
     n_causal_checks: int = 6,
+    periods: float = TRADING_DAYS,
 ) -> BacktestResult:
-    """Run a backtest. ``returns``: DataFrame/Series of simple returns (no NaN). ``rf``: scalar per-period or a Series/array."""
+    """Run a backtest. ``returns``: DataFrame/Series of simple returns (no NaN). ``rf``: scalar per-period or a Series/array.
+
+    ``periods`` is the annualisation factor used to convert annual ``CostModel.borrow_spread`` to a per-period rate.
+    """
     costs = costs or CostModel()
     constraints = constraints or Constraints()
     R = _as_panel(returns)
@@ -145,9 +149,11 @@ def run_backtest(
     H = np.zeros((T, N))
     H[1:] = W[:-1]  # position held over day t is decided at the close of t-1
     net_pos = H.sum(axis=1)
-    borrow_daily = costs.borrow_spread / TRADING_DAYS
+    borrow_daily = costs.borrow_spread / float(periods)
     g = (H * Rv).sum(axis=1) + (1.0 - net_pos) * rfa - borrow_daily * np.maximum(net_pos - 1.0, 0.0)
-    D = H * (1.0 + Rv) / (1.0 + g)[:, None]  # drifted weights at the close of day t (before the trade at t)
+    denom = 1.0 + g
+    safe_denom = np.where(denom > 0.0, denom, 1.0)[:, None]
+    D = np.where((denom > 0.0)[:, None], H * (1.0 + Rv) / safe_denom, 0.0)  # drifted weights before the trade at t
     dW = W - D
     to = np.abs(dW).sum(axis=1)
     trade_cost = costs.cost_bps / 1e4 * to + costs.impact * (dW**2).sum(axis=1)
@@ -210,17 +216,25 @@ def max_drawdown(returns) -> float:
     """Maximum drawdown (positive fraction) of the compounded equity curve."""
     eq = np.cumprod(1.0 + np.asarray(returns, dtype=float))
     peak = np.maximum.accumulate(np.concatenate([[1.0], eq]))[1:]
-    return float(np.max(1.0 - eq / peak))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        dd = np.where(peak > 0.0, 1.0 - eq / peak, 1.0)
+    return float(np.max(dd))
 
 
 def performance_stats(net, rf=0.0, periods: int = TRADING_DAYS) -> dict:
-    """Annualised statistics of net returns. Sharpe uses excess returns ``net - rf`` and a HAC standard error."""
+    """Annualised statistics of net returns. ``ann_vol`` is the sample std of ``net``; Sharpe uses excess returns ``net - rf`` and a HAC standard error."""
     net = np.asarray(net, dtype=float)
     rfa = np.full_like(net, float(rf)) if np.isscalar(rf) else np.asarray(rf, dtype=float)
     ex = net - rfa
     T = len(net)
-    cagr = float(np.prod(1.0 + net) ** (periods / T) - 1.0)
-    vol = float(net.std(ddof=1) * np.sqrt(periods))
+    eq_end = float(np.prod(1.0 + net))
+    if eq_end > 0.0:
+        cagr = float(eq_end ** (periods / T) - 1.0)
+    elif eq_end == 0.0:
+        cagr = -1.0
+    else:
+        cagr = float("nan")
+    vol = float(net.std(ddof=1) * np.sqrt(periods)) if T > 1 else float("nan")
     sr, se = sharpe_hac_se(ex)
     mdd = max_drawdown(net)
     return {

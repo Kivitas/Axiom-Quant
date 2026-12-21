@@ -37,7 +37,7 @@ unsafe impl<T: Send, const B: bool> Sync for Mpmc<T, B> {}
 impl<T, const B: bool> Mpmc<T, B> {
     /// Capacity rounded up to a power of two (minimum 2).
     pub fn new(cap: usize) -> Self {
-        let cap = cap.max(2).next_power_of_two();
+        let cap = cap.max(2).checked_next_power_of_two().expect("mpmc capacity overflow");
         let buf: Vec<_> = (0..cap)
             .map(|i| Cell { seq: AtomicUsize::new(i), data: UnsafeCell::new(MaybeUninit::uninit()) })
             .collect();

@@ -66,14 +66,17 @@ def quasi_diag(link: np.ndarray) -> list[int]:
 
 
 def _ivp(cov: np.ndarray) -> np.ndarray:
-    iv = 1.0 / np.diag(cov)
+    diag = np.diag(cov)
+    if np.any(diag <= 0):
+        raise ValueError("covariance diagonal variances must be strictly positive")
+    iv = 1.0 / diag
     return iv / iv.sum()
 
 
 def cluster_variance(cov: np.ndarray, items: list[int]) -> float:
     sub = cov[np.ix_(items, items)]
     w = _ivp(sub)
-    return float(w @ sub @ w)
+    return max(float(w @ sub @ w), 0.0)
 
 
 def hrp_weights(cov: np.ndarray, method: str = "single") -> dict:
@@ -94,7 +97,7 @@ def hrp_weights(cov: np.ndarray, method: str = "single") -> dict:
             h = len(g) // 2
             left, right = g[:h], g[h:]
             vl, vr = cluster_variance(cov, left), cluster_variance(cov, right)
-            alpha = 1.0 - vl / (vl + vr)
+            alpha = 0.5 if vl + vr <= 0 else 1.0 - vl / (vl + vr)
             w[left] *= alpha
             w[right] *= 1.0 - alpha
             nxt += [left, right]
@@ -108,6 +111,8 @@ def herc_weights(cov: np.ndarray, n_clusters: int, method: str = "ward") -> dict
     n = len(cov)
     if not 1 <= n_clusters <= n:
         raise ValueError("n_clusters must be in [1, N]")
+    if n == 1:
+        return {"w": np.ones(1), "link": None, "clusters": [[0]]}
     link = linkage_from_cov(cov, method)
 
     def leaves(node: int) -> list[int]:
@@ -129,7 +134,7 @@ def herc_weights(cov: np.ndarray, n_clusters: int, method: str = "ward") -> dict
         items = leaves(node)
         sub = cov[np.ix_(items, items)]
         wi = risk_parity(sub) if len(items) > 1 else np.ones(1)
-        inner[node] = (items, wi, float(wi @ sub @ wi))
+        inner[node] = (items, wi, max(float(wi @ sub @ wi), 0.0))
 
     def allocate(node: int, weight: float) -> None:
         if node in inner:
@@ -139,7 +144,7 @@ def herc_weights(cov: np.ndarray, n_clusters: int, method: str = "ward") -> dict
         r = link[node - n]
         a, b = int(r[0]), int(r[1])
         va, vb = _subtree_var(a), _subtree_var(b)
-        alpha = 1.0 - va / (va + vb)
+        alpha = 0.5 if va + vb <= 0 else 1.0 - va / (va + vb)
         allocate(a, weight * alpha)
         allocate(b, weight * (1.0 - alpha))
 
@@ -149,7 +154,7 @@ def herc_weights(cov: np.ndarray, n_clusters: int, method: str = "ward") -> dict
             return inner[node][2]
         sub = cov[np.ix_(items, items)]
         wi = _ivp(sub)
-        return float(wi @ sub @ wi)
+        return max(float(wi @ sub @ wi), 0.0)
 
     allocate(2 * n - 2, 1.0)
     return {"w": w, "link": link, "clusters": [inner[k][0] for k in frontier]}

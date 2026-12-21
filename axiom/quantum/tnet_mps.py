@@ -140,13 +140,19 @@ def dmrg(n: int, J: float, h: float, chi: int, n_sweeps: int = 6, seed: int = 0,
         theta = v.reshape(theta0.shape)
         m = theta.reshape(a * 2, 2 * g)
         u, s, vt = np.linalg.svd(m, full_matrices=False)
-        keep = min(chi, int(np.sum(s > 1e-14 * s[0])))
-        tw = float(np.sum(s[keep:] ** 2))
-        s = s[:keep]
-        nrm = np.linalg.norm(s)
-        s = s / nrm
-        p = s**2
-        ent[i] = float(-(p * np.log(p)).sum())
+        if s[0] == 0.0:
+            keep = 1
+            tw = 0.0
+            s = np.zeros(1)
+            ent[i] = 0.0
+        else:
+            keep = min(chi, max(1, int(np.sum(s > 1e-14 * s[0]))))
+            tw = float(np.sum(s[keep:] ** 2))
+            s = s[:keep]
+            nrm = np.linalg.norm(s)
+            s = s / nrm
+            p = s**2
+            ent[i] = float(-(p * np.log(p)).sum())
         trunc[i] = tw
         u, vt = u[:, :keep], vt[:keep]
         if direction == "R":

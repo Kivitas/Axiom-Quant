@@ -63,7 +63,7 @@ def support_enumeration(A: np.ndarray, B: np.ndarray, tol: float = 1e-9) -> list
                 N[:k, :k] = B[np.ix_(I, J)].T
                 N[:k, k] = -1.0
                 N[k, :k] = 1.0
-                if abs(np.linalg.det(M)) < 1e-12 or abs(np.linalg.det(N)) < 1e-12:
+                if np.linalg.matrix_rank(M) < k + 1 or np.linalg.matrix_rank(N) < k + 1:
                     continue
                 sy = np.linalg.solve(M, rhs)
                 sx = np.linalg.solve(N, rhs)
@@ -204,8 +204,8 @@ def gm_quotes(theta: float, mu: float, v_low: float, v_high: float) -> tuple[flo
     ps_h, ps_l = (1 - mu) / 2, mu + (1 - mu) / 2
     p_buy = theta * pb_h + (1 - theta) * pb_l
     p_sell = theta * ps_h + (1 - theta) * ps_l
-    ask = v_low + (v_high - v_low) * theta * pb_h / p_buy
-    bid = v_low + (v_high - v_low) * theta * ps_h / p_sell
+    ask = v_low + (v_high - v_low) * theta * pb_h / p_buy if p_buy > 0.0 else float(v_low)
+    bid = v_low + (v_high - v_low) * theta * ps_h / p_sell if p_sell > 0.0 else float(v_high)
     return float(bid), float(ask)
 
 
@@ -221,8 +221,13 @@ def gm_simulate(n_paths: int, n_steps: int, theta0: float, mu: float, v_low: flo
     informed_draw = rng.random((n_steps, n_paths)) < mu
     coin = rng.random((n_steps, n_paths)) < 0.5  # uninformed: True = buy
     for t in range(n_steps):
-        bid = v_low + (v_high - v_low) * (theta * (1 - mu) / 2) / (theta * (1 - mu) / 2 + (1 - theta) * (mu + (1 - mu) / 2))
-        ask = v_low + (v_high - v_low) * (theta * (mu + (1 - mu) / 2)) / (theta * (mu + (1 - mu) / 2) + (1 - theta) * (1 - mu) / 2)
+        ps_num = theta * (1 - mu) / 2
+        ps_den = ps_num + (1 - theta) * (mu + (1 - mu) / 2)
+        pb_num = theta * (mu + (1 - mu) / 2)
+        pb_den = pb_num + (1 - theta) * (1 - mu) / 2
+        with np.errstate(divide="ignore", invalid="ignore"):
+            bid = v_low + (v_high - v_low) * np.where(ps_den > 0.0, ps_num / np.where(ps_den > 0.0, ps_den, 1.0), 1.0)
+            ask = v_low + (v_high - v_low) * np.where(pb_den > 0.0, pb_num / np.where(pb_den > 0.0, pb_den, 1.0), 0.0)
         buy = np.where(informed_draw[t], high, coin[t])
         price = np.where(buy, ask, bid)
         buy_profit.append((price - v)[buy])   # MM profit per unit when customer buys: ask - V
@@ -231,7 +236,8 @@ def gm_simulate(n_paths: int, n_steps: int, theta0: float, mu: float, v_low: flo
         n_sell += int((~buy).sum())
         like_h = np.where(buy, mu + (1 - mu) / 2, (1 - mu) / 2)
         like_l = np.where(buy, (1 - mu) / 2, mu + (1 - mu) / 2)
-        new_theta = theta * like_h / (theta * like_h + (1 - theta) * like_l)
+        denom = theta * like_h + (1 - theta) * like_l
+        new_theta = np.where(denom > 0.0, theta * like_h / np.where(denom > 0.0, denom, 1.0), theta)
         old_mid_price = v_low + (v_high - v_low) * theta
         incr.append((v_low + (v_high - v_low) * new_theta - old_mid_price))
         theta = new_theta
@@ -241,13 +247,16 @@ def gm_simulate(n_paths: int, n_steps: int, theta0: float, mu: float, v_low: flo
     th = np.array(theta_hist)
     return {
         "bid0": first_bid, "ask0": first_ask,
-        "mm_profit_on_buys": float(bp.mean()), "mm_profit_on_buys_se": float(bp.std() / np.sqrt(bp.size)),
-        "mm_profit_on_sells": float(sp.mean()), "mm_profit_on_sells_se": float(sp.std() / np.sqrt(sp.size)),
+        "mm_profit_on_buys": float(bp.mean()) if bp.size else float("nan"),
+        "mm_profit_on_buys_se": float(bp.std() / np.sqrt(bp.size)) if bp.size else float("nan"),
+        "mm_profit_on_sells": float(sp.mean()) if sp.size else float("nan"),
+        "mm_profit_on_sells_se": float(sp.std() / np.sqrt(sp.size)) if sp.size else float("nan"),
         "price_increment_mean": float(inc.mean()), "price_increment_se": float(inc.std() / np.sqrt(inc.size)),
         "belief_mean_high": float(th[:, high].mean(axis=1)[-1]) if high.any() else float("nan"),
         "belief_mean_low": float(th[:, ~high].mean(axis=1)[-1]) if (~high).any() else float("nan"),
-        "belief_path_high": th[:, high].mean(axis=1).tolist(), "belief_path_low": th[:, ~high].mean(axis=1).tolist(),
-        "frac_buy": n_buy / (n_buy + n_sell),
+        "belief_path_high": th[:, high].mean(axis=1).tolist() if high.any() else [],
+        "belief_path_low": th[:, ~high].mean(axis=1).tolist() if (~high).any() else [],
+        "frac_buy": n_buy / (n_buy + n_sell) if (n_buy + n_sell) > 0 else float("nan"),
     }
 
 
@@ -365,8 +374,8 @@ def simulate_zi_lob(cfg: ZIConfig) -> dict:
                 na += 1
                 if p < ba:
                     ba = p
-        elif r < wl + wm + wi or r >= wl + wm + wi + wc:  # market order (noise or informed)
-            informed = r >= wl + wm and r < wl + wm + wi
+        elif r < wl + wm + wi:  # market order (noise or informed)
+            informed = r >= wl + wm
             if informed:
                 mid_now = 0.5 * (bb + ba)
                 if abs(f - mid_now) < 0.5:
@@ -386,7 +395,7 @@ def simulate_zi_lob(cfg: ZIConfig) -> dict:
                 flow[t] = -1.0
                 while bidq[bb] == 0:
                     bb -= 1
-        else:  # cancel a uniformly chosen resting order
+        elif wc > 0.0:  # cancel a uniformly chosen resting order
             j = int(u[t, 1] * (nb + na))
             if j < nb and nb > 1:
                 p = int(np.searchsorted(np.cumsum(bidq), j, side="right"))
@@ -413,7 +422,15 @@ def stylized_facts(mid: np.ndarray, flow: np.ndarray, block: int = 50, max_lag: 
 
     def acf(x, k):
         x = x - x.mean()
-        return float(np.dot(x[:-k], x[k:]) / np.dot(x, x))
+        den = float(np.dot(x, x))
+        if den == 0.0:
+            return 0.0
+        return float(np.dot(x[:-k], x[k:]) / den)
+
+    def safe_corr(a, b):
+        if len(a) <= 1 or np.std(a) == 0.0 or np.std(b) == 0.0:
+            return float("nan")
+        return float(np.corrcoef(a, b)[0, 1])
 
     kurt = float(np.mean((r - r.mean()) ** 4) / np.var(r) ** 2 - 3) if r.std() > 0 else float("nan")
     signs = flow[flow != 0]
@@ -424,8 +441,8 @@ def stylized_facts(mid: np.ndarray, flow: np.ndarray, block: int = 50, max_lag: 
         "acf_ret": [acf(r, k) for k in range(1, max_lag + 1)],
         "acf_abs_ret": [acf(np.abs(r), k) for k in range(1, max_lag + 1)],
         "acf_sign": [acf(signs, k) for k in range(1, max_lag + 1)] if len(signs) > max_lag + 2 else [],
-        "ret_flow_corr": float(np.corrcoef(r, fb[1 : n + 1])[0, 1]) if n > 3 else float("nan"),
-        "ret_nextflow_corr": float(np.corrcoef(r[:-1], fb[2 : n + 1])[0, 1]) if n > 4 else float("nan"),
-        "ret_lead_flow_corr": float(np.corrcoef(fb[1:n], r[1:])[0, 1]) if n > 4 else float("nan"),
-        "conf95_acf": float(1.96 / np.sqrt(n)),
+        "ret_flow_corr": safe_corr(r, fb[1 : n + 1]) if n > 3 else float("nan"),
+        "ret_nextflow_corr": safe_corr(r[:-1], fb[2 : n + 1]) if n > 4 else float("nan"),
+        "ret_lead_flow_corr": safe_corr(fb[1:n], r[1:]) if n > 4 else float("nan"),
+        "conf95_acf": float(1.96 / np.sqrt(n)) if n > 0 else float("nan"),
     }

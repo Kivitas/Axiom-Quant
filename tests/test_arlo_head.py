@@ -6,10 +6,11 @@ import math
 
 import numpy as np
 import pytest
-import torch
 
-from axiom.decide import metrics as M
-from axiom.decide.arlo_head import (
+torch = pytest.importorskip("torch")
+
+from axiom.decide import metrics as M  # noqa: E402
+from axiom.decide.arlo_head import (  # noqa: E402
     Arlo,
     ArloConfig,
     ArloDecider,
@@ -19,9 +20,9 @@ from axiom.decide.arlo_head import (
     masked_mean_pool,
     softmax_np,
 )
-from axiom.decide.encoders import NumericTokenEncoder, Renderer
-from axiom.decide.evidence import FEATURE_NAMES
-from axiom.decide.hybrid import ArloHybrid, NotValidatedError, Tolerances
+from axiom.decide.encoders import NumericTokenEncoder, Renderer  # noqa: E402
+from axiom.decide.evidence import FEATURE_NAMES  # noqa: E402
+from axiom.decide.hybrid import ArloHybrid, NotValidatedError, Tolerances  # noqa: E402
 
 D = 16
 

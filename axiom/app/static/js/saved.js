@@ -23,7 +23,7 @@ function params() {
 
 export function marksFor(save) {
   const resp = save.response || {};
-  const prov = [].concat(resp.provenance || []);
+  const prov = [].concat(save.provenance || resp.provenance || []);
   const real = save.kind === "strategy_test" || prov.some((p) => p && p.kind === "simulation" && p.on_real_data);
   const marks = [];
   const base = save.watermark || resp.watermark || SIM_MARK;
@@ -48,7 +48,7 @@ async function openSave(root, id, ctx) {
   root.append(el("p", null, el("a", { href: "#/saved" }, "< All saved")), view);
   if (sim) {
     view.append(el("div", { class: "sim-banner", role: "status", "data-testid": "saved-banner", style: "position:static" },
-      resp.banner || (sv.kind === "strategy_test" ? REAL_MARK : SIM_MARK),
+      sv.banner || resp.banner || (sv.kind === "strategy_test" ? REAL_MARK : SIM_MARK),
       el("small", null, "Saved simulation output. Read-only. Not provider or uploaded data and cannot be loaded as a dataset.")));
   }
   view.append(
@@ -57,7 +57,8 @@ async function openSave(root, id, ctx) {
     el("p", { class: "muted mono", style: "font-size:12px" }, "id " + sv.save_id + " | saved " + sv.saved_at + (sv.code_version ? " | code " + sv.code_version : "")),
     sv.notes ? el("div", { class: "notice", "data-testid": "saved-notes", style: "white-space:pre-wrap" }, sv.notes) : null,
   );
-  if (sv.provider_notice || sv.notice) view.append(el("div", { class: "notice" }, sv.provider_notice || sv.notice));
+  const notices = Array.isArray(sv.notices) && sv.notices.length ? sv.notices : (sv.provider_notice || sv.notice ? [sv.provider_notice || sv.notice] : []);
+  for (const n of notices) view.append(el("div", { class: "notice" }, n));
   const body = el("div", { "data-testid": "saved-result", style: "margin-top:12px" });
   view.append(body);
   try {
@@ -66,7 +67,8 @@ async function openSave(root, id, ctx) {
   } catch (e) {
     body.append(errorBox(e));
   }
-  if (resp.provenance) view.append(provenanceBlock(resp.provenance));
+  const prov = sv.provenance || resp.provenance;
+  if (prov) view.append(provenanceBlock(prov));
 
   const base = "/api/saves/" + encodeURIComponent(sv.save_id) + "/export?format=";
   const del = el("button", { class: "btn danger", type: "button", "data-testid": "delete-save" }, "Delete");

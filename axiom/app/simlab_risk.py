@@ -43,6 +43,8 @@ def lundberg_coefficient(p: float, m_win: float, m_loss: float) -> float | None:
     hi = 1.0
     while f(hi) <= 0 and hi < 1e4:
         hi *= 2.0
+    if f(hi) <= 0:
+        return None
     return float(optimize.brentq(f, 1e-9, hi))
 
 

@@ -66,6 +66,8 @@ def event_probability(
     ``op`` in {'>', '<'}; ``when``: 'any' (at some date within the horizon), 'end' (at the last date), 'all', or an integer
     horizon index (0-based). Returns {'prob', 'mc_se', 'n'}.
     """
+    if op not in (">", "<"):
+        raise ValueError(f"op must be '>' or '<', got {op!r}")
     x = paths[:, :, var]
     hit = x > threshold if op == ">" else x < threshold
     if when == "any":
@@ -81,6 +83,8 @@ def event_probability(
 
 
 def event_probability_by_horizon(paths: np.ndarray, var: int, op: str, threshold: float) -> np.ndarray:
+    if op not in (">", "<"):
+        raise ValueError(f"op must be '>' or '<', got {op!r}")
     x = paths[:, :, var]
     return (x > threshold if op == ">" else x < threshold).mean(0)
 
@@ -99,7 +103,11 @@ def wz_shock_draw(
     G = M[np.ix_(sel, cols_free)]
     q = r - mu[sel] - M[sel] @ e  # e is zero in the free slots
     e0 = rng.standard_normal(len(cols_free))
-    e[cols_free] = e0 + G.T @ np.linalg.pinv(G @ G.T) @ (q - G @ e0)
+    e_f = e0 + G.T @ np.linalg.pinv(G @ G.T) @ (q - G @ e0)
+    resid = float(np.linalg.norm(G @ e_f - q))
+    if resid > 1e-8 * (1.0 + float(np.linalg.norm(q))):
+        raise ValueError(f"conditional forecast constraint is infeasible (residual={resid:.3e})")
+    e[cols_free] = e_f
     return e
 
 
@@ -117,6 +125,9 @@ def conditional_forecast(
     """Waggoner-Zha conditional forecasts. ``constraints[var]`` is an array (H,) of target values, NaN = unconstrained."""
     n, p = post.n, post.p
     y_hist = np.asarray(y_hist, float)
+    for v, arr in constraints.items():
+        if len(arr) != horizon:
+            raise ValueError(f"constraint for variable {v} has length {len(arr)}, expected {horizon}")
     coefs, cons, sig = post.draw(n_paths, rng)
     rows = [(h, v) for v, arr in constraints.items() for h, x in enumerate(arr) if np.isfinite(x)]
     if not rows:

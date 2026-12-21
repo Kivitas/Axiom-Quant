@@ -51,6 +51,8 @@ def pinball_loss(y, q, levels=LEVELS) -> np.ndarray:
 
 def _cell_weights(levels, tails: str) -> np.ndarray:
     t = np.asarray(levels, float)
+    if len(t) == 1:
+        return np.array([1.0]) if tails == "extend" else np.array([0.0])
     inner = (t[1:] + t[:-1]) / 2.0
     lo = 0.0 if tails == "extend" else t[0] - (t[1] - t[0]) / 2.0
     hi = 1.0 if tails == "extend" else t[-1] + (t[-1] - t[-2]) / 2.0
@@ -84,8 +86,11 @@ def winkler_score(y, lo, hi, alpha: float = 0.2) -> np.ndarray:
 
 def mase(y, point, insample, m: int = 1) -> float:
     insample = np.asarray(insample, float)
-    scale = np.mean(np.abs(insample[m:] - insample[:-m]))
-    return float(np.mean(np.abs(np.asarray(y) - np.asarray(point))) / scale)
+    scale = float(np.mean(np.abs(insample[m:] - insample[:-m])))
+    err = float(np.mean(np.abs(np.asarray(y) - np.asarray(point))))
+    if scale <= 0.0:
+        return float("nan") if err > 0.0 else 0.0
+    return float(err / scale)
 
 
 # ----------------------------------------------------------------------------------------------- calibration
@@ -108,6 +113,8 @@ def pit_chi2(counts) -> tuple[float, float]:
     """Chi-square statistic and p-value of the bin counts against equal-probability bins (dependence ignored)."""
     c = np.asarray(counts, float)
     n = c.sum()
+    if n == 0 or len(c) == 0:
+        return float("nan"), float("nan")
     expected = n / len(c)
     chi2 = float(((c - expected) ** 2 / expected).sum())
     return chi2, float(stats.chi2.sf(chi2, len(c) - 1))
@@ -185,23 +192,35 @@ def score_forecasts(y, point, q, levels=LEVELS, insample_scale=None) -> dict:
     n = len(y)
     if n == 0:
         return {"n": 0}
-    lo, hi = q[:, 0], q[:, -1]  # 80% interval for the default deciles
+    lv = np.asarray(levels, float)
+    lo, hi = q[:, 0], q[:, -1]
+    alpha = float(1.0 - (lv[-1] - lv[0]))
+    pct = int(round(100 * (lv[-1] - lv[0])))
+    lo_pct = int(round(100 * lv[0]))
+    hi_pct = int(round(100 * lv[-1]))
     pin = pinball_each(y, q, levels)
     out = {
         "n": int(n),
         "pinball": float(pin.mean()),
         "pinball_by_level": pin.mean(axis=0).tolist(),
         "crps": float(crps_from_quantiles(y, q, levels).mean()),
-        "cov80": float(interval_coverage(y, lo, hi).mean()),
-        "winkler80": float(winkler_score(y, lo, hi, 0.2).mean()),
-        "below10": float((y < lo).mean()),
-        "above90": float((y > hi).mean()),
         "mae": float(np.mean(np.abs(y - point))),
         "pit_counts": pit_bin_counts(y, q).tolist(),
         "reliability": quantile_reliability(y, q).tolist(),
     }
+    if len(lv) >= 2 and alpha > 0.0:
+        cov_key = "cov80" if pct == 80 else f"cov{pct}"
+        wink_key = "winkler80" if pct == 80 else f"winkler{pct}"
+        lo_key = "below10" if pct == 80 and lo_pct == 10 else f"below{lo_pct}"
+        hi_key = "above90" if pct == 80 and hi_pct == 90 else f"above{hi_pct}"
+        out[cov_key] = float(interval_coverage(y, lo, hi).mean())
+        out[wink_key] = float(winkler_score(y, lo, hi, alpha).mean())
+        out[lo_key] = float((y < lo).mean())
+        out[hi_key] = float((y > hi).mean())
     if scale is not None:
-        out["mase"] = float(np.mean(np.abs(y - point) / scale))
+        errs = np.abs(y - point)
+        ratios = np.where(scale > 0.0, errs / np.where(scale > 0.0, scale, 1.0), np.where(errs == 0.0, 0.0, np.nan))
+        out["mase"] = float(np.nanmean(ratios)) if np.any(np.isfinite(ratios)) else float("nan")
     return out
 
 

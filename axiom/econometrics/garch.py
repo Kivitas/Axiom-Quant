@@ -393,6 +393,8 @@ def fit_garch(
     if y.size < 100:
         raise ValueError("need at least 100 observations")
     var = float(np.var(y))
+    if var <= 0.0:
+        raise ValueError("y must have positive variance")
     bnd, cons = _bounds_constraints(kind, dist, var)
     n = y.size
 
@@ -426,30 +428,66 @@ def fit_garch(
 
 
 def robust_se(kind: str, dist: str, th: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """(sandwich, inverse-Hessian) standard errors at ``th`` by central finite differences."""
+    """(sandwich, inverse-Hessian) standard errors at ``th`` by finite differences (one-sided near bounds)."""
+    th = np.asarray(th, float)
     k = th.size
+    var = max(float(np.var(y)), 1e-300)
+    bnd, _ = _bounds_constraints(kind, dist, var)
+    lo = np.array([b[0] for b in bnd], float)
+    hi = np.array([b[1] for b in bnd], float)
     h = 1e-5 * np.maximum(np.abs(th), 1e-2)
     G = np.zeros((y.size, k))
+    g0 = _obs_ll(kind, dist, th, y)
     for j in range(k):
         e = np.zeros(k)
         e[j] = h[j]
-        G[:, j] = (_obs_ll(kind, dist, th + e, y) - _obs_ll(kind, dist, th - e, y)) / (2 * h[j])
+        can_p = th[j] + h[j] <= hi[j]
+        can_m = th[j] - h[j] >= lo[j]
+        if can_p and can_m:
+            G[:, j] = (_obs_ll(kind, dist, th + e, y) - _obs_ll(kind, dist, th - e, y)) / (2 * h[j])
+        elif can_p:
+            G[:, j] = (_obs_ll(kind, dist, th + e, y) - g0) / h[j]
+        elif can_m:
+            G[:, j] = (g0 - _obs_ll(kind, dist, th - e, y)) / h[j]
     hh = 1e-4 * np.maximum(np.abs(th), 1e-2)
     H = np.zeros((k, k))
     f0 = _total_ll(kind, dist, th, y)
+
+    def _safe_step(i: int) -> tuple[bool, bool]:
+        return th[i] + hh[i] <= hi[i], th[i] - hh[i] >= lo[i]
+
     for i in range(k):
+        pi, mi = _safe_step(i)
+        ei = np.zeros(k)
+        ei[i] = hh[i]
         for j in range(i, k):
-            ei, ej = np.zeros(k), np.zeros(k)
-            ei[i], ej[j] = hh[i], hh[j]
+            pj, mj = _safe_step(j)
+            ej = np.zeros(k)
+            ej[j] = hh[j]
             if i == j:
-                H[i, i] = (_total_ll(kind, dist, th + ei, y) - 2 * f0 + _total_ll(kind, dist, th - ei, y)) / hh[i] ** 2
-            else:
+                if pi and mi:
+                    H[i, i] = (_total_ll(kind, dist, th + ei, y) - 2 * f0 + _total_ll(kind, dist, th - ei, y)) / hh[i] ** 2
+                elif th[i] + 2 * hh[i] <= hi[i]:
+                    H[i, i] = (_total_ll(kind, dist, th + 2 * ei, y) - 2 * _total_ll(kind, dist, th + ei, y) + f0) / hh[i] ** 2
+                elif th[i] - 2 * hh[i] >= lo[i]:
+                    H[i, i] = (f0 - 2 * _total_ll(kind, dist, th - ei, y) + _total_ll(kind, dist, th - 2 * ei, y)) / hh[i] ** 2
+            elif pi and mi and pj and mj:
                 H[i, j] = H[j, i] = (
                     _total_ll(kind, dist, th + ei + ej, y)
                     - _total_ll(kind, dist, th + ei - ej, y)
                     - _total_ll(kind, dist, th - ei + ej, y)
                     + _total_ll(kind, dist, th - ei - ej, y)
                 ) / (4 * hh[i] * hh[j])
+            elif (pi or mi) and (pj or mj):
+                si = 1.0 if pi else -1.0
+                sj = 1.0 if pj else -1.0
+                di, dj = si * ei, sj * ej
+                H[i, j] = H[j, i] = (
+                    _total_ll(kind, dist, th + di + dj, y)
+                    - _total_ll(kind, dist, th + di, y)
+                    - _total_ll(kind, dist, th + dj, y)
+                    + f0
+                ) / (si * hh[i] * sj * hh[j])
     A = -H
     B = G.T @ G
     try:

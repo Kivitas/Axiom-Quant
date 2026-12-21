@@ -128,6 +128,8 @@ def anchor_probs(joint: np.ndarray, kappa: np.ndarray) -> np.ndarray:
 
     pa = J.sum(2)           # P(A = y), P(A = n)
     pb = J.sum(1)           # P(B = y), P(B = n)
+    if np.any(pa <= 0.0) or np.any(pb <= 0.0):
+        raise ValueError("anchor_probs requires strictly positive marginals for A and B")
     t_by_ay, t_by_an = tilted(J[:, 0, 0] / pa[:, 0], True), tilted(J[:, 1, 0] / pa[:, 1], False)
     ab = np.stack([pa[:, 0] * t_by_ay, pa[:, 0] * (1 - t_by_ay), pa[:, 1] * t_by_an, pa[:, 1] * (1 - t_by_an)], axis=-1)
     t_ay_by, t_ay_bn = tilted(J[:, 0, 0] / pb[:, 0], True), tilted(J[:, 0, 1] / pb[:, 1], False)
@@ -202,14 +204,20 @@ def loglik(counts: np.ndarray, P: np.ndarray) -> float:
 
 
 def fit_saturated(counts: np.ndarray) -> tuple[np.ndarray, float, int]:
-    P = counts / counts.sum(axis=-1, keepdims=True)
+    denom = counts.sum(axis=-1, keepdims=True)
+    if np.any(denom <= 0):
+        raise ValueError("counts must have positive sum in every (pair, order) cell")
+    P = counts / denom
     return P, loglik(counts, P), 6 * counts.shape[0]
 
 
 def fit_noorder(counts: np.ndarray) -> tuple[np.ndarray, float, int]:
     """Classical joint p(a,b) common to both orders: MLE is the pooled frequency (BA outcomes relabelled to (a, b))."""
     pooled = counts[:, 0, :] + swap_order_outcomes(counts[:, 1, :])
-    joint = pooled / pooled.sum(axis=1, keepdims=True)
+    denom = pooled.sum(axis=1, keepdims=True)
+    if np.any(denom <= 0):
+        raise ValueError("pooled counts must have positive sum for every pair")
+    joint = pooled / denom
     P = np.stack([joint, swap_order_outcomes(joint)], axis=1)
     return P, loglik(counts, P), 3 * counts.shape[0]
 
@@ -280,6 +288,8 @@ def information_criteria(ll: float, n_params: int, n_obs: int) -> dict[str, floa
 def qq_test(counts: np.ndarray) -> dict[str, float]:
     """Pooled QQ test across pairs: q = mean_k [P_AB(disagree) - P_BA(disagree)] with a z statistic (independent samples, binomial variances)."""
     n = counts.sum(axis=-1)
+    if np.any(n <= 0):
+        raise ValueError("counts must have positive sum in every (pair, order) cell")
     d = counts[..., 1] + counts[..., 2]
     pd = d / n
     q_k = pd[:, 0] - pd[:, 1]

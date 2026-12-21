@@ -226,6 +226,11 @@ def geometric_call_exact(p: Problem) -> float:
     m = float(p.w @ p.mu) * p.T
     v = float(p.w @ p.C @ p.w) * p.T
     sv = np.sqrt(v)
+    if sv == 0.0:
+        call = np.exp(-p.r * p.T) * max(np.exp(m) - p.K, 0.0)
+        if p.payoff == "geo_call":
+            return float(call)
+        return float(call - np.exp(-p.r * p.T) * (np.exp(m) - p.K))
     d1 = (m + v - np.log(p.K)) / sv
     d2 = d1 - sv
     call = np.exp(-p.r * p.T) * (np.exp(m + 0.5 * v) * norm.cdf(d1) - p.K * norm.cdf(d2))

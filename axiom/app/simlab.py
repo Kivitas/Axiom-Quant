@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import datetime as dt
 import math
+import threading
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -308,16 +309,20 @@ class _PackDict(dict):
         self._loader_name = loader_name
         self._loading = False
         self._loaded = False
+        self._lock = threading.RLock()
 
     def _ensure(self) -> None:
-        if self._loaded or self._loading:
+        if self._loaded:
             return
-        self._loading = True
-        try:
-            globals()[self._loader_name](self)
-            self._loaded = True
-        finally:
-            self._loading = False
+        with self._lock:
+            if self._loaded or self._loading:
+                return
+            self._loading = True
+            try:
+                globals()[self._loader_name](self)
+                self._loaded = True
+            finally:
+                self._loading = False
 
     def __getitem__(self, k):
         self._ensure()
@@ -420,9 +425,12 @@ def list_meta() -> list[dict[str, Any]]:
 def run_simulation(state: AppState, body: Any) -> dict[str, Any]:
     if not isinstance(body, dict):
         raise InvalidInputError("request body must be a JSON object")
-    sim = SIMULATORS.get(body.get("simulator"))  # type: ignore[arg-type]
+    sim_id = body.get("simulator")
+    if not isinstance(sim_id, str):
+        raise InvalidInputError(f"simulator must be a string; available: {sorted(SIMULATORS)}")
+    sim = SIMULATORS.get(sim_id)
     if sim is None:
-        raise InvalidInputError(f"unknown simulator {body.get('simulator')!r}; available: {sorted(SIMULATORS)}")
+        raise InvalidInputError(f"unknown simulator {sim_id!r}; available: {sorted(SIMULATORS)}")
     seed = body.get("seed", 0)
     if isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed < 2**31:
         raise InvalidInputError("seed must be an integer in [0, 2^31)")
@@ -450,7 +458,7 @@ def run_simulation(state: AppState, body: Any) -> dict[str, Any]:
         res = (sim.resolver or resolve_series)(state, body)
     elif sim.needs_dataset:
         if len(state.datasets) == 0:
-            raise NoDataError("paper trading replays your own data: connect a provider and fetch a series, or upload a file first")
+            raise NoDataError(f"{sim.title} needs a dataset: connect a provider and fetch a series, or upload a file first")
         raise InvalidInputError("dataset_id is required for this simulator")
     result = sim.fn(params, seed, res)
     on_real = res is not None

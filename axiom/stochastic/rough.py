@@ -53,11 +53,22 @@ def volterra_joint_cov(n: int, T: float, H: float) -> np.ndarray:
 
 class RoughBergomi:
     def __init__(self, n_steps: int, T: float, H: float, eta: float, rho: float, xi0: float):
+        if n_steps < 1:
+            raise ValueError("n_steps must be >= 1")
+        if T <= 0:
+            raise ValueError("T must be > 0")
+        if not (-1.0 <= rho <= 1.0):
+            raise ValueError("rho must be in [-1, 1]")
+        if eta < 0:
+            raise ValueError("eta must be >= 0")
+        if xi0 <= 0:
+            raise ValueError("xi0 must be > 0")
         self.n, self.T, self.H, self.eta, self.rho, self.xi0 = n_steps, T, H, eta, rho, xi0
         self.t = np.arange(1, n_steps + 1) * T / n_steps
         C = volterra_joint_cov(n_steps, T, H)
-        # tiny jitter for numerical positive-definiteness of a near-singular rough covariance
-        self._L = np.linalg.cholesky(C + 1e-12 * np.eye(2 * n_steps))
+        # tiny jitter scaled to covariance magnitude for numerical positive-definiteness
+        jitter = 1e-12 * max(float(np.max(np.diag(C))), 1.0)
+        self._L = np.linalg.cholesky(C + jitter * np.eye(2 * n_steps))
 
     def sample_gaussians(self, n_paths: int, rng: np.random.Generator):
         g = rng.standard_normal((n_paths, 2 * self.n)) @ self._L.T

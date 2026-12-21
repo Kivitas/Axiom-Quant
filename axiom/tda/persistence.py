@@ -253,9 +253,17 @@ def wasserstein_distance(A: np.ndarray, B: np.ndarray, p: float = 1.0) -> float:
     A, B = np.asarray(A, float).reshape(-1, 2), np.asarray(B, float).reshape(-1, 2)
     if len(A) == 0 and len(B) == 0:
         return 0.0
-    C = _augmented_cost(A, B, p, 1e18) ** p
-    r, c = linear_sum_assignment(C)
-    return float(C[r, c].sum() ** (1.0 / p))
+    C0 = _augmented_cost(A, B, p, np.inf)
+    finite = C0[np.isfinite(C0)]
+    scale = float(finite.max()) if finite.size else 0.0
+    if scale == 0.0:
+        return 0.0
+    with np.errstate(over="ignore", invalid="ignore"):
+        Cs = np.where(np.isfinite(C0), C0 / scale, np.inf)
+        big_p = (len(A) + len(B) + 1.0) * 10.0
+        Cp = np.where(np.isfinite(Cs), Cs**p, big_p)
+    r, c = linear_sum_assignment(Cp)
+    return float(scale * (Cp[r, c].sum() ** (1.0 / p)))
 
 
 # ----------------------------------------------------------------------------------------------- embeddings
@@ -296,10 +304,11 @@ def standardise_window(W: np.ndarray) -> np.ndarray:
 
 def corr_features(W: np.ndarray) -> dict[str, float]:
     """Own baselines from the window correlation matrix: largest eigenvalue, mean pairwise correlation."""
-    C = np.corrcoef(W, rowvar=False)
+    C = np.atleast_2d(np.corrcoef(W, rowvar=False))
     k = C.shape[0]
     lam1 = float(np.linalg.eigvalsh(C)[-1])
-    return {"lambda1": lam1, "mean_corr": float((C.sum() - k) / (k * (k - 1)))}
+    mean_corr = float("nan") if k < 2 else float((C.sum() - k) / (k * (k - 1)))
+    return {"lambda1": lam1, "mean_corr": mean_corr}
 
 
 def tda_features(W: np.ndarray, standardise: bool = True) -> dict[str, float]:

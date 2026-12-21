@@ -111,7 +111,10 @@ def test_app_screenshots_carry_mock_caption(site: pathlib.Path) -> None:
     shots = [f for f in figs if "figures/app_" in f]
     assert shots
     for f in shots:
-        assert "mock contract fixture, not market data" in re.search(r"<figcaption>(.*?)</figcaption>", f, re.S).group(1)
+        cap = re.search(r"<figcaption>(.*?)</figcaption>", f, re.S).group(1)
+        assert "not market data" in cap
+        if "_mock_fixture_" in f:
+            assert "mock contract fixture, not market data" in cap
     for p, t, _ in _pages(site):
         if p.name != "app.html":
             assert "src=\"figures/app_" not in t and "src=\"../figures/app_" not in t, p

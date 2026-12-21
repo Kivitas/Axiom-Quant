@@ -1,6 +1,6 @@
 [package]
 name = "axiom_engine"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "AXIOM limit-order-book matching engine, lock-free queues and SIMD kernels (simulation research code)"
 publish = false

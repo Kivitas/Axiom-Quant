@@ -1,7 +1,7 @@
 //! CLI: reads JSONL commands on stdin, writes JSONL events on stdout.
 //! Usage: axiom_engine [--capacity N] [--ticks N] [--scalar]
-use axiom_engine::json::{parse_line, write_event, write_snapshot, Parsed};
-use axiom_engine::{Engine, Reject, Sink, Event};
+use axiom_engine::json::{parse_line, write_snapshot, Parsed};
+use axiom_engine::{Engine, Event, Reject, Sink};
 use std::io::{BufRead, Write};
 
 struct Out {
@@ -13,6 +13,20 @@ impl Sink for Out {
     }
 }
 
+fn parse_pos_arg(flag: &str, args: &mut impl Iterator<Item = String>) -> usize {
+    let Some(raw) = args.next() else {
+        eprintln!("missing value for {flag}");
+        std::process::exit(2);
+    };
+    match raw.parse::<usize>() {
+        Ok(v) if v > 0 => v,
+        _ => {
+            eprintln!("invalid value for {flag}: {raw} (expected positive integer)");
+            std::process::exit(2);
+        }
+    }
+}
+
 fn main() {
     let mut cap = 1usize << 18;
     let mut ticks = 1usize << 16;
@@ -20,8 +34,8 @@ fn main() {
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
-            "--capacity" => cap = args.next().and_then(|v| v.parse().ok()).expect("--capacity N"),
-            "--ticks" => ticks = args.next().and_then(|v| v.parse().ok()).expect("--ticks N"),
+            "--capacity" => cap = parse_pos_arg("--capacity", &mut args),
+            "--ticks" => ticks = parse_pos_arg("--ticks", &mut args),
             "--scalar" => scalar = true,
             _ => {
                 eprintln!("usage: axiom_engine [--capacity N] [--ticks N] [--scalar]");
@@ -51,11 +65,15 @@ fn main() {
             Parsed::Bad(id) => eng.reject(id, Reject::BadInput, &mut out),
         }
         if out.buf.len() > (1 << 16) {
-            let _ = w.write_all(out.buf.as_bytes());
+            if let Err(e) = w.write_all(out.buf.as_bytes()) {
+                eprintln!("write failed: {e}");
+                std::process::exit(1);
+            }
             out.buf.clear();
         }
     }
-    let _ = w.write_all(out.buf.as_bytes());
-    let _ = w.flush();
-    let _ = write_event; // keep import used in all cfgs
+    if let Err(e) = w.write_all(out.buf.as_bytes()).and_then(|()| w.flush()) {
+        eprintln!("write failed: {e}");
+        std::process::exit(1);
+    }
 }

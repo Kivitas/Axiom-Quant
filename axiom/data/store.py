@@ -53,6 +53,11 @@ def _download(url: str, retries: int = 4, timeout: int = 60, headers: dict | Non
             req = urllib.request.Request(url, headers=headers or {})
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 return r.read()
+        except urllib.error.HTTPError as e:
+            if e.code in (400, 401, 403, 404):
+                raise DataUnavailableError(f"could not download {url}: {e}") from e
+            last = e
+            time.sleep(1.5 * (k + 1))
         except (urllib.error.URLError, TimeoutError, ConnectionError) as e:  # noqa: PERF203
             last = e
             time.sleep(1.5 * (k + 1))
@@ -63,8 +68,13 @@ def fetch(
     dataset_id: str, url: str, license_note: str = "", refresh: bool = False, headers: dict | None = None
 ) -> Path:
     """Return the path of the cached raw file for ``dataset_id``, downloading it once and pinning its hash."""
+    if not dataset_id or "\x00" in dataset_id:
+        raise ValueError(f"invalid dataset_id: {dataset_id!r}")
     RAW_DIR.mkdir(parents=True, exist_ok=True)
-    path = RAW_DIR / dataset_id
+    raw_root = RAW_DIR.resolve()
+    path = (raw_root / dataset_id).resolve()
+    if path == raw_root or not path.is_relative_to(raw_root):
+        raise ValueError(f"dataset_id escapes RAW_DIR: {dataset_id!r}")
     m = _read_manifest()
     entry = m.get(dataset_id)
     if path.exists() and entry and not refresh:
@@ -72,7 +82,6 @@ def fetch(
             raise DataIntegrityError(f"{dataset_id}: cached bytes do not match the pinned hash in data/MANIFEST.json")
         return path
     blob = _download(url, headers=headers)
-    path.write_bytes(blob)
     new = {
         "url": url,
         "sha256": sha256_bytes(blob),
@@ -82,6 +91,8 @@ def fetch(
     }
     if entry and entry["sha256"] != new["sha256"] and not refresh:
         raise DataIntegrityError(f"{dataset_id}: upstream bytes differ from the pinned hash (revised data?)")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(blob)
     m[dataset_id] = new
     _write_manifest(m)
     return path

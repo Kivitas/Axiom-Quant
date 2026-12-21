@@ -140,7 +140,8 @@ class DatasetStore:
             return list(self._items.values())
 
     def __len__(self) -> int:
-        return len(self._items)
+        with self._lock:
+            return len(self._items)
 
 
 class KeyStore:

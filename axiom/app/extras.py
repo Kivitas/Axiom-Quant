@@ -423,7 +423,13 @@ def compare(state: AppState, body: Any) -> dict[str, Any]:
         seen.add(key)
         ds = res.datasets[0]
         frames.append(res.frame["close"].rename(len(frames)))
-        labels.append(f"{ds.label} [{res.names[0]}]")
+        lbl = f"{ds.label} [{res.names[0]}]"
+        if lbl in labels:
+            # Disambiguate earlier collision too if not yet suffixed
+            idx_prev = labels.index(lbl)
+            labels[idx_prev] = f"{lbl} ({dss[idx_prev].id})"
+            lbl = f"{lbl} ({ds.id})"
+        labels.append(lbl)
         dss.append(ds)
     both = pd.concat(frames, axis=1, join="inner")
     n_common = len(both)

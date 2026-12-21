@@ -54,7 +54,8 @@ def fit_predict(name: str, X_tr, y_tr, X_list: list, k: int, seed: int = 0) -> l
         prior = np.bincount(y_tr, minlength=k) / len(y_tr)
         return [np.tile(prior, (len(X), 1)) for X in X_list]
     if name == "rv21_logit":
-        cols, f = [ix["rv21"]], np.log
+        cols = [ix["rv21"]]
+        f = lambda a: np.where(a > 0, np.log(np.where(a > 0, a, 1.0)), np.nan)  # noqa: E731
     elif name == "rvz_logit":
         cols, f = [ix["rv21_z"]], (lambda a: a)
     elif name == "relative_logit":

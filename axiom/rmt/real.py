@@ -64,8 +64,8 @@ def window_spectrum(X: np.ndarray, k: int | None = None) -> dict:
         "ipr_top3": float(ipr[:3].mean()),
         "ipr_median": float(np.median(ipr)),
         "ar": C.absorption_ratio(w, k),
-        "entropy": float(-(p * np.log(p)).sum() / np.log(N)),
-        "mean_corr": float((Cm.sum() - N) / (N * (N - 1))),
+        "entropy": float(-(p * np.log(p)).sum() / np.log(N)) if N > 1 else float("nan"),
+        "mean_corr": float((Cm.sum() - N) / (N * (N - 1))) if N > 1 else float("nan"),
         "div_ratio": float(sd.mean() / np.sqrt(var_ew)),
         "_w": w,
         "_v1": V[:, 0],
@@ -121,6 +121,11 @@ def rolling_rmt(R: np.ndarray | pd.DataFrame, window: int, step: int = 21, k: in
         prev = v
         rows.append(s)
         ends.append(e - 1)
+    if not rows:
+        idx_name = "date" if idx is not None else "end"
+        empty_idx = idx[:0].copy() if idx is not None else pd.Index([], dtype=int, name=idx_name)
+        empty_idx.name = idx_name
+        return pd.DataFrame(columns=SERIES_KEYS, index=empty_idx)
     df = pd.DataFrame(rows)[SERIES_KEYS]
     df.index = pd.Index(ends, name="end")
     if idx is not None:
@@ -244,9 +249,13 @@ def expanding_rank(x: np.ndarray, min_hist: int) -> np.ndarray:
     """Percentile rank of x[t] within x[0..t] (uses only past and present). NaN for the first ``min_hist`` points."""
     n = len(x)
     out = np.full(n, np.nan)
-    for t in range(min_hist, n):
-        h = x[: t + 1]
-        out[t] = (h < x[t]).sum() / t + 0.5 * ((h == x[t]).sum() - 1) / t
+    start = max(0, min_hist)
+    for t in range(start, n):
+        if t == 0:
+            out[t] = 0.5
+        else:
+            h = x[: t + 1]
+            out[t] = (h < x[t]).sum() / t + 0.5 * ((h == x[t]).sum() - 1) / t
     return out
 
 
@@ -275,7 +284,7 @@ def dm_test(ra: np.ndarray, rb: np.ndarray, lags: int = 21) -> dict:
 def cov_estimate(X: np.ndarray, kind: str) -> np.ndarray:
     """Covariance estimate from a window X (T x N, decimal returns)."""
     if kind == "sample":
-        return np.cov(X, rowvar=False)
+        return np.atleast_2d(np.cov(X, rowvar=False))
     if kind == "lw":
         return C.ledoit_wolf(X)[0]
     if kind == "clip":
@@ -295,15 +304,29 @@ class BacktestResult:
     n_nan_hold_flat: int = 0
 
 
-def minvar_backtest(R: pd.DataFrame, window: int, hold: int = 21, kinds=("sample", "lw", "clip", "ew")) -> BacktestResult:
+def minvar_backtest(
+    R: pd.DataFrame,
+    window: int,
+    hold: int = 21,
+    kinds=("sample", "lw", "clip", "ew"),
+    scale: float = 100.0,
+) -> BacktestResult:
     """Rolling minimum-variance (fully invested, shorts allowed) backtest.
+
+    Input returns ``R`` are assumed to be expressed in percentage points by default (``scale=100.0``,
+    matching Fama-French / percent-unit panels) and are divided by ``scale`` to obtain decimal returns.
+    Pass ``scale=1.0`` if ``R`` is already in decimal return units.
 
     At each rebalance index t (every ``hold`` days from ``window``), weights come from returns R[t-window:t] only and
     are held (buy-and-hold drift) over R[t:t+hold]. Assets with any NaN in the estimation window are excluded
     (weight 0); a NaN return in the holding period of a selected asset is treated as 0 for that day and counted in
     ``n_nan_hold_flat``. ``ew`` is 1/N over the same eligible assets."""
-    A = np.asarray(R, dtype=float) / 100.0
+    if scale <= 0:
+        raise ValueError("scale must be positive")
+    A = np.asarray(R, dtype=float) / scale
     T, Ntot = A.shape
+    if T <= window:
+        raise ValueError(f"need T > window (got T={T}, window={window})")
     rets = {k: [] for k in kinds}
     turn = {k: [] for k in kinds}
     gross = {k: [] for k in kinds}
@@ -339,9 +362,11 @@ def minvar_backtest(R: pd.DataFrame, window: int, hold: int = 21, kinds=("sample
             G = np.cumprod(1.0 + H[:, m], axis=0)
             V = (G * w).sum(1)
             Vprev = np.concatenate([[1.0], V[:-1]])
-            rets[k].append(V / Vprev - 1.0)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                rets[k].append(np.where(Vprev != 0.0, V / Vprev - 1.0, np.nan))
             wnew = np.zeros(Ntot)
-            wnew[m] = w * G[-1] / V[-1]
+            if V[-1] != 0.0:
+                wnew[m] = w * G[-1] / V[-1]
             wd[k] = wnew
     didx = R.index[window:]
     out = {k: pd.Series(np.concatenate(v), index=didx[: sum(len(x) for x in v)]) for k, v in rets.items()}
@@ -354,11 +379,15 @@ def net_returns(res: BacktestResult, kind: str, cost_bps: float, hold: int = 21)
     """Gross returns minus proportional cost (cost_bps per unit of one-way turnover), charged on the first day of each hold."""
     r = res.returns[kind].copy()
     pos = r.index.get_indexer(res.reb_dates)
-    r.iloc[pos] -= cost_bps * 1e-4 * res.turnover[kind]
+    mask = pos >= 0
+    r.iloc[pos[mask]] -= cost_bps * 1e-4 * res.turnover[kind][mask]
     return r
 
 
 def perf(r: pd.Series, rf: pd.Series) -> dict:
     ex = r - rf.reindex(r.index).fillna(0.0)
-    return {"vol_ann": float(r.std(ddof=1) * np.sqrt(252)), "mean_ann": float(r.mean() * 252),
-            "sharpe": float(ex.mean() / r.std(ddof=1) * np.sqrt(252)), "n": int(len(r))}
+    r_std = float(r.std(ddof=1)) if len(r) > 1 else float("nan")
+    ex_std = float(ex.std(ddof=1)) if len(ex) > 1 else float("nan")
+    sharpe = float(ex.mean() / ex_std * np.sqrt(252)) if (np.isfinite(ex_std) and ex_std > 0.0) else float("nan")
+    return {"vol_ann": float(r_std * np.sqrt(252)), "mean_ann": float(r.mean() * 252),
+            "sharpe": sharpe, "n": int(len(r))}

@@ -17,6 +17,8 @@ and the ``type`` code of ETFs (``etf`` search filter is therefore applied client
 
 from __future__ import annotations
 
+from urllib.parse import quote
+
 from .base import (
     Provider,
     ProviderRequestError,
@@ -55,10 +57,11 @@ class Polygon(Provider):
         if start is None or end is None:
             raise ProviderRequestError("polygon: start and end are required")
         mult, span = _SPAN[interval]
-        p = {"adjusted": "true", "sort": "asc", "limit": 50000}
-        p.update(params)
+        p = dict(params)
+        p.update({"adjusted": "true", "sort": "asc", "limit": 50000})
+        sym = quote(symbol, safe="")
         return RequestSpec(
-            f"https://api.massive.com/v2/aggs/ticker/{symbol}/range/{mult}/{span}/{_iso(start)}/{_iso(end)}",
+            f"https://api.massive.com/v2/aggs/ticker/{sym}/range/{mult}/{span}/{_iso(start)}/{_iso(end)}",
             p, key_header="Authorization", key_prefix="Bearer ",
         )  # fmt: skip
 

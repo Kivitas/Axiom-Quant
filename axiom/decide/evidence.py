@@ -129,7 +129,7 @@ def build_evidence(
     rv63 = sr.rolling(63).std().to_numpy() * ANN * 100
     rv250 = sr.rolling(250).std().to_numpy() * ANN * 100
     with np.errstate(invalid="ignore", divide="ignore"):
-        l21 = pd.Series(np.log(rv21))
+        l21 = pd.Series(np.where(rv21 > 0, np.log(np.where(rv21 > 0, rv21, 1.0)), np.nan))
         mu = l21.rolling(750, min_periods=500).mean()
         sd = l21.rolling(750, min_periods=500).std()
         z = ((l21 - mu) / sd).to_numpy()
@@ -144,7 +144,13 @@ def build_evidence(
     gv, failed = garch_forecast_vol(r * 100, positions, refit_every, first_fit, fit_cap)
     cols = {
         "rv21": rv21[positions], "rv63": rv63[positions], "rv250": rv250[positions], "rv21_z": z[positions],
-        "rv21_pct": pct[positions], "rv21_over_rv250": rv21[positions] / rv250[positions], "garch_vol_20": gv,
+        "rv21_pct": pct[positions],
+        "rv21_over_rv250": np.where(
+            rv250[positions] > 0,
+            rv21[positions] / np.where(rv250[positions] > 0, rv250[positions], 1.0),
+            np.nan,
+        ),
+        "garch_vol_20": gv,
         "ret_21": ret21[positions], "ret_63": ret63[positions], "dd_from_peak": dd[positions],
     }
     # mean pairwise correlation and the empirical-quantile forecast width

@@ -35,7 +35,10 @@ def mp_cdf(x: np.ndarray, q: float, s2: float = 1.0, n_grid: int = 20001) -> np.
 
 def sample_corr(X: np.ndarray) -> np.ndarray:
     """Sample correlation matrix of X (T x N)."""
-    Xc = (X - X.mean(0)) / X.std(0, ddof=1)
+    sd = X.std(0, ddof=1)
+    if np.any(sd == 0):
+        raise ValueError("sample_corr requires non-constant columns (zero variance detected)")
+    Xc = (X - X.mean(0)) / sd
     return Xc.T @ Xc / (X.shape[0] - 1)
 
 
@@ -47,6 +50,8 @@ def bbp_threshold(q: float) -> float:
 def clip_denoise(C: np.ndarray, T: int) -> np.ndarray:
     """Eigenvalue clipping: eigenvalues below the MP upper edge are replaced by their mean (trace preserved)."""
     N = C.shape[0]
+    if N > T:
+        raise ValueError(f"clip_denoise requires T >= N for Marchenko-Pastur clipping (got N={N}, T={T})")
     q = N / T
     _, hi = mp_edges(q, 1.0)
     w, V = np.linalg.eigh(C)
@@ -87,7 +92,10 @@ def inverse_participation_ratio(V: np.ndarray) -> np.ndarray:
 def absorption_ratio(eigvals: np.ndarray, k: int) -> float:
     """Fraction of total variance explained by the k largest eigenvalues (Kritzman et al.)."""
     w = np.sort(eigvals)[::-1]
-    return float(w[:k].sum() / w.sum())
+    total = w.sum()
+    if total == 0:
+        return float("nan")
+    return float(w[:k].sum() / total)
 
 
 def min_variance_weights(Sigma: np.ndarray) -> np.ndarray:

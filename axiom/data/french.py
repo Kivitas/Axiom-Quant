@@ -12,13 +12,21 @@ from .store import fetch
 BASE = "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/{name}_CSV.zip"
 
 
+def _read_csv_zip(path) -> str:
+    with zipfile.ZipFile(io.BytesIO(path.read_bytes())) as z:
+        members = [n for n in z.namelist() if n.lower().endswith(".csv")]
+        if not members:
+            raise ValueError(f"no CSV member found in {path}")
+        return z.read(members[0]).decode("latin-1")
+
+
 def daily_factors(name: str = "F-F_Research_Data_Factors_daily", refresh: bool = False) -> pd.DataFrame:
     """Daily factor returns in percent (as published). Columns include Mkt-RF, SMB, HML, RF."""
     p = fetch(f"french_{name}.zip", BASE.format(name=name), "Kenneth French data library, public", refresh)
-    with zipfile.ZipFile(io.BytesIO(p.read_bytes())) as z:
-        txt = z.read(z.namelist()[0]).decode("latin-1")
-    lines = txt.splitlines()
-    start = next(i for i, l in enumerate(lines) if l.strip().startswith("Mkt-RF") or ",Mkt-RF" in l)
+    lines = _read_csv_zip(p).splitlines()
+    start = next((i for i, l in enumerate(lines) if l.strip().startswith("Mkt-RF") or ",Mkt-RF" in l), None)
+    if start is None:
+        raise ValueError(f"Mkt-RF header not found in French dataset {name!r}")
     rows = []
     for l in lines[start + 1 :]:
         parts = [x.strip() for x in l.split(",")]
@@ -27,6 +35,8 @@ def daily_factors(name: str = "F-F_Research_Data_Factors_daily", refresh: bool =
                 break
             continue
         rows.append(parts)
+    if not rows:
+        raise ValueError(f"no daily data rows found in French dataset {name!r}")
     cols = [c.strip() for c in lines[start].split(",")]
     cols[0] = "date"
     df = pd.DataFrame(rows, columns=cols[: len(rows[0])])
@@ -41,9 +51,7 @@ def daily_table(name: str, table: int = 0, refresh: bool = False) -> pd.DataFram
     (0 = first, normally value-weighted returns in percent). Missing values coded -99.99 / -999 become NaN.
     """
     p = fetch(f"french_{name}.zip", BASE.format(name=name), "Kenneth French data library, public", refresh)
-    with zipfile.ZipFile(io.BytesIO(p.read_bytes())) as z:
-        txt = z.read(z.namelist()[0]).decode("latin-1")
-    lines = txt.splitlines()
+    lines = _read_csv_zip(p).splitlines()
     tables, cur, header = [], [], None
     for i, l in enumerate(lines):
         parts = [x.strip() for x in l.split(",")]
@@ -54,6 +62,8 @@ def daily_table(name: str, table: int = 0, refresh: bool = False) -> pd.DataFram
                 j = i - 1
                 while j >= 0 and "," not in lines[j]:
                     j -= 1
+                if j < 0:
+                    raise ValueError(f"header not found in French dataset {name!r}")
                 header = [x.strip() for x in lines[j].split(",")]
             cur.append(parts)
         elif cur:
@@ -61,7 +71,11 @@ def daily_table(name: str, table: int = 0, refresh: bool = False) -> pd.DataFram
             cur, header = [], None
     if cur:
         tables.append((header, cur))
+    if not tables or table < 0 or table >= len(tables):
+        raise IndexError(f"table index {table} out of range for French dataset {name!r} ({len(tables)} tables)")
     hdr, rows = tables[table]
+    if not rows:
+        raise ValueError(f"table {table} in French dataset {name!r} is empty")
     cols = ["date"] + [c for c in hdr[1:]]
     df = pd.DataFrame(rows, columns=cols[: len(rows[0])])
     df["date"] = pd.to_datetime(df["date"], format="%Y%m%d")

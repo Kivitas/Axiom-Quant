@@ -166,6 +166,8 @@ def purged_kfold_splits(n: int, t1, n_splits: int = 5, embargo: int = 0):
 def cpcv_splits(n: int, t1, n_groups: int = 6, n_test_groups: int = 2, embargo: int = 0):
     """Combinatorial purged CV: yield (train_idx, test_idx, test_group_tuple) for all C(N, k) group choices."""
     t1 = np.asarray(t1, dtype=int)
+    if len(t1) != n or np.any(t1 < np.arange(n)):
+        raise ValueError("t1[i] must be >= i and have length n")
     edges = np.linspace(0, n, n_groups + 1).astype(int)
     for combo in itertools.combinations(range(n_groups), n_test_groups):
         blocks = [(edges[g], edges[g + 1] - 1) for g in combo]

@@ -1,17 +1,24 @@
 # AXIOM
 
-**A reproducible, physics-informed quantitative research platform.** Stochastic calculus, PDEs, quasi-Monte Carlo, Malliavin/likelihood-ratio Greeks, random matrix theory and rough volatility, each validated against a known answer and benchmarked with its failures reported.
+[![CI](https://github.com/Kivitas/Axiom-Quant/actions/workflows/ci.yml/badge.svg)](https://github.com/Kivitas/Axiom-Quant/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python >=3.10](https://img.shields.io/badge/Python-%3E%3D3.10-3776AB.svg)](pyproject.toml)
+[![Rust Engine](https://img.shields.io/badge/Rust-2021-orange.svg)](engine/Cargo.toml)
 
-> **Status: v1.0-rc (Phases 1-9 built; publication checks pending).** Phases 1-2 run on simulated data; Phase 3 adds real public data (FRED/ALFRED, Fama-French) pinned by SHA-256 in `data/MANIFEST.json`, kept strictly separate from simulations in every record. Nothing here is financial advice. See [LIMITATIONS.md](LIMITATIONS.md) and the full [roadmap](docs/PLAN.md).
+**A reproducible, physics-informed quantitative finance, econometrics, and macroeconomics research platform.** Stochastic calculus, derivatives & fixed-income pricing, PDEs, quasi-Monte Carlo, Malliavin/likelihood-ratio Greeks, random matrix theory, empirical asset pricing, cointegration/VECM, IV/GMM, Bayesian DSGE, coherent risk, optimal execution, a formally verified risk gate and Rust matching engine, and a no-fabricated-data research dashboard — each validated against a known answer with its failures reported.
 
-## What is implemented in v0.1
+> **Status: v0.2.0 (Phases 1-9 + Phase 3 quant/econ deepening).** Simulated benchmarks are flagged `synthetic=True`; real-data studies use public series (FRED/ALFRED, Fama-French, ECB) pinned by SHA-256 in `data/MANIFEST.json` and flagged `synthetic=False`. Nothing here is financial advice. See [LIMITATIONS.md](LIMITATIONS.md), [CHANGELOG.md](CHANGELOG.md), and the [roadmap](docs/PLAN.md).
+
+## What is implemented in v0.2.0
 
 | Area | What exists | How it is validated |
 |---|---|---|
-| Pricing references | Black-Scholes call/put/Greeks, digital option closed forms, geometric Asian closed form | derivatives vs numerical differentiation; limits; a textbook value |
-| Heston | characteristic-function price (Gil-Pelaez, "little trap" form) and full-truncation Euler Monte Carlo | reduces to Black-Scholes as vol-of-vol → 0; CF vs Monte Carlo |
+| Pricing references | Black-Scholes call/put/Greeks (`T=0` & `sigma=0` safe), digital option closed forms, geometric Asian closed form | derivatives vs numerical differentiation; limits; textbook values |
+| SABR & exotics | Hagan (2002) lognormal/normal/shifted SABR implied vol + calibration + MC; CRR binomial, Barone-Adesi-Whaley, PSOR free-boundary American PDE; Reiner-Rubinstein single-barrier closed forms (+ BGK discrete monitoring shift) | ATM limit continuity, round-trip calibration, MC vs Hagan, CRR/BAW/PSOR cross-agreement, exact in-out parity |
+| Fixed income & rates | Vasicek (1977) & CIR (1985) ZCBs and European bond options, Nelson-Siegel / Svensson curves + calibration, bond pricing/YTM/duration/convexity/DV01/key-rate durations | bond-option put-call parity, curve recovery, numerical duration/convexity & parallel KRD sum |
+| Heston | characteristic-function price (Gil-Pelaez, "little trap" form, adaptive `inf` limit, `xi=0` BS limit), full-truncation Euler MC, and **Andersen (2008) QE-M MC** with martingale correction | reduces to Black-Scholes as vol-of-vol → 0; CF vs QE-M even when Feller is violated |
 | Rough volatility | exact Gaussian simulation of the Riemann-Liouville (Volterra) process, rough Bergomi Monte Carlo, Hurst exponent estimator | covariance diagonal, martingale properties, Hurst recovery |
-| PDE | Crank-Nicolson with Rannacher start-up for (local-vol) Black-Scholes in log-spot | measured second-order convergence; Feynman-Kac equality with Monte Carlo under local volatility |
+| PDE | Crank-Nicolson with Rannacher start-up for (local-vol) Black-Scholes in log-spot; PSOR American free-boundary LCP | measured second-order convergence; Feynman-Kac equality with Monte Carlo under local volatility |
 | Quasi-Monte Carlo | Sobol points + hash-based nested-uniform scrambling (Burley 2020), Brownian-bridge construction | net structure, uniform marginals, unbiased randomised estimates, exact bridge covariance |
 | Variance reduction | antithetic, control variate (geometric Asian), QMC, combinations | log-log convergence benchmark at equal sample count |
 | Greeks | Malliavin/likelihood-ratio weights vs finite differences for digital and barrier payoffs | closed forms; independent-estimator agreement; **measured cases where it does not win** |
@@ -21,50 +28,61 @@
 | Hawkes processes | exp-kernel simulation (thinning and cluster), exact O(N) likelihood, MLE with standard errors and bootstrap, time-change goodness of fit | stationary intensity, two simulators agree, estimator consistency and interval coverage, near-critical degradation, misspecified cases where the test fails to reject |
 | Stylized-facts checklist | five pre-specified tests applied to simulated GBM, Heston, rough Bergomi and Hawkes counts, pass rates over 200 seeds | GBM fails the non-null facts (tests have power); the list itself is UNVERIFIED against its source |
 | Schrodinger mapping | Fokker-Planck generator of mean-reverting diffusions mapped to a Schrodinger operator; spectrum, gap, relaxation, target-zone box, Kramers slowdown | exact oscillator spectrum n*kappa (and an independent check), CIR, box spectrum, survival vs Monte Carlo with bridge correction |
-| Real-data layer | hash-pinned downloads (FRED, ALFRED real-time vintages, Fama-French), integrity errors on changed data, never fills or fabricates | tests with tampered/changed files; every real-data record lists pinned hashes |
+| Real-data layer | hash-pinned downloads (FRED, ALFRED real-time vintages, Fama-French, ECB), integrity checks *before* overwriting cache, path-traversal guards | tests with tampered/changed files; every real-data record lists pinned hashes |
 | TimesFM 3.0 forecasting | wrapper (research-only licence acknowledged), baselines, pinball/CRPS/PIT/DM evaluation, split-CQR and adaptive conformal repair | direct-vs-wrapper identical output; known-truth AR/GARCH processes; real rolling-origin tests after the documented pretraining cutoffs, with all comparisons counted |
-| State space and volatility | Kalman filter/smoothers, GARCH/GJR/EGARCH (normal, t), Markov switching, ADF/KPSS/PP | matched to statsmodels/arch; parameter recovery; regime accuracy vs separation; failures reported |
-| VAR family | VAR, Minnesota BVAR, Cholesky/long-run/sign-restricted SVAR, local projections, scenario generator; US monetary transmission and a Swedish small-open-economy VAR | VAR matched to statsmodels at 1e-16; BVAR exactness; known-truth recovery; price puzzle and set-identification width reported |
-| Bayesian sampling and DSGE | leapfrog HMC and multinomial NUTS from scratch, diagnostics (R-hat, ESS, divergences, E-BFMI), 3-equation New-Keynesian DSGE (QZ and closed form), Bayesian estimation | leapfrog order 2.00; known posteriors; SBC; solution residual 1e-14; Taylor-principle determinacy; NUTS failure cases (banana, funnel) and real-data misfit reported |
-| Backtest and tail risk | no-look-ahead engine, purged/CPCV validation, Deflated Sharpe, PBO, EVT, VaR/ES backtests, copulas | formulas validated by simulation; a 392-strategy real-data multiple-testing demonstration |
+| State space and volatility | Kalman filter/smoothers (Joseph update, PD Hessian check), GARCH/GJR/EGARCH (normal, t), **HAR-RV (Corsi 2009)**, **DCC-GARCH(1,1) (Engle 2002)**, Markov switching, ADF/KPSS/PP | matched to statsmodels/arch; parameter recovery; regime accuracy vs separation; failures reported |
+| Factor pricing, cointegration & IV/GMM | **CAPM/FF factor regressions + GRS F-test + Fama-MacBeth w/ Shanken EIV**, **Engle-Granger + Johansen/VECM**, **2SLS & efficient linear GMM** (weak-IV F / Cragg-Donald, Hansen J, DWH) | simulated DGP recovery, exact null/alt rejection, cross-checks on synthetic panels |
+| VAR family | VAR, Minnesota BVAR, Cholesky/long-run/sign-restricted SVAR, local projections, scenario generator (with feasibility check); US monetary transmission and a Swedish small-open-economy VAR | VAR matched to statsmodels at 1e-16; BVAR exactness; known-truth recovery; price puzzle and set-identification width reported |
+| Bayesian sampling, DSGE & macro empirics | leapfrog HMC and multinomial NUTS from scratch, diagnostics (R-hat, ESS, divergences, E-BFMI), 3-equation New-Keynesian DSGE (QZ and closed form, safe JAX double-`where`), Bayesian estimation, **binary recession probit, Taylor rule & Okun's law** | leapfrog order 2.00; known posteriors; SBC; solution residual 1e-14; Taylor-principle determinacy; NUTS failure cases and real-data misfit reported |
+| Backtest, coherent risk & tail risk | no-look-ahead engine, purged/CPCV validation, Deflated Sharpe, PBO, EVT, VaR/ES backtests, copulas, **Cornish-Fisher VaR, Acerbi spectral risk + coherence checker, CDaR portfolio LP, fractional Kelly bounds** | formulas validated by simulation; explicit Artzner coherence checks; 392-strategy real-data multiple-testing demonstration |
 | Optimal transport | exact 1-D Wasserstein, log-domain Sinkhorn and Sinkhorn divergence, sliced Wasserstein, barycenters, a no-look-ahead regime-change detector with permutation null and CUSUM | closed forms, exact LP and POT; detector power vs matched parametric tests (it never beat them); real-data crisis detection vs volatility and VIX (no gain) |
 | Information geometry | Fisher information by autodiff (Gaussian, AR(1), GARCH, Hawkes, Markov switching), Cramer-Rao efficiency, Fisher-Rao geodesics, natural gradient, a Fisher-information abstain trigger | closed forms; geodesic ODE vs closed form to 7e-13; **the abstain trigger adds nothing beyond trailing volatility on real data** |
 | Real-data random matrices | rolling spectra, MP and Tracy-Widom edges, absorption ratio, mean correlation on 100 years of 25 portfolios and 48 industries; crisis and out-of-sample portfolio studies | pipeline validated on synthetic factor steps; **eigenvalue statistics coincide with, but do not predict, drawdowns; eigenvalue clipping hurts out of sample on real data** |
 | Topological data analysis | own H0/H1 persistence (cross-checked against ripser and gudhi), landscapes, bottleneck/Wasserstein distances, a Gidea-Katz-style crash study | shapes with known topology, stability theorem tested 240 times; **topological norms are high in calm markets, fall in stress, and add nothing to volatility** |
 | Path signatures | tensor algebra, Chen identity, log-signature (Lyndon basis), lead-lag, signature kernels | exact identities to 1e-12; matched to iisignature to 5e-16; **alone they do not beat trailing volatility on daily real data; the tick-data use case is not tested** |
 | Decision tasks (inputs to the decision engine) | past-only evidence builder (no look-ahead, tested), five typed task families (one simulated with known regimes and an out-of-distribution split, four on real data), hardened classification metrics, classical baselines and volatility-based abstention gates | metrics match scikit-learn; prefix-invariance of evidence; **the informative task is next-20-day volatility; a 10% drawdown within 60 days is near chance for every model; every learned model loses to the majority class on the noisy "stance" label** |
-| Optimal execution | Almgren-Chriss (discrete and continuous, linear and nonlinear impact), Obizhaeva-Wang transient impact, Avellaneda-Stoikov HJB market making, a mean-field execution game | closed forms vs numerical optimisation and Monte Carlo of the stated price process; **simulated only (no real order-book data available), the Avellaneda-Stoikov closed-form skew overstates the exact HJB solution, and the MFG fixed point diverges without damping** |
-| Portfolio construction | mean-variance, min-variance, risk parity, CVaR LP, Kelly, HRP/HERC, Black-Litterman, vol targeting, regime allocation; a real out-of-sample study with the true number of configurations counted | KKT/closed forms, LP duality, prefix invariance; **nothing robustly and materially beats 1/N after costs and multiple-testing correction** |
-| Decision engines (RHEN, Arlo-style head) | RHEN pinned as a git submodule (MIT, unmodified) with a typed wrapper; a standalone MIT port of the Arlo latent-slot head on frozen encoders (a small text encoder and a numeric-token encoder), a hybrid with temperature scaling, conformal sets, free-energy out-of-distribution scoring and a `validated` status saved with the checkpoint | pre-registered hypotheses with failures reported: **RHEN trained from scratch on a CPU budget shows no skill on the full 15-number state (the likeliest cause is the length of the rendered state; RHEN at scale or pretrained is untested); the Arlo-style head matches logistic regression on the informative volatility task (AUROC 0.80 vs 0.79, within wide intervals) at about 1 ms per decision; option-set attention and eight slots did not reliably help; free-energy scoring detects the simulated distribution shift (AUROC 0.85 vs 0.52 for max-softmax)** |
-| Decision pipeline and audit | past-only evidence -> engine (chosen by validation log-loss) -> calibration -> conformal set -> abstention gate -> policy (EXECUTE/ABSTAIN/BLOCKED) -> paper-trading backtest with costs on real data; every decision is an HMAC-signed RHEN action card in a Merkle ledger | prefix-invariance (no look-ahead); my independent recomputation of buy-and-hold; five tamper tests fail verification as required; **nothing beats buy-and-hold or trailing-volatility targeting, the engines gain mostly through lower exposure, abstention shows no reliable net utility gain, and simulated-tail augmentation is inconclusive** |
-| Formally verified risk gate | a deterministic gate (short ban, per-asset/gross/net/leverage caps, cash floor, drawdown breaker, VaR/ES scaling, fat-finger and price-collar holds, malformed-input rejection) that no engine can override | Hypothesis properties (idempotence, never-looser under the breaker, no NaN outputs, ...) and **Z3 proofs of the linear core at 2-3 assets**, with mutation testing: every broken variant yields a Z3 counterexample; zero violations over a long real-data backtest and 30,000 adversarial fuzz trials of my own. **The VaR step, holds, floating point and general n are tested, not proven** |
-| Rust limit-order-book engine | price-time-priority matching engine in Rust (`engine/`), lock-free SPSC/MPMC queues, SIMD scan, loom model checking, differential testing against a Python reference | cargo tests, proptest, loom (6 models pass, 2 deliberately broken variants rejected); **~96 ns p50 limit insert; lock-free queues win the median tick-to-trade but not the p99+ tails on this shared VM; SIMD gave no clear end-to-end win** |
-| Formally verified matching spec | Z3 model of the book with invariants I0-I7, one-step inductive proofs and bounded model checking; the Rust engine is replayed against the spec | **8/8 deliberately broken variants caught by Z3 and replay-confirmed; 0 differences over 400 random streams (3,603 fills); finding: the 32-bit running counter needs a precondition. Only the spec is proven, at bounded size, not the Rust code** |
-| Quantum finance (classically simulated) | amplitude estimation for call pricing (canonical and QPE-free), QUBO portfolio selection solved by QAOA (penalty and XY-mixer), simulated annealing, path-integral quantum annealing, exact MILP | oracle and Grover step match dense unitaries to 1e-15; median error slope -1.03 vs -0.5 for Monte Carlo (query count only); **penalty-QAOA is no better than uniform sampling of feasible portfolios, and an exact MILP solved every instance; no quantum advantage claimed** |
-| Tensor networks | tensor-train/QTT compression, TT-cross, multi-asset PDE solver in tensor-train form, DMRG for the Ising chain | DMRG matches exact diagonalisation to 1e-14; TT PDE matches the dense solver; **the dense solver was faster at every size run; TT-cross loses to QMC on kinked payoffs; memory is the only clear win** |
-| Game theory and quantum games | Nash solvers (two independent), replicator dynamics, Kyle, Glosten-Milgrom, auctions, agent-based market, EWL quantum prisoner's dilemma, quantum-probability order effects | Kyle/GM/auction closed forms matched by simulation; EWL by three independent codes to 6e-16, Q(x)Q is Nash for gamma >= arcsin(sqrt(2/5)); **the quantum game is a classical game with a larger strategy set; BIC separates generators except where the quantum family is misspecified** |
-| Gauge and Feynman analogies | FX triangle holonomy (simulated and real FRED and ECB data), perturbative expansion of an anharmonic process, loop and dynamic corrections | holonomy recovered to 1e-16; series coefficients match quadrature; **FRED crosses have zero holonomy by construction; the 20-38 bp gap to ECB crosses is a fixing-time effect, not arbitrage; the series is asymptotic** |
-| Data providers and uploads (app back end) | adapters for FRED, Alpha Vantage, Tiingo, Polygon, Twelve Data, Finnhub, Nasdaq Data Link, EODHD and FMP with the user's own key, typed errors, key redaction; CSV/Parquet/Excel upload parsing with hashes | 115 tests incl. policy enforcement; **no live calls were made (no keys here); only FRED, EODHD and Tiingo were checked against provider docs** |
-| Automated papers | number-bound LaTeX/Markdown papers: placeholders resolved from recorded runs, conditional prose, a hand-typed-number linter | three papers built; builds are byte-identical; **never compiled (no LaTeX engine installed)** |
-| Dashboard (AXIOM by kivitas) | local FastAPI server plus a dependency-free web UI: provider connection with your own keys (stocks, ETFs, indices, crypto, FX, commodities, macro across 9 providers; symbol search is each provider's own), file upload, TradingView-style charts (candles, 13 indicators, drawing tools, compare/ratio/spread, resampling, multi-chart layouts, bar replay with manual paper trading, watchlists, command palette), 49 analyses on your data (volatility and option-chain analytics with SVI and local vol, market structure, pairs and cointegration, portfolio and stress tools, robustness lab), a permanently marked Simulation Lab (17 simulators incl. strategy, pairs and option-payoff testers), saved research and combined reports (local files; JSON/Markdown/HTML) | empty state by default; policy tests (no bundled data, no numeric literals, typed errors without fallback, keys never logged, saves never contain raw provider rows or become datasets); each method validated against a known answer built in its tests; end-to-end browser tests against the real server; **no live provider call has been made (no keys here); every screenshot uses a seeded random-number test file; backtests and replays of past data are not evidence of future performance** |
+| Optimal execution | Almgren-Chriss (discrete and continuous, linear and nonlinear impact, overflow-safe closed forms), Obizhaeva-Wang transient impact, Avellaneda-Stoikov HJB market making, a mean-field execution game | closed forms vs numerical optimisation and Monte Carlo of the stated price process; **simulated only (no real order-book data available), the Avellaneda-Stoikov closed-form skew overstates the exact HJB solution, and the MFG fixed point diverges without damping** |
+| Portfolio construction | mean-variance, min-variance, risk parity, CVaR LP, CDaR LP, Kelly, HRP/HERC, Black-Litterman, vol targeting, regime allocation; a real out-of-sample study with the true number of configurations counted | KKT/closed forms, LP duality, prefix invariance; **nothing robustly and materially beats 1/N after costs and multiple-testing correction** |
+| Decision engines (RHEN, Arlo-style head) | RHEN pinned as a git submodule (MIT, unmodified) with a typed wrapper; a standalone MIT port of the Arlo latent-slot head on frozen encoders, a hybrid with temperature scaling, conformal sets, free-energy out-of-distribution scoring and a `validated` status saved with the checkpoint (`weights_only=True`) | pre-registered hypotheses with failures reported: **RHEN trained from scratch on a CPU budget shows no skill on the full 15-number state; the Arlo-style head matches logistic regression on the informative volatility task (AUROC 0.80 vs 0.79) at about 1 ms per decision; free-energy scoring detects simulated distribution shift (AUROC 0.85 vs 0.52)** |
+| Decision pipeline and audit | past-only evidence -> engine -> calibration -> conformal set -> abstention gate -> policy -> paper-trading backtest with costs on real data; every decision is an HMAC-signed RHEN action card in a Merkle ledger | prefix-invariance; independent recomputation of buy-and-hold; five tamper tests fail verification as required; **nothing beats buy-and-hold or trailing-volatility targeting after costs** |
+| Formally verified risk gate | deterministic gate (short ban, per-asset/gross/net/leverage caps, cash floor, drawdown breaker, VaR/ES scaling, fat-finger/collar holds, malformed-input rejection) | Hypothesis properties + **Z3 proofs of the linear core at 2-3 assets**, mutation testing, zero violations over real-data backtest and 30,000 adversarial fuzz trials |
+| Rust limit-order-book engine | price-time-priority matching engine in Rust (`engine/`), lock-free SPSC/MPMC queues, runtime-gated AVX2 SIMD scan, loom model checking, differential testing against Python reference | cargo tests, proptest, fuzz, alloc, SIMD props, loom; **~96 ns p50 limit insert; lock-free queues win median tick-to-trade but not p99+ tails on shared VM** |
+| Formally verified matching spec | Z3 model of the book with invariants I0-I7, one-step inductive proofs and bounded model checking; Rust engine replayed against the spec | **8/8 deliberately broken variants caught by Z3 and replay-confirmed; 0 differences over 400 random streams (3,603 fills)** |
+| Quantum finance (classically simulated) | amplitude estimation for call pricing (canonical and QPE-free), QUBO portfolio selection solved by QAOA, simulated annealing, path-integral quantum annealing, exact MILP | oracle and Grover step match dense unitaries to 1e-15; **penalty-QAOA is no better than uniform sampling of feasible portfolios; no quantum advantage claimed** |
+| Tensor networks | tensor-train/QTT compression, TT-cross, multi-asset PDE solver in tensor-train form, DMRG for the Ising chain | DMRG matches exact diagonalisation to 1e-14; TT PDE matches dense solver; **memory is the only clear win** |
+| Game theory and quantum games | Nash solvers (scale-invariant conditioning), replicator dynamics, Kyle, Glosten-Milgrom, auctions, agent-based market, EWL quantum prisoner's dilemma, quantum-probability order effects | Kyle/GM/auction closed forms matched by simulation; EWL by three independent codes to 6e-16 |
+| Gauge and Feynman analogies | FX triangle holonomy (simulated and real FRED and ECB data), perturbative expansion of an anharmonic process, loop and dynamic corrections | holonomy recovered to 1e-16; series coefficients match quadrature; **FRED crosses have zero holonomy by construction; 20-38 bp gap to ECB crosses is a fixing-time effect** |
+| Data providers and uploads (app back end) | adapters for FRED, Alpha Vantage, Tiingo, Polygon, Twelve Data, Finnhub, Nasdaq Data Link, EODHD and FMP with URL-escaped symbols, caller-override protection, typed errors, key redaction; CSV/Parquet/Excel upload parsing with hashes | contract & policy tests; **5 adapters checked against docs (FRED, EODHD, Polygon, Twelve Data, Finnhub); 4 unverified (Alpha Vantage, Tiingo, FMP, Nasdaq Data Link); no live calls made here** |
+| Automated papers & docs site | number-bound LaTeX/Markdown/HTML papers (`scripts/build_papers.py`) and static docs site generator (`scripts/build_docs_site.py`, output to `docs/site/`) | three papers built byte-identically; HTML escaping hardened; **LaTeX never compiled (no TeX engine installed)** |
+| Dashboard (AXIOM by kivitas) | local FastAPI server + dependency-free web UI: 9 providers, file upload, TradingView-style candlestick charts (13 indicators, drawings, compare/ratio/spread, resampling, multi-chart layouts, bar replay, watchlists, command palette), 49 analyses, permanently marked Simulation Lab (17 simulators), saved research & combined reports (JSON/Markdown/HTML) | empty state by default; policy tests; thread-safe registries & replay locks; fixed `saved.js` provenance/notices/banner & `forms.js` choices/list/nullable contracts; **no live provider calls made here** |
 | Provenance | run registry, `synthetic` flag, code version in every record and figure | tests; figures are built only from recorded JSON |
 
 **Results** (figures and tables, generated from recorded runs): [docs/RESULTS.md](docs/RESULTS.md)
 
 ![MC convergence](docs/figures/mc_convergence.png)
 
-## Not implemented yet (see the roadmap)
+## Not implemented yet
 
-a LaTeX compile step, the docs site, and live verification of the provider adapters. These are planned, not claimed. Halton sequences and Dupire local-vol calibration are also not in this release.
+- Compiling the generated LaTeX papers to PDF (no TeX engine in CI).
+- Live verification of the 9 market-data provider adapters (requires user API keys).
+- Halton low-discrepancy sequences in `axiom/mc/qmc.py` and Dupire local-vol calibration inside `axiom/pde/` (a diagnostic Dupire surface from fitted SVI already exists in `axiom/app/analyses_vol.py`).
 
 ## Quickstart
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
-make test         # unit and statistical tests (no network needed)
-make data         # (optional) pre-fetch the pinned real datasets
+git clone --recurse-submodules https://github.com/Kivitas/Axiom-Quant.git
+cd Axiom-Quant
+make install-all  # creates .venv with dev, verify, app, quantum extras
+make lint         # ruff check .
+make test-fast    # non-slow, non-browser pytest suite (no network needed)
+make engine       # Rust limit-order-book tests (requires cargo)
+make papers       # rebuild number-bound papers (--no-compile)
+make docs         # build static docs site into docs/site/
+make data         # (optional) pre-fetch core pinned FRED/Fama-French subset
 make reproduce    # re-run all benchmarks, rebuild figures and docs/RESULTS.md
 ```
+
+Optional extras defined in `pyproject.toml`: `dev`, `econ`, `forecast`, `bayes` (`jax`), `decide` (`torch`, `transformers`), `verify` (`hypothesis`, `z3-solver`), `app` (`fastapi`, `uvicorn`, `pyarrow`, `openpyxl`, `httpx`, `playwright`), `quantum` (`sympy`), `geometry` (`POT`, `ripser`, `gudhi`), `crosscheck` (`iisignature`). See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
 ## Screenshots
 
@@ -138,29 +156,43 @@ It starts empty. Add a provider key (or set its environment variable, e.g. `FRED
 
 ```
 axiom/
-  core/        provenance, run registry, seeded RNG
-  data/        hash-pinned real-data layer (FRED, ALFRED, Fama-French)
-  pricing/     Black-Scholes, Asian references
-  forecasting/ TimesFM wrapper, baselines, evaluation, conformal
-  econometrics/ Kalman, GARCH, regime switching, unit roots, VAR/BVAR/SVAR, local projections
-  bayes/ macro/ HMC/NUTS, DSGE, scenario generator
-  backtest/ risk/ backtest engine, validation, EVT, VaR/ES, copulas
-  geometry/ tda/ signatures/ optimal transport, Fisher information, persistent homology, path signatures
-  stochastic/  Heston, rough Bergomi, Hawkes, stylized-facts checklist
-  pde/         Crank-Nicolson, Fokker-Planck, Schrodinger mapping
-  statphys/    Ising and Potts samplers and analysis
-  mc/          QMC (Sobol + scrambling + Brownian bridge), Greeks
-  rmt/         random matrix theory
-  decide/ execution/ portfolio/ decision pipeline (RHEN + Arlo head), execution, portfolio construction
-  lob/ formal/ Python reference order book, Z3 specification (Rust engine is in engine/)
-  quantum/ games/ gauge/ QAE, QUBO/QAOA, tensor networks; game theory; gauge and Feynman analogies
-  paper/       number-bound paper builder (papers/ holds templates, specs and generated output)
-  app/         dashboard server, uploads, analyses, Simulation Lab, static frontend
-  viz/         figures from recorded results only
-benchmarks/    run_all.py, phase2_*.py and recorded results (JSON)
-scripts/       build_report.py
-tests/         pytest suite
-docs/          PLAN.md (full roadmap), CONTRIBUTING.md (module contract), RESULTS.md, figures
+  core/          provenance, run registry, seeded RNG
+  data/          hash-pinned real-data layer (FRED, ALFRED, Fama-French, ECB) + 9 provider adapters
+  pricing/       Black-Scholes, Asian, SABR, Vasicek/CIR/NSS rates & bonds, CRR/BAW/PSOR American, barriers
+  stochastic/    Heston (CF, Euler, Andersen QE-M), rough Bergomi, Hawkes, stylized-facts checklist
+  pde/           Crank-Nicolson, Fokker-Planck, Schrodinger mapping
+  mc/            QMC (Sobol + Burley scrambling + Brownian bridge), Malliavin/LR Greeks
+  rmt/           random matrix theory (synthetic and real-data rolling studies)
+  statphys/      2-D Ising and 3-state Potts samplers and analysis
+  econometrics/  Kalman, GARCH/GJR/EGARCH, HAR-RV, DCC-GARCH, regime switching, unit roots,
+                 VAR/BVAR/SVAR, local projections, factors/GRS/Fama-MacBeth, cointegration/VECM, IV/2SLS/GMM
+  bayes/         leapfrog HMC, multinomial NUTS, diagnostics (R-hat, ESS, E-BFMI)
+  macro/         3-equation New-Keynesian DSGE, conditional scenarios, recession probit, Taylor rule, Okun's law
+  forecasting/   TimesFM 3.0 wrapper, baselines, evaluation, split-CQR & adaptive conformal
+  backtest/      no-look-ahead backtest engine, purged/CPCV validation, DSR, PBO
+  risk/          VaR/ES backtests, EVT, copulas, formally verified risk gate,
+                 Cornish-Fisher VaR, Acerbi spectral risk, CDaR LP, fractional Kelly
+  portfolio/     mean-variance, min-variance, risk parity, CVaR LP, HRP/HERC, Black-Litterman
+  geometry/      optimal transport (Wasserstein/Sinkhorn/sliced/barycenters), Fisher information geometry
+  tda/           persistent homology (H0/H1), landscapes, bottleneck/Wasserstein distances
+  signatures/    tensor algebra, Chen identity, log-signature, lead-lag, signature kernels
+  execution/     Almgren-Chriss, Obizhaeva-Wang, Avellaneda-Stoikov HJB, mean-field execution game
+  decide/        evidence builder, decision tasks, RHEN wrapper, Arlo head, hybrid, policy, Merkle audit
+  lob/ formal/   Python reference order book, Z3 matching-engine specification & proofs
+  quantum/       QAE, QUBO/QAOA/SA/SQA/MILP, tensor-train/QTT/TT-cross/DMRG/TT-PDE
+  games/         Nash solvers, replicator, Kyle, Glosten-Milgrom, auctions, ABM, quantum games
+  gauge/         FX triangle holonomy, perturbative anharmonic expansion
+  paper/         number-bound LaTeX/Markdown/HTML paper builder and linter
+  app/           FastAPI dashboard server, uploads, 49 analyses, 17 simulators, dependency-free JS frontend
+  viz/           figures generated strictly from recorded JSON
+engine/          Rust price-time-priority LOB matching engine, lock-free queues, AVX2 SIMD, loom/proptest/fuzz
+benchmarks/      run_all.py, phase2_*.py through phase7_*.py, and recorded results (JSON)
+data/            MANIFEST.json (139 hash-pinned public datasets; raw files gitignored)
+papers/          templates, specs, and generated number-bound papers
+scripts/         build_report.py, build_papers.py, build_docs_site.py, and 29 report_*.py scripts
+tests/           pytest suite (unit, statistical, formal, policy, frontend, and E2E tests)
+docs/            PLAN.md, RESULTS.md, APP_API.md, APP_DATA_POLICY.md, CONTRIBUTING.md, figures/
+third_party/     rhen git submodule (MIT, unmodified)
 ```
 
 ## License

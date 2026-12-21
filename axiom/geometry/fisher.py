@@ -448,7 +448,7 @@ def gaussian_fisher_rao(p, q) -> float:
     (Upper half plane with x = mu / sqrt 2 and curvature -1/2.)"""
     (m1, s1), (m2, s2) = p, q
     arg = 1.0 + ((m1 - m2) ** 2 / 2.0 + (s1 - s2) ** 2) / (2.0 * s1 * s2)
-    return math.sqrt(2.0) * math.acosh(arg)
+    return math.sqrt(2.0) * math.acosh(max(arg, 1.0))
 
 
 def christoffel(metric: Callable, x) -> jnp.ndarray:
@@ -596,10 +596,20 @@ def garch_window_fit(e: np.ndarray, start: np.ndarray | None = None) -> MLEFit:
     propagate that state to every later window (observed in a first run; fixed before any outcome analysis)."""
     data = (jnp.asarray(e),)
     best = None
-    for s0 in [_GARCH_DEFAULT] + ([start] if start is not None else []):
+    fallback = None
+    starts = [_GARCH_DEFAULT]
+    if start is not None and np.all(np.isfinite(start)) and float(start[1] + start[2]) < 0.9999:
+        starts.append(start)
+    for s0 in starts:
         f = fit_mle(garch_ll3, s0, data, list(_GARCH_TR), float(len(e)))
+        if fallback is None:
+            fallback = f
+        if not (np.all(np.isfinite(f.theta)) and float(f.theta[1] + f.theta[2]) < 1.0):
+            continue
         if best is None or not np.isfinite(best.loglik) or f.loglik > best.loglik:
             best = f
+    if best is None:
+        return MLEFit(fallback.theta, fallback.loglik, False, fallback.nit)
     return best
 
 
@@ -754,7 +764,11 @@ def expanding_garch_variance(y: np.ndarray, fit_ends: np.ndarray, min_obs: int =
     for i, g in enumerate(ends):
         g_next = ends[i + 1] if i + 1 < len(ends) else n - 1
         res = _garch.fit_garch(y[: g + 1], "garch", "normal", start=prev, compute_se=False)
-        prev = res.theta
+        if prev is not None and not res.converged:
+            cold = _garch.fit_garch(y[: g + 1], "garch", "normal", compute_se=False)
+            if cold.loglik > res.loglik:
+                res = cold
+        prev = res.theta if res.converged else None
         p = dict(zip(res.names, res.theta.tolist(), strict=True))
         s2 = _garch.conditional_variance("garch", p, y[: g_next + 1])
         h[g + 1 : g_next + 1] = s2[g + 1 : g_next + 1]
@@ -830,7 +844,9 @@ def _curve(score: np.ndarray, loss: np.ndarray, fracs: np.ndarray) -> np.ndarray
     n = len(loss)
     ks = np.round(fracs * n).astype(int)
     prev = np.where(ks > 0, cs[np.maximum(ks - 1, 0)], 0.0)
-    return (cs[-1] - prev) / (n - ks)
+    denom = n - ks
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.where(denom > 0, (cs[-1] - prev) / np.where(denom > 0, denom, 1), np.nan)
 
 
 def block_indices(n: int, block: int, rng: np.random.Generator) -> np.ndarray:

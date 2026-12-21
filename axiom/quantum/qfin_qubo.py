@@ -218,18 +218,22 @@ def simulated_annealing(q: QUBO, sweeps: int, restarts: int, rng: np.random.Gene
     Cost model: flips attempted = sweeps * n per chain.  Returns the best energy VISITED per chain and the final one.
     """
     n = q.n
-    T0 = 1.0 * q.B_max if T0 is None else T0
-    T1 = 0.01 * q.B_max if T1 is None else T1
+    base = q.B_max if q.B_max > 0.0 else 1.0
+    T0 = 1.0 * base if T0 is None else T0
+    T1 = 0.01 * base if T1 is None else T1
     X = (rng.random((restarts, n)) < 0.5).astype(float)
     Qx = X @ q.Q
     E = q.energy(X)
     best = E.copy()
-    temps = T0 * (T1 / T0) ** (np.arange(sweeps) / max(sweeps - 1, 1))
+    temps = T0 * (T1 / T0) ** (np.arange(sweeps) / max(sweeps - 1, 1)) if T0 > 0.0 else np.zeros(sweeps)
     for T in temps:
         for i in rng.permutation(n):
             d = 1.0 - 2.0 * X[:, i]
             dE = d * (q.l[i] + 2.0 * Qx[:, i])
-            acc = (dE <= 0) | (rng.random(restarts) < np.exp(-np.clip(dE, 0, None) / T))
+            if T > 0.0:
+                acc = (dE <= 0) | (rng.random(restarts) < np.exp(-np.clip(dE, 0, None) / T))
+            else:
+                acc = dE <= 0
             if acc.any():
                 X[acc, i] += d[acc]
                 Qx[acc] += d[acc, None] * q.Q[i][None, :]
@@ -271,13 +275,16 @@ def simulated_annealing_swap(q: QUBO, sweeps: int, restarts: int, rng: np.random
         T0 = float(np.std(dE_of(X, Qx, i, j)))
     T1 = T0 / 100.0 if T1 is None else T1
     best = E.copy()
-    temps = T0 * (T1 / T0) ** (np.arange(sweeps) / max(sweeps - 1, 1))
+    temps = T0 * (T1 / T0) ** (np.arange(sweeps) / max(sweeps - 1, 1)) if T0 > 0.0 else np.zeros(sweeps)
     r = np.arange(restarts)
     for T in temps:
         for _ in range(n):
             i, j = propose(X)
             dE = dE_of(X, Qx, i, j)
-            acc = (dE <= 0) | (rng.random(restarts) < np.exp(-np.clip(dE, 0, None) / T))
+            if T > 0.0:
+                acc = (dE <= 0) | (rng.random(restarts) < np.exp(-np.clip(dE, 0, None) / T))
+            else:
+                acc = dE <= 0
             ra = r[acc]
             if ra.size:
                 X[ra, i[acc]] -= 1.0
@@ -297,8 +304,10 @@ def sqa(q: QUBO, sweeps: int, restarts: int, rng: np.random.Generator, replicas:
     This is classical Monte Carlo of the quantum Ising path integral (sign-problem free), NOT a quantum device; its dynamics are not the
     real-time dynamics of an annealer.  ``best`` is the best energy among all replicas ever visited per restart.
     """
+    if gamma0 <= 0.0 or gamma1 <= 0.0:
+        raise ValueError("gamma0 and gamma1 must be > 0")
     n, P = q.n, replicas
-    sc = q.B_max
+    sc = q.B_max if q.B_max > 0.0 else 1.0
     X = (rng.random((restarts, P, n)) < 0.5).astype(float)
     Qx = np.einsum("rpj,ji->rpi", X, q.Q)
     E = np.stack([q.energy(X[:, p]) for p in range(P)], axis=1)
@@ -436,7 +445,9 @@ def qaoa_optimize(diag: np.ndarray, n: int, p: int, restarts: int, rng: np.rando
             best, best_th = float(r.fun), r.x
     psi = state(best_th)
     prob = np.abs(psi) ** 2
-    return QAOAResult(p, best, (E_worst - best) / (E_worst - E_opt), float(prob[opt_mask].sum()), float(prob[feas_mask].sum()),
+    denom = E_worst - E_opt
+    ar = 1.0 if denom == 0.0 else (E_worst - best) / denom
+    return QAOAResult(p, best, ar, float(prob[opt_mask].sum()), float(prob[feas_mask].sum()),
                       best_th[:p], best_th[p:], evals[0], ens, pops, prob)
 
 

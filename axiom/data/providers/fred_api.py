@@ -15,6 +15,7 @@ from __future__ import annotations
 from .base import (
     Provider,
     ProviderRequestError,
+    ProviderSchemaError,
     RequestSpec,
     _iso,
     caps,
@@ -32,8 +33,8 @@ class FredApi(Provider):
     CAPABILITIES = caps(SUPPORT, search=True, verified="docs")
 
     def build_request(self, symbol, start, end, asset_class="macro", interval="1d", **params):
-        p = {"series_id": symbol, "file_type": "json", "observation_start": _iso(start), "observation_end": _iso(end)}
-        p.update(params)
+        p = dict(params)
+        p.update({"series_id": symbol, "file_type": "json", "observation_start": _iso(start), "observation_end": _iso(end)})
         return RequestSpec("https://api.stlouisfed.org/fred/series/observations", p, key_param="api_key")
 
     def check_body(self, payload):
@@ -54,5 +55,9 @@ class FredApi(Provider):
 
     def parse_search(self, payload, q, asset_class):
         rows = need_list(need(payload, "seriess", "fred search response"), "fred seriess")
-        return [search_row(r.get("id") if isinstance(r, dict) else None, r.get("title"), "macro", None, None, "fred search")
-                for r in rows]  # fmt: skip
+        out = []
+        for r in rows:
+            if not isinstance(r, dict):
+                raise ProviderSchemaError("schema drift: expected object in fred search response")
+            out.append(search_row(r.get("id"), r.get("title"), "macro", None, None, "fred search"))
+        return out

@@ -292,9 +292,12 @@ def loglik_fast(model: StateSpace, y, loglik_burn: int | None = None) -> float:
             seen += 1
             Kg = PZ / f
             a = a + Kg * v
-            P = P - np.outer(Kg, PZ)
+            IKZ = np.eye(P.shape[0]) - np.outer(Kg, z)
+            P = IKZ @ P @ IKZ.T + h * np.outer(Kg, Kg)
+            P = 0.5 * (P + P.T)
         a = T @ a + c
         P = T @ P @ T.T + RQR
+        P = 0.5 * (P + P.T)
     return ll
 
 
@@ -358,8 +361,14 @@ def ljung_box(x, lags: int, ddof: int = 0) -> tuple[float, float]:
     x = np.asarray(x, float)
     x = x[~np.isnan(x)]
     n = x.size
+    if lags <= ddof:
+        raise ValueError(f"lags ({lags}) must be > ddof ({ddof})")
+    if lags >= n:
+        raise ValueError(f"lags ({lags}) must be < number of finite observations ({n})")
     x = x - x.mean()
     denom = float(x @ x)
+    if denom <= 0.0:
+        return float("nan"), float("nan")
     acf = np.array([x[k:] @ x[:-k] / denom for k in range(1, lags + 1)])
     q = n * (n + 2) * float(np.sum(acf**2 / (n - np.arange(1, lags + 1))))
     return q, float(stats.chi2.sf(q, lags - ddof))
@@ -506,7 +515,12 @@ class LocalLinearTrend(ParametricSSM):
 
     def start_values(self, y):
         y = np.asarray(y, float).ravel()
-        v = np.nanvar(np.diff(y, 2))
+        if y.size < 3:
+            raise ValueError("LocalLinearTrend requires at least 3 observations")
+        d2 = np.diff(y, 2)
+        if not np.any(np.isfinite(d2)):
+            raise ValueError("LocalLinearTrend requires at least one finite second difference")
+        v = float(np.nanvar(d2))
         return [np.array([v / 3, v / 3, v / 30]), np.array([v / 10, v / 2, v / 100])]
 
 
@@ -707,17 +721,19 @@ def fit_mle(model: ParametricSSM, y, starts: list[np.ndarray] | None = None, se:
     if se:
         try:
             Hs = _num_hessian(nll, u)
-            cov_u = np.linalg.inv(Hs)
-            J = np.zeros((theta.size, u.size))
-            for i in range(u.size):
-                e = np.zeros(u.size)
-                e[i] = 1e-6 * max(1.0, abs(u[i]))
-                J[:, i] = (model.constrain(u + e) - model.constrain(u - e)) / (2 * e[i])
-            cov = J @ cov_u @ J.T
-            d = np.diag(cov)
-            if np.all(d > 0):
-                ses = np.sqrt(d)
-                ok = True
+            Hs_sym = 0.5 * (Hs + Hs.T)
+            if np.all(np.isfinite(Hs_sym)) and np.linalg.eigvalsh(Hs_sym).min() > 0.0:
+                cov_u = np.linalg.inv(Hs_sym)
+                J = np.zeros((theta.size, u.size))
+                for i in range(u.size):
+                    e = np.zeros(u.size)
+                    e[i] = 1e-6 * max(1.0, abs(u[i]))
+                    J[:, i] = (model.constrain(u + e) - model.constrain(u - e)) / (2 * e[i])
+                cov = J @ cov_u @ J.T
+                d = np.diag(cov)
+                if np.all(d > 0) and np.all(np.isfinite(d)):
+                    ses = np.sqrt(d)
+                    ok = True
         except (np.linalg.LinAlgError, ValueError):
             pass
     n_obs = int(np.sum(~np.isnan(y)))

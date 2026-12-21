@@ -203,6 +203,8 @@ def mlae_cost(ks: list[int], n_shot: int) -> dict:
 
 def mlae_estimate(ks: list[int], hits: np.ndarray, n_shot: int, grid: int = 1 << 15) -> float:
     """Maximum-likelihood estimate of a from binomial counts: dense grid on theta in (0, pi/2), then bounded refinement."""
+    if n_shot <= 0:
+        raise ValueError("n_shot must be > 0")
     ks_ = np.asarray(ks, dtype=float)
     th = (np.arange(grid) + 0.5) * (pi / 2) / grid
     ang = (2 * ks_[:, None] + 1) * th[None, :]
@@ -221,7 +223,9 @@ def mlae_estimate(ks: list[int], hits: np.ndarray, n_shot: int, grid: int = 1 <<
 
 
 def mlae_run(load: CallLoading, L: int, n_shot: int, rng: np.random.Generator, reps: int, pk: np.ndarray | None = None) -> dict:
-    """``reps`` independent MLAE estimates; shot counts are binomial draws from the EXACT statevector probabilities."""
+    """``reps`` independent MLAE estimates; shot counts are binomial draws from the EXACT statevector probabilities.
+
+    Note: ``se_rmse_boot`` is the delta-method standard error of the RMSE (kept under its historical key name)."""
     ks = mlae_schedule(L)
     if pk is None:
         pk = good_prob_sequence(load, max(ks))
@@ -231,8 +235,11 @@ def mlae_run(load: CallLoading, L: int, n_shot: int, rng: np.random.Generator, r
         hits = rng.binomial(n_shot, probs).astype(float)
         est[r] = mlae_estimate(ks, hits, n_shot)
     err = est - load.a_exact
-    return {"L": L, "ks": ks, "n_shot": n_shot, **mlae_cost(ks, n_shot), "rmse": float(np.sqrt(np.mean(err**2))),
-            "bias": float(err.mean()), "se_rmse_boot": float(np.std(err**2) / (2 * np.sqrt(np.mean(err**2)) * np.sqrt(reps)))}
+    mse = float(np.mean(err**2))
+    rmse = float(np.sqrt(mse))
+    se_rmse = float(np.std(err**2) / (2.0 * rmse * np.sqrt(reps))) if rmse > 0.0 else 0.0
+    return {"L": L, "ks": ks, "n_shot": n_shot, **mlae_cost(ks, n_shot), "rmse": rmse,
+            "bias": float(err.mean()), "se_rmse_boot": se_rmse}
 
 
 def mc_run(load: CallLoading, n_samples: int, rng: np.random.Generator, reps: int) -> dict:

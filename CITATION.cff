@@ -1,9 +1,11 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it as below. Developer: kivitas."
 title: "AXIOM: a quantitative research platform with recorded, reproducible results"
+version: "0.2.0"
+date-released: "2026-12-21"
 type: software
 authors:
   - name: "kivitas"
 license: MIT
-repository-code: "https://github.com/kivitas/Axiom-Quant"
-abstract: "Research code for pricing, statistical physics, econometrics, decision engines, a verified order-book specification, quantum-inspired methods and a no-fabricated-data dashboard. Many results are negative and are reported as such."
+repository-code: "https://github.com/Kivitas/Axiom-Quant"
+abstract: "Research code for derivatives pricing, stochastic calculus, fixed income, econometrics, macroeconomics, portfolio/risk optimization, decision engines, a verified order-book engine and specification, quantum-inspired methods, and a no-fabricated-data dashboard. Negative results are reported alongside positive ones."

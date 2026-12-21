@@ -120,25 +120,35 @@ def cost_variance(p: ACParams, x: np.ndarray, beta: float = 1.0, eta_beta: float
 
 
 def cost_variance_closed_discrete(p: ACParams) -> tuple[float, float]:
-    """Closed forms of Almgren-Chriss (2001) for the exact-kappa optimal path (lam > 0)."""
-    k, tau, T, X = discrete_kappa(p), p.tau, p.T, p.X
-    s2 = np.sinh(k * T) ** 2
-    E = 0.5 * p.gamma * X**2 + p.eps * X + p.eta_t * X**2 * np.tanh(0.5 * k * tau) * (
-        tau * np.sinh(2 * k * T) + 2 * T * np.sinh(k * tau)
-    ) / (2 * tau**2 * s2)
-    V = 0.5 * p.sigma**2 * X**2 * (tau * np.sinh(k * T) * np.cosh(k * (T - tau)) - T * np.sinh(k * tau)) / (s2 * np.sinh(k * tau))
+    """Closed forms of Almgren-Chriss (2001) for the exact-kappa optimal path."""
+    k, tau, T, X, N = discrete_kappa(p), p.tau, p.T, p.X, p.N
+    u, v = k * T, k * tau
+    if p.lam == 0.0 or u < 1e-8:
+        E = 0.5 * p.gamma * X**2 + p.eps * X + p.eta_t * X**2 / T
+        V = p.sigma**2 * X**2 * T * (N - 1) * (2 * N - 1) / (6.0 * N**2)
+        return float(E), float(V)
+    d = -np.expm1(-2.0 * u)
+    dv = -np.expm1(-2.0 * v)
+    e2u = np.exp(-2.0 * u)
+    e2v = np.exp(-2.0 * v)
+    e_num = (tau * (1.0 + e2u) / d + 2.0 * T * (np.exp(v - 2.0 * u) - np.exp(-v - 2.0 * u)) / (d * d))
+    E = 0.5 * p.gamma * X**2 + p.eps * X + p.eta_t * X**2 * np.tanh(0.5 * v) * e_num / (tau * tau)
+    V = p.sigma**2 * X**2 * (tau * (e2v + e2u) / (d * dv) - 2.0 * T * e2u / (d * d))
     return float(E), float(V)
 
 
 def cost_variance_closed_continuous(X: float, T: float, sigma: float, gamma: float, eta: float, eps: float, kappa: float):
     """Continuous-time closed forms for x(t) = X sinh(kappa (T-t))/sinh(kappa T)."""
-    if kappa * T < 1e-8:
+    u = kappa * T
+    if u < 1e-8:
         return 0.5 * gamma * X**2 + eps * X + eta * X**2 / T, sigma**2 * X**2 * T / 3.0
-    s2 = np.sinh(kappa * T) ** 2
-    q = np.sinh(2 * kappa * T) / (4 * kappa)
+    d = -np.expm1(-2.0 * u)
+    e2u = np.exp(-2.0 * u)
+    q_over_s2 = (1.0 + e2u) / (2.0 * kappa * d)
+    t_over_s2 = 2.0 * T * e2u / (d * d)
     return (
-        float(0.5 * gamma * X**2 + eps * X + eta * X**2 * kappa**2 * (T / 2 + q) / s2),
-        float(sigma**2 * X**2 * (q - T / 2) / s2),
+        float(0.5 * gamma * X**2 + eps * X + eta * X**2 * kappa**2 * (q_over_s2 + t_over_s2)),
+        float(sigma**2 * X**2 * (q_over_s2 - t_over_s2)),
     )
 
 
@@ -209,7 +219,8 @@ def optimise_discrete(p: ACParams, beta: float = 1.0, eta_beta: float | None = N
 
     def hess(z):
         n = np.abs(np.concatenate(([p.X], z * s, [0.0]))[:-1] - np.concatenate(([p.X], z * s, [0.0]))[1:])
-        d = -p.gamma + (1 + beta) * beta * eb * p.tau ** (-beta) * np.maximum(n, 1e-300) ** (beta - 1)
+        floor = 1e-12 * p.X if beta < 1.0 else 1e-300
+        d = -p.gamma + (1 + beta) * beta * eb * p.tau ** (-beta) * np.maximum(n, floor) ** (beta - 1)
         H = np.diag(d[:-1] + d[1:] + 2 * p.lam * p.sigma**2 * p.tau) - np.diag(d[1:-1], 1) - np.diag(d[1:-1], -1)
         return H * s * s / sc
 
@@ -245,6 +256,8 @@ def ow_gram(N: int, rho: float, T: float) -> np.ndarray:
 
 def ow_closed_form(X: float, N: int, rho: float, T: float) -> np.ndarray:
     """xi*_i for i = 0..N: blocks at both ends, constant interior (exact for the discrete exponential-kernel problem)."""
+    if N < 1:
+        raise ValueError("N must be >= 1")
     r = np.exp(-rho * T / N)
     end = X / (2 + (N - 1) * (1 - r))
     xi = np.full(N + 1, (1 - r) * end)

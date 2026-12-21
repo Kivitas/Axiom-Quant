@@ -57,13 +57,21 @@ def onsager_magnetization(T):
 def onsager_energy(T):
     """Exact energy per spin (h = 0, infinite lattice): -coth(2K)[1 + (2/pi)(2 tanh^2(2K) - 1) K1(kappa)]."""
     T = np.atleast_1d(np.asarray(T, dtype=float))
-    K = 1.0 / T
-    t = np.tanh(2 * K)
-    kappa = 2 * np.sinh(2 * K) / np.cosh(2 * K) ** 2
-    with np.errstate(divide="ignore", invalid="ignore"):
-        e = -(1.0 / t) * (1.0 + (2.0 / np.pi) * (2 * t**2 - 1.0) * ellipk(kappa**2))
-    at_tc = np.isclose(T, TC_ISING, rtol=0, atol=1e-12)  # (2t^2-1) K1 -> 0: limit is -sqrt(2)
-    e[at_tc] = E_CRIT_ISING
+    e = np.empty_like(T)
+    ultra_low = T < 0.003
+    e[ultra_low] = -2.0
+    if np.any(~ultra_low):
+        Ts = T[~ultra_low]
+        K = 1.0 / Ts
+        t = np.tanh(2 * K)
+        # 2 sinh(2K) / cosh^2(2K) = 2 tanh(2K) / cosh(2K), overflow-safe for large K
+        with np.errstate(over="ignore", divide="ignore", invalid="ignore"):
+            inv_cosh = np.where(2 * K > 700.0, 0.0, 1.0 / np.cosh(2 * K))
+            kappa = 2.0 * t * inv_cosh
+            es = -(1.0 / t) * (1.0 + (2.0 / np.pi) * (2 * t**2 - 1.0) * ellipk(kappa**2))
+        at_tc = np.isclose(Ts, TC_ISING, rtol=0, atol=1e-12)  # (2t^2-1) K1 -> 0: limit is -sqrt(2)
+        es[at_tc] = E_CRIT_ISING
+        e[~ultra_low] = es
     return e if e.size > 1 else float(e[0])
 
 
@@ -145,6 +153,8 @@ def potts_energy(s: np.ndarray, J: float = 1.0) -> np.ndarray:
 
 
 def potts_order(s: np.ndarray, q: int) -> np.ndarray:
+    if q < 2:
+        raise ValueError("q must be >= 2")
     n = s.shape[-1] * s.shape[-2]
     mx = np.max([(s == k).sum((-1, -2)) for k in range(q)], axis=0)
     return (q * mx / n - 1.0) / (q - 1.0)
@@ -295,6 +305,8 @@ def tau_int(x: np.ndarray, c: float = 6.0) -> dict:
     acov = np.fft.irfft(f * np.conj(f), axis=0)[:n] / np.arange(n, 0, -1)[:, None]
 
     def est(ac):
+        if ac[0] == 0.0:
+            return 0.5, 0, False
         rho = ac / ac[0]
         tau = 0.5 + np.cumsum(rho[1:])
         w = np.arange(1, n)
@@ -305,13 +317,16 @@ def tau_int(x: np.ndarray, c: float = 6.0) -> dict:
 
     t_all, W, ok = est(acov.mean(1))
     per = [est(acov[:, r])[0] for r in range(R)]
-    sem = float(np.std(per, ddof=1) / np.sqrt(R)) if R > 1 else float(t_all * np.sqrt(2 * (2 * W + 1) / (n * R)))
-    return dict(tau=max(t_all, 0.5), window=W, ok=bool(ok), err=sem, per_replica=per)
+    tau_val = max(t_all, 0.5)
+    sem = float(np.std(per, ddof=1) / np.sqrt(R)) if R > 1 else float(tau_val * np.sqrt(2 * (2 * W + 1) / (n * R)))
+    return dict(tau=tau_val, window=W, ok=bool(ok), err=sem, per_replica=per)
 
 
 def block_stats(x: np.ndarray, nblocks: int = 20) -> tuple[float, float]:
     """Mean and blocking standard error (std of block means / sqrt(nblocks)); x of shape (n,)."""
     x = np.asarray(x, float)
+    if nblocks < 2 or nblocks > x.size:
+        raise ValueError(f"need 2 <= nblocks <= len(x) (got nblocks={nblocks}, len={x.size})")
     k = x.size // nblocks
     bm = x[: k * nblocks].reshape(nblocks, k).mean(1)
     return float(bm.mean()), float(bm.std(ddof=1) / np.sqrt(nblocks))
@@ -321,6 +336,8 @@ def ising_stats(m: np.ndarray, e: np.ndarray, T: float, L: int, nblocks: int = 2
     """Averages with jackknife errors from one chain (m, e of shape (n,)):
     <|m|>, <e>, Binder U = 1 - <m^4>/(3<m^2>^2), susceptibility chi = L^2 (<m^2> - <|m|>^2)/T."""
     n = m.size
+    if nblocks < 2 or nblocks > n:
+        raise ValueError(f"need 2 <= nblocks <= len(m) (got nblocks={nblocks}, len={n})")
     k = n // nblocks
     a = np.abs(m[: k * nblocks]).reshape(nblocks, k).mean(1)
     m2 = (m[: k * nblocks] ** 2).reshape(nblocks, k).mean(1)
@@ -328,7 +345,8 @@ def ising_stats(m: np.ndarray, e: np.ndarray, T: float, L: int, nblocks: int = 2
     ee = e[: k * nblocks].reshape(nblocks, k).mean(1)
 
     def derived(a_, m2_, m4_):
-        return 1.0 - m4_ / (3.0 * m2_**2), L * L * (m2_ - a_**2) / T
+        binder = 1.0 - m4_ / (3.0 * m2_**2) if m2_ > 0.0 else float("nan")
+        return binder, L * L * (m2_ - a_**2) / T
 
     full = derived(a.mean(), m2.mean(), m4.mean())
     jk = []

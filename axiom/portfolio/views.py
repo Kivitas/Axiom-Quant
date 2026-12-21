@@ -95,17 +95,15 @@ def momentum_view(past_returns: np.ndarray, n_leg: int) -> np.ndarray:
 # --------------------------------------------------------------------------------------------- regime signal
 def trailing_vol(returns: np.ndarray, window: int) -> np.ndarray:
     """Rolling sample std of ``returns`` over the last ``window`` observations (NaN until ``window`` are available)."""
+    import pandas as pd
+
     r = np.asarray(returns, dtype=float)
-    out = np.full(len(r), np.nan)
+    if window < 2:
+        raise ValueError("window must be >= 2")
     if len(r) < window:
-        return out
-    c1 = np.concatenate([[0.0], np.cumsum(r)])
-    c2 = np.concatenate([[0.0], np.cumsum(r * r)])
-    s1 = c1[window:] - c1[:-window]
-    s2 = c2[window:] - c2[:-window]
-    var = (s2 - s1 * s1 / window) / (window - 1)
-    out[window - 1 :] = np.sqrt(np.maximum(var, 0.0))
-    return out
+        return np.full(len(r), np.nan)
+    var = pd.Series(r).rolling(window).var(ddof=1).to_numpy(dtype=float)
+    return np.sqrt(np.maximum(var, 0.0))
 
 
 def expanding_percentile(x: np.ndarray, min_periods: int) -> np.ndarray:

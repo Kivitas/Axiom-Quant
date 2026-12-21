@@ -201,6 +201,8 @@ def check_params(p: dict[str, Any]) -> None:
         raise InvalidInputError("macd_fast must be smaller than macd_slow")
     if not p["rsi_buy"] < p["rsi_exit"] < p["rsi_sell"]:
         raise InvalidInputError("rsi thresholds must satisfy rsi_buy < rsi_exit < rsi_sell")
+    if p["donchian_exit"] > p["donchian_entry"]:
+        raise InvalidInputError("donchian_exit must be <= donchian_entry")
 
 
 # ------------------------------------------------------------------------------------------------ execution engine
@@ -300,7 +302,8 @@ def simulate(o: np.ndarray, h: np.ndarray | None, l: np.ndarray | None, c: np.nd
             diff = abs(tgt - cur_w)
             if diff > 1e-12 and (band <= 0.0 or np.sign(tgt) != np.sign(cur_w) or tgt == 0.0 or diff >= band):
                 equity_open = book.cash + book.sh * o[t]
-                want = tgt * max(equity_open, 0.0) / (o[t] * (1.0 + slip) * (1.0 + fee))
+                denom = o[t] * (1.0 + slip) * (1.0 + fee)
+                want = tgt * max(equity_open, 0.0) / denom if denom > 0 else 0.0
                 book.trade(t, want - book.sh, o[t], "signal")
                 cur_w = tgt
         if book.sh != 0.0 and (stop is not None or tp is not None) and book.cur is not None:
@@ -494,7 +497,9 @@ def run(res: Resolved, params: dict[str, Any]) -> dict[str, Any]:
     series = [
         _ser("Equity: strategy vs buy-and-hold", {"strategy": bt.equity, "buy and hold": bh.equity}, dates=labels),
         _ser("Drawdown", {"strategy": bt.equity / peak - 1.0, "buy and hold": bh.equity / peak_b - 1.0}, dates=labels),
-        _ser("Exposure (position value / equity)", {"exposure": bt.shares * c / bt.equity}, dates=labels),
+        _ser("Exposure (position value / equity)", {
+            "exposure": np.where(bt.equity > 0, bt.shares * c / np.where(bt.equity > 0, bt.equity, 1.0), np.nan)
+        }, dates=labels),
         {**_ser("Price and trades", {"close": c}, dates=labels), "markers": markers, "raw_data": True},
     ]
     tables = [metrics, trades_tab, fills_tab]

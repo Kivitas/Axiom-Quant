@@ -347,7 +347,10 @@ def find_reasonable_epsilon(q, lp, grad, target, metric: Metric, rng, eps: float
     a = 1.0 if dH(eps) > math.log(0.5) else -1.0
     for _ in range(60):
         if a * dH(eps) > a * math.log(0.5):
-            eps *= 2.0**a
+            nxt = eps * (2.0**a)
+            if nxt >= 1e6 or nxt <= 1e-12 or not np.isfinite(nxt):
+                break
+            eps = nxt
         else:
             break
     return float(eps)
@@ -524,6 +527,8 @@ def rwm(
     d = len(q0)
     q = np.asarray(q0, dtype=float).copy()
     lp = target.logp(q)
+    if not np.isfinite(lp):
+        raise ValueError("initial point has non-finite log density")
     ta = target_accept or (0.44 if d == 1 else 0.234)
     mult = 1.0
     base = (2.38 / math.sqrt(d)) if scale is None else scale

@@ -244,6 +244,8 @@ def create_app(provider_factory: ProviderFactory | None = None, static_dir: path
                 raise _Err(422, "InvalidInput", f"parameter name {k!r} is not allowed (keys are never sent as parameters)")
             if not isinstance(v, (str, int, float, bool)) or (isinstance(v, str) and len(v) > 200):
                 raise _Err(422, "InvalidInput", f"parameter {k!r} must be a short string, number or boolean")
+            if isinstance(v, float) and not np.isfinite(v):
+                raise _Err(422, "InvalidInput", f"parameter {k!r} must be a finite number")
         multi: dict[str, Any] = {}
         for k in ("asset_class", "interval"):
             v = body.get(k)
@@ -343,7 +345,9 @@ def create_app(provider_factory: ProviderFactory | None = None, static_dir: path
         name = file.filename or "upload"
         if saves.SAVE_MARKER.encode() in content[:65536]:
             raise UploadError("this file is AXIOM saved research (a simulation or analysis export), never data: it cannot be loaded as a dataset")
-        sh: str | int | None = sheet if sheet not in (None, "") else None
+        sh: str | int | None = None
+        if sheet not in (None, ""):
+            sh = int(sheet) if sheet.isascii() and sheet.isdigit() else sheet
         dc = date_column if date_column not in (None, "") else None
         up = parse_upload(name, content, date_column=dc, sheet=sh, sort_by_date=sort_by_date)
         if dc is None and "date" in [str(c) for c in up.data.columns]:  # an explicit column named 'date' is parsed, and it is reported
@@ -444,7 +448,9 @@ def create_app(provider_factory: ProviderFactory | None = None, static_dir: path
 
     @app.get("/api/replay/sessions/{rid}")
     def replay_get(rid: str):
-        return _json(200, rm._reply(rm.get(rid), with_bars=False))
+        s = rm.get(rid)
+        with s.lock:
+            return _json(200, rm._reply(s, with_bars=False))
 
     @app.delete("/api/replay/sessions/{rid}")
     def replay_delete(rid: str):

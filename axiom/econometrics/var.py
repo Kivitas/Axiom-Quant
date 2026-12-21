@@ -282,7 +282,9 @@ def bootstrap_irf(
     Residuals are re-centred and rescaled by sqrt(T_eff/(T_eff-k)); each replicate re-estimates the VAR and the
     structural impact matrix via ``identify(sigma)``. Column signs are normalised to the point-estimate's
     impact diagonal so that sign flips of Cholesky-like factors cannot contaminate the bands.
-    ``bias_correct`` applies the simple additive correction  2*point - mean(boot)  (Kilian-type, mean-bias only).
+    ``bias_correct`` shifts the bootstrap distribution by ``2 * (point - mean(boot))`` so its mean equals ``2*point - mean(boot)``.
+    When ``stable_only=True``, unstable VAR draws are rejected and redrawn up to ``5 * n_boot`` total attempts (any remaining slots
+    after the cap are filled without rejection and counted in ``n_unstable``).
     Returns dict with point (H+1,n,n), lo, hi, median, draws (n_boot,H+1,n,n), level, n_unstable.
     """
     T, k = res.nobs, res.k
@@ -294,21 +296,27 @@ def bootstrap_irf(
     n_unstable = 0
     sgn0 = np.sign(np.diag(B0))
     sgn0[sgn0 == 0] = 1.0
-    for b in range(n_boot):
+    max_attempts = 5 * n_boot
+    attempts = 0
+    b = 0
+    while b < n_boot:
+        attempts += 1
         yb = _recursive_bootstrap_sample(res, rng, resid)
         rb = fit_var(yb, res.p, res.trend)
         if not rb.is_stable():
             n_unstable += 1
-            if stable_only:
-                # apply Kilian's stationarity correction is not attempted; keep the replicate but flagged
-                pass
+            if stable_only and attempts < max_attempts:
+                continue
         Bb = identify(rb.sigma)
         sg = np.sign(np.diag(Bb))
         sg[sg == 0] = 1.0
         Bb = Bb * (sg * sgn0)[None, :]
         draws[b] = irf(rb.coefs, horizon, Bb)
+        b += 1
     if bias_correct:
-        shift = point - draws.mean(0)
+        # E[theta*] = theta_hat + b => bias-corrected estimator is theta_hat - b = 2*theta_hat - E[theta*];
+        # shifting draws by 2*(point - draws.mean(0)) centers the bootstrap distribution at 2*point - draws.mean(0).
+        shift = 2.0 * (point - draws.mean(0))
         draws = draws + shift[None]
     a = (1 - level) / 2
     lo, hi = np.quantile(draws, [a, 1 - a], axis=0)
@@ -328,7 +336,8 @@ def granger_wald(res: VARResult, caused: int | list[int], causing: int | list[in
     """Wald test of H0: all lags of ``causing`` have zero coefficients in the equation(s) of ``caused``.
 
     W = (R b)' [R (Sigma (x) (X'X)^-1) R']^{-1} (R b) ~ chi2(q) asymptotically, q = p * |caused| * |causing|.
-    Also reports the small-sample F = W/q (reference F(q, n_eq_dof)) as in the usual system-F convention.
+    Also reports the small-sample F = W/q with reference F(q, |caused| * (T_eff - k)), reducing to F(q, T_eff - k)
+    for a single equation.
     """
     caused = [caused] if isinstance(caused, int) else list(caused)
     causing = [causing] if isinstance(causing, int) else list(causing)
@@ -343,7 +352,7 @@ def granger_wald(res: VARResult, caused: int | list[int], causing: int | list[in
     Vs = V[np.ix_(idx, idx)]
     W = float(Rb @ np.linalg.solve(Vs, Rb))
     q = len(idx)
-    dof = res.nobs - k
+    dof = len(caused) * (res.nobs - k)
     return {
         "wald": W,
         "df": q,

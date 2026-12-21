@@ -216,7 +216,7 @@ def loglik(params, times, T: float) -> float:
     mu, alpha, beta = (float(p) for p in params)
     if not (mu > 0 and alpha >= 0 and beta > 0):
         return -np.inf
-    t = np.asarray(times, dtype=float)
+    t = _as_times(times, T)
     A = recursion_A(t, beta)
     lam = mu + alpha * A
     return float(-mu * T - (alpha / beta) * np.sum(-np.expm1(-beta * (T - t))) + np.sum(np.log(lam)))
@@ -419,12 +419,33 @@ def gof_time_change(times, T: float, mu: float, alpha: float, beta: float) -> di
     """Time-change residual analysis: KS vs Exp(1), lag-1 autocorrelation z-score, Q-Q data."""
     tau = compensator_increments(times, T, mu, alpha, beta)
     N = tau.size
+    if N == 0:
+        return dict(
+            n=0,
+            ks_stat=float("nan"),
+            ks_pvalue=float("nan"),
+            lag1_autocorr_z=float("nan"),
+            ljung_box_p=float("nan"),
+            tau_mean=float("nan"),
+            tau_var=float("nan"),
+            qq_theoretical=np.empty(0),
+            qq_empirical=np.empty(0),
+        )
     ks = stats.kstest(tau, "expon")
-    z1 = float(np.corrcoef(tau[:-1], tau[1:])[0, 1] * np.sqrt(N)) if N > 3 else float("nan")
-    m = min(10, max(1, N // 5))
     tc = tau - tau.mean()
-    rho = np.array([float(tc[:-k] @ tc[k:]) / float(tc @ tc) for k in range(1, m + 1)])
-    Q = N * (N + 2) * float(np.sum(rho**2 / (N - np.arange(1, m + 1))))
+    ss = float(tc @ tc)
+    if N > 3 and ss > 0.0:
+        s0, s1 = np.std(tau[:-1]), np.std(tau[1:])
+        z1 = float(np.corrcoef(tau[:-1], tau[1:])[0, 1] * np.sqrt(N)) if (s0 > 0.0 and s1 > 0.0) else float("nan")
+    else:
+        z1 = float("nan")
+    if N > 1 and ss > 0.0:
+        m = min(10, max(1, N // 5), N - 1)
+        rho = np.array([float(tc[:-k] @ tc[k:]) / ss for k in range(1, m + 1)])
+        Q = N * (N + 2) * float(np.sum(rho**2 / (N - np.arange(1, m + 1))))
+        lb_p = float(stats.chi2.sf(Q, m))
+    else:
+        lb_p = float("nan")
     srt = np.sort(tau)
     theo = -np.log(1.0 - (np.arange(1, N + 1) - 0.5) / N)
     return dict(
@@ -432,7 +453,7 @@ def gof_time_change(times, T: float, mu: float, alpha: float, beta: float) -> di
         ks_stat=float(ks.statistic),
         ks_pvalue=float(ks.pvalue),
         lag1_autocorr_z=z1,
-        ljung_box_p=float(stats.chi2.sf(Q, m)),
+        ljung_box_p=lb_p,
         tau_mean=float(tau.mean()),
         tau_var=float(tau.var(ddof=1)) if N > 1 else float("nan"),
         qq_theoretical=theo,

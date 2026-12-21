@@ -44,7 +44,7 @@ def build(release: bool = True, features: str | None = None, target_dir: Path | 
         cmd += ["--features", features]
     tdir = Path(target_dir) if target_dir else ENGINE_DIR / "target"
     cmd += ["--target-dir", str(tdir)]
-    r = subprocess.run(cmd, capture_output=True, text=True)
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
     if r.returncode != 0:
         raise EngineUnavailable(f"cargo build failed:\n{r.stderr[-3000:]}")
     return tdir / ("release" if release else "debug") / "axiom_engine"
@@ -69,7 +69,7 @@ def run_events(
     exe = Path(bin_path) if bin_path else binary()
     cmd = [str(exe), "--capacity", str(capacity), "--ticks", str(ticks)] + (["--scalar"] if scalar else [])
     inp = "\n".join(json.dumps(e, separators=(",", ":")) for e in events) + "\n"
-    r = subprocess.run(cmd, input=inp, capture_output=True, text=True, env={**os.environ})
+    r = subprocess.run(cmd, input=inp, capture_output=True, text=True, env={**os.environ}, timeout=60)
     if r.returncode != 0:
         raise RuntimeError(f"axiom_engine exited {r.returncode}: {r.stderr[-2000:]}")
     return [json.loads(line) for line in r.stdout.splitlines() if line]

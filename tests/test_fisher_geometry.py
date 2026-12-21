@@ -2,15 +2,16 @@
 
 import math
 
-import jax.numpy as jnp
 import numpy as np
 import pytest
 from scipy import integrate
 
-from axiom.econometrics import garch as G
-from axiom.econometrics import regime_switching as MS
-from axiom.geometry import fisher as fi
-from axiom.stochastic import hawkes as H
+jnp = pytest.importorskip("jax.numpy")
+
+from axiom.econometrics import garch as G  # noqa: E402
+from axiom.econometrics import regime_switching as MS  # noqa: E402
+from axiom.geometry import fisher as fi  # noqa: E402
+from axiom.stochastic import hawkes as H  # noqa: E402
 
 
 def rng_(seed=0):

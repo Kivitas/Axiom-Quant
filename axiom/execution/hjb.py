@@ -35,6 +35,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from scipy import optimize
+from scipy.special import logsumexp
 
 
 @dataclass(frozen=True)
@@ -143,7 +144,8 @@ def hjb_residual(p: MMParams, t: np.ndarray, th: np.ndarray, n_times: int = 12) 
             res.append(tht[j] - hq + sb + sa)
             scale.append(max(abs(tht[j]), abs(hq), abs(sb + sa)))
     res, scale = np.abs(res), np.array(scale)
-    return {"max_abs": float(res.max()), "max_rel": float((res / scale).max()), "n_checked": int(len(res))}
+    rel = np.where(scale > 0.0, res / np.where(scale > 0.0, scale, 1.0), 0.0)
+    return {"max_abs": float(res.max()), "max_rel": float(rel.max()), "n_checked": int(len(res))}
 
 
 def simulate(
@@ -199,17 +201,24 @@ def summarise(W: np.ndarray, qT: np.ndarray, q2: np.ndarray, gamma: float, q_lim
     """Mean/std/Sharpe-like ratio with standard errors; exponential-utility certainty equivalent via the delta method."""
     n = len(W)
     m, s = float(W.mean()), float(W.std(ddof=1))
-    sr = m / s
-    u = np.exp(-gamma * W)
-    mu_u, se_u = float(u.mean()), float(u.std(ddof=1) / np.sqrt(n))
-    ce = -np.log(mu_u) / gamma
+    sr = m / s if s > 0.0 else float("nan")
+    lw = -gamma * W
+    ce = float(-(logsumexp(lw) - np.log(n)) / gamma)
+    us = np.exp(lw - float(lw.max()))
+    mu_us = float(us.mean())
+    se_us = float(us.std(ddof=1) / np.sqrt(n)) if n > 1 else float("nan")
+    ce_se = float(se_us / (gamma * mu_us)) if mu_us > 0.0 else float("nan")
+    q2_mean = float(q2.mean())
+    rms_inv = float(np.sqrt(q2_mean))
+    rms_inv_se = float(np.std(q2, ddof=1) / np.sqrt(n) / (2.0 * rms_inv)) if q2_mean > 0.0 else 0.0
+    sr_se = float(np.sqrt((1 + 0.5 * sr**2) / n)) if np.isfinite(sr) else float("nan")
     return {
         "mean_pnl": m, "mean_pnl_se": s / np.sqrt(n),
         "std_pnl": s, "std_pnl_se": s / np.sqrt(2 * (n - 1)),
-        "sharpe_like": sr, "sharpe_like_se": float(np.sqrt((1 + 0.5 * sr**2) / n)),
+        "sharpe_like": sr, "sharpe_like_se": sr_se,
         "mean_qT": float(qT.mean()), "std_qT": float(qT.std(ddof=1)), "std_qT_se": float(qT.std(ddof=1) / np.sqrt(2 * (n - 1))),
-        "rms_inventory": float(np.sqrt(q2.mean())), "rms_inventory_se": float(np.std(q2, ddof=1) / np.sqrt(n) / (2 * np.sqrt(q2.mean()))),
+        "rms_inventory": rms_inv, "rms_inventory_se": rms_inv_se,
         "max_abs_qT": float(np.abs(qT).max()),
         "frac_at_limit": float(np.mean(np.abs(qT) >= q_limit)),
-        "certainty_equiv": float(ce), "certainty_equiv_se": float(se_u / (gamma * mu_u)),
+        "certainty_equiv": ce, "certainty_equiv_se": ce_se,
     }

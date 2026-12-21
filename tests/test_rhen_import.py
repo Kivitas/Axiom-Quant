@@ -1,10 +1,18 @@
 import subprocess
 import sys
 
+import pytest
+
 from axiom.decide import rhen_import as R
 
 
+def _require_rhen():
+    if not (R.RHEN_ROOT / "rhen").is_dir():
+        pytest.skip("third_party/rhen submodule not initialized (run: git submodule update --init third_party/rhen)")
+
+
 def test_load_rhen_version_and_no_shim_leak():
+    _require_rhen()
     # run in a fresh interpreter so the check is not affected by other tests' imports
     code = (
         "from axiom.decide import rhen_import as R\n"
@@ -23,6 +31,7 @@ def test_load_rhen_version_and_no_shim_leak():
 
 
 def test_submodule_is_pinned_to_the_audited_commit():
+    _require_rhen()
     head = (R.RHEN_ROOT / ".git").exists()
     assert head
     out = subprocess.run(

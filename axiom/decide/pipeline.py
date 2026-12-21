@@ -100,7 +100,7 @@ def fit_logreg(X_tr: np.ndarray, y_tr: np.ndarray, k: int) -> RawEngine:
         with threadpool_limits(1):
             p = np.full((len(X), k), 1e-9)
             p[:, model.classes_] = model.predict_proba(X[:, cols])
-        return np.log(p / p.sum(1, keepdims=True))
+        return np.log(np.clip(p / p.sum(1, keepdims=True), 1e-12, 1.0))
 
     return RawEngine("logreg", k, fn)
 
@@ -166,6 +166,8 @@ def select_engine(cands: dict[str, tuple[RawEngine, bool]], X_va, y_va) -> tuple
     """Pre-registered rule: lowest validation log-loss after temperature scaling among ELIGIBLE candidates."""
     fitted = {n: (CalEngine.fit(r, X_va, y_va), ok) for n, (r, ok) in cands.items()}
     elig = {n: ce for n, (ce, ok) in fitted.items() if ok}
+    if not elig:
+        raise ValueError("no eligible candidate engines")
     choice = min(elig, key=lambda n: elig[n].val_logloss)
     rec = {"chosen": choice, "candidates": {n: {"val_logloss_T_scaled": ce.val_logloss, "temperature": ce.T, "eligible": ok,
                                                  **({"info": ce.raw.info} if ce.raw.info else {})}
@@ -195,9 +197,14 @@ def fit_gates(Pv: np.ndarray, yv: np.ndarray, Xv: np.ndarray, Sv: np.ndarray) ->
     out = {}
     for g in GATE_NAMES:
         s = gate_score(g, Pv, Xv, Sv)
+        if not np.isfinite(s).any():
+            out[g] = {"threshold": float("nan"), "val_answer_rate": 0.0, "val_risk_answered": float("inf"),
+                      "val_risk_all": float(ll.mean())}
+            continue
         thr = float(np.nanquantile(s, 1.0 - GATE_COVERAGE))
         ans = np.isfinite(s) & (s >= thr)
-        out[g] = {"threshold": thr, "val_answer_rate": float(ans.mean()), "val_risk_answered": float(ll[ans].mean()),
+        risk_ans = float(ll[ans].mean()) if ans.any() else float("inf")
+        out[g] = {"threshold": thr, "val_answer_rate": float(ans.mean()), "val_risk_answered": risk_ans,
                   "val_risk_all": float(ll.mean())}
     chosen = min(GATE_NAMES, key=lambda g: out[g]["val_risk_answered"])
     return {"chosen": chosen, "gates": out}

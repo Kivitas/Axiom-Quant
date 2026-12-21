@@ -43,7 +43,7 @@ from typing import Callable
 import numpy as np
 from scipy import stats
 from scipy.linalg import eigh_tridiagonal
-from scipy.special import eval_genlaguerre, eval_hermitenorm
+from scipy.special import eval_genlaguerre
 
 __all__ = [
     "Spectrum",
@@ -224,11 +224,18 @@ def ou_spectrum(kappa: float, s: float, n: int, n_eigs: int = 8, half_width_sd: 
 
 def ou_exact_eigenfunction(k: int, kappa: float, s: float, x: np.ndarray) -> np.ndarray:
     """Hermite function psi_k(x) = He_k(z) phi(z)^{1/2} / sqrt(k!) / sqrt(sd), z = x / sd, sd = s / sqrt(2 kappa)."""
+    if k < 0:
+        raise ValueError("k must be >= 0")
     sd = s / np.sqrt(2 * kappa)
     z = np.asarray(x, float) / sd
-    gauss_root = (2 * np.pi) ** -0.25 * np.exp(-(z**2) / 4)
-    fact = float(np.prod(np.arange(1, k + 1))) if k > 0 else 1.0
-    return eval_hermitenorm(k, z) * gauss_root / np.sqrt(fact * sd)
+    psi_prev = (2 * np.pi) ** -0.25 * np.exp(-(z**2) / 4) / np.sqrt(sd)
+    if k == 0:
+        return psi_prev
+    psi_curr = z * psi_prev
+    for n in range(1, k):
+        psi_next = (z * psi_curr - np.sqrt(n) * psi_prev) / np.sqrt(n + 1)
+        psi_prev, psi_curr = psi_curr, psi_next
+    return psi_curr
 
 
 # ----------------------------------------------------------------------------- FP densities and relaxation
@@ -297,6 +304,8 @@ def cir_spectrum(
     mid = law.median()
     lo, hi = faces[:-1], faces[1:]
     mass = np.where(lo < mid, law.cdf(hi) - law.cdf(lo), law.sf(lo) - law.sf(hi))
+    if np.any(mass <= 0.0):
+        raise ValueError("zero cell mass in cir_spectrum; reduce n or increase tail")
     a_face = 0.5 * sigma**2 * faces[1:-1]
     cond = a_face * law.pdf(faces[1:-1]) / h  # conductance at interior faces
     diag = np.zeros(n)
@@ -391,8 +400,11 @@ def simulate_exit_times(
         xn = x + sq * rng.standard_normal(x.size)
         out = np.abs(xn) >= a
         if bridge:
-            pc = np.exp(-2 * (a - x) * (a - xn) / (s**2 * dt)) + np.exp(-2 * (a + x) * (a + xn) / (s**2 * dt))
-            out |= rng.random(x.size) < pc
+            alive_step = ~out
+            if np.any(alive_step):
+                xs, xns = x[alive_step], xn[alive_step]
+                pc = np.exp(-2 * (a - xs) * (a - xns) / (s**2 * dt)) + np.exp(-2 * (a + xs) * (a + xns) / (s**2 * dt))
+                out[alive_step] = rng.random(xs.size) < pc
         tau[alive[out]] = (k + 1) * dt
         keep = ~out
         alive, x = alive[keep], xn[keep]

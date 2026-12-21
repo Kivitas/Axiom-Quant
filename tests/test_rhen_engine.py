@@ -8,9 +8,11 @@ import sys
 import numpy as np
 import pytest
 
-from axiom.decide import metrics as M
-from axiom.decide import rhen_wrapper as W
-from axiom.decide.rhen_import import RHEN_ROOT, leaked_shims
+pytest.importorskip("torch")
+
+from axiom.decide import metrics as M  # noqa: E402
+from axiom.decide import rhen_wrapper as W  # noqa: E402
+from axiom.decide.rhen_import import RHEN_ROOT, leaked_shims  # noqa: E402
 
 TASK = "r1_vol_high_next_20d"
 
