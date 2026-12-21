@@ -56,6 +56,9 @@
 | Automated papers & docs site | number-bound LaTeX/Markdown/HTML papers (`scripts/build_papers.py`) and static docs site generator (`scripts/build_docs_site.py`, output to `docs/site/`) | three papers built byte-identically; HTML escaping hardened; **LaTeX never compiled (no TeX engine installed)** |
 | Dashboard (AXIOM by kivitas) | local FastAPI server + dependency-free web UI: 10 providers (keyed-first, dual-key Alpaca, key test, batch fetch, date presets, ticker hints), file upload (incl. TradingView CSV), TradingView-style candlestick charts (13 indicators + Trend/Momentum/Volatility presets, drawings, compare/ratio/spread, resampling, multi-chart layouts, bar replay, 1-click watchlist Fetch/Open, command palette), **57 analyses** (incl. searchable/categorized picker & **one-click Full Stock Tearsheet bundle**), permanently marked Simulation Lab (**21 simulators**), saved research & `research_bundle` exports (JSON/Markdown/HTML) | empty state by default; policy & security tests; thread-safe registries & replay locks; **no live provider calls made here** |
 | Provenance | run registry, `synthetic` flag, code version in every record and figure | tests; figures are built only from recorded JSON |
+| Deep Quant (v0.2.1) | **Fourier & vol surfaces** (`fourier_and_surfaces.py`: COS, Carr-Madan FFT, Lewis, SVI + butterfly `g(k)` + RN density, Dupire local vol), **jumps & SVJ** (`jumps_and_svj.py`: Merton, Kou, Bates), **variance reduction** (`variance_reduction.py`: scrambled Halton, LHS, PCA paths, RQMC, pathwise/Vibrato Greeks, bridge barriers), **tail & ES backtests** (`tail_and_backtests.py`: Ferro-Segers, declustered POT, GPD Fisher SEs, GEV, CAViaR, DQ, Acerbi-Szekely Z1, exact FZ0 + DM, Berkowitz, Basel traffic light) | `tests/test_pillar_quant_deep.py` |
+| Deep Math & Physics (v0.2.1) | **spectral RMT** (`rmt/spectral.py`: Tracy-Widom F1/F2, BBP inversion, LW-2020 nonlinear shrinkage, free convolution), **SPD & OT geometry** (`geometry/spd_ot.py`: AIRM/LE/BW metrics, Frechet mean, curvature, unbalanced Sinkhorn, exact HiGHS EMD, Gromov-Wasserstein), **nonequilibrium & spin glasses** (`noneq_langevin.py`, `critical_and_spinglass.py`: BAOAB, Jarzynski/Crooks, FDT, MFPT, Eyring-Kramers, Onsager Ising, Wolff, SK exact/RS/TAP/PT), **open quantum & TEBD** (`open_and_ite.py`: Lindblad, Choi/CPTP, noisy EWL, MPS/TEBD) | `tests/test_pillar_math_physics_deep.py`, `tests/test_pillar_physics_deep.py` |
+| Deep Econ & Market Design (v0.2.1) | **causal inference** (`causal.py`: 2x2 DiD, Callaway-Sant'Anna, Sun-Abraham, sharp RDD + IK bandwidth + McCrary test, synthetic control), **panel & breaks** (`diagnostics_panel.py`: FE/RE/Hausman, clustered & Driscoll-Kraay SEs, Andrews Sup-Wald, Bai-Perron DP, quantile regression LP, Clark-West, MCS), **growth & open macro** (`growth_and_open.py`: RCK steady state/saddle path, IS-LM, Mundell-Fleming, Dornbusch, HP & Hamilton filters), **market design** (`market_design.py`: VCG auction, Gale-Shapley, Arrow-Debreu) | `tests/test_pillar_econ_deep.py` |
 
 **Results** (figures and tables, generated from recorded runs): [docs/RESULTS.md](docs/RESULTS.md)
 
@@ -65,7 +68,7 @@
 
 - Compiling the generated LaTeX papers to PDF (no TeX engine in CI).
 - Live verification of the 10 market-data provider adapters (requires user API keys).
-- Halton low-discrepancy sequences in `axiom/mc/qmc.py` and Dupire local-vol calibration inside `axiom/pde/` (a diagnostic Dupire surface from fitted SVI already exists in `axiom/app/analyses_vol.py`).
+- Covariate doubly-robust Callaway-Sant'Anna ATT(g, t) and local-polynomial McCrary density smoothing (current versions use unconditional parallel trends and linear histogram regression respectively).
 
 ## Quickstart
 
