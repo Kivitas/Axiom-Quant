@@ -12,13 +12,14 @@ All notable changes to **Axiom-Quant** are documented here.
 - `axiom/rmt/spectral.py`: Tracy-Widom F1/F2 (Bornemann quadrature), BBP inversion, Ledoit-Wolf (2020) analytic nonlinear shrinkage, free additive/multiplicative convolution.
 - `axiom/geometry/spd_ot.py`: SPD manifold geometry (AIRM / log-Euclidean / Bures-Wasserstein), Frechet mean, curvature, unbalanced Sinkhorn, exact LP EMD with duals, Gromov-Wasserstein.
 - `axiom/statphys/noneq_langevin.py` (BAOAB, Jarzynski/Crooks, FDT, MFPT, Eyring-Kramers), `axiom/statphys/critical_and_spinglass.py` (Onsager free energy, Wolff cluster, SK exact/RS/TAP/parallel tempering), `axiom/quantum/open_and_ite.py` (Lindblad, CPTP/Choi, noisy EWL, MPS/TEBD).
-- `axiom/econometrics/causal.py`: 2x2 DiD (cluster/HC1 SEs), Callaway-Sant'Anna (2021) group-time ATT(g, t), Sun-Abraham (2021) interaction-weighted event study, sharp RDD with Imbens-Kalyanaraman bandwidth & McCrary density test, and Abadie-Diamond-Hainmueller synthetic control with placebo test.
+- `axiom/econometrics/causal.py`: 2x2 DiD (cluster/HC1 SEs), Callaway-Sant'Anna (2021) group-time ATT(g, t), Sun-Abraham (2021) interaction-weighted event study, sharp & fuzzy RDD (local-linear 2SLS Wald + delta-method SEs) with Imbens-Kalyanaraman bandwidth & McCrary density test, and Abadie-Diamond-Hainmueller synthetic control with placebo test.
 - `axiom/econometrics/diagnostics_panel.py`: one-way FE/RE (Swamy-Arora) & Hausman test, one-way/two-way (CGM) clustered SEs, Driscoll-Kraay panel HAC SEs, Andrews Sup-Wald & Bai-Perron DP structural breaks, Koenker-Bassett quantile regression (HiGHS LP), Clark-West nested forecast test, and Hansen-Lunde-Nason Model Confidence Set.
 - `axiom/macro/growth_and_open.py`: Ramsey-Cass-Koopmans steady state & saddle-path shooting, linear IS-LM, Mundell-Fleming (floating/fixed), Dornbusch overshooting, Hodrick-Prescott filter, and Hamilton (2018) regression filter.
 - `axiom/games/market_design.py`: VCG auction (unit-demand/multi-unit LP with Clarke pivot payments), Gale-Shapley stable matching, and Arrow-Debreu Cobb-Douglas pure-exchange competitive equilibrium.
 
 ### Fixed
 - CI: `tests/test_rhen_import.py` now skips without `torch`; `risk_parity()` solves in unit-diagonal correlation space so results are scale-invariant to ~1e-13 across Python versions.
+- `axiom/geometry/spd_ot.py`: fixed sign flip in AIRM `spd_sectional_curvature` (skew-symmetric commutator norm squared is `sum(comm * comm)`, not `sum(comm * comm.T)`).
 - `bs.py` dividend yield `q`, put Greeks, `implied_vol`; `baw_american` for `r <= 0` (CRR fallback floored at European); CRR probability guard; Heston parameter validation; GPD `xi` bound; HJB fill probability `-expm1`.
 - `diagnostics_panel.py`: use consistent within-group variance `sigma2_u` in RE covariance for PSD Hausman difference matrix.
 - Math/physics/econ audit fixes across `rmt`, `wasserstein`, `hmc`, `tnet`, `cn`, `ising`, `gaugeqft`, `schrodinger`, `fokker_planck`, `qfin_qubo`, `bvar`, `iv_gmm`, `vol_multivariate`, `local_projections`, `unitroot`, `cointegration`, `garch`, `svar`, `dsge`, `recession`, `games`, `validation`.

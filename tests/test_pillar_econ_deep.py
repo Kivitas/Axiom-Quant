@@ -189,3 +189,40 @@ def test_market_design_vcg_gale_shapley_arrow_debreu():
     eq = md.arrow_debreu_cobb_douglas(alphas, endow)
     assert np.sum(eq["prices"]) == pytest.approx(1.0, abs=1e-12)
     assert eq["market_clearing_error"] < 1e-10
+
+
+def test_fuzzy_rdd_recovers_late():
+    rng = np.random.default_rng(13)
+    n = 2000
+    x = rng.uniform(-1.0, 1.0, n)
+    z = (x >= 0.0).astype(float)
+    # 70% compliance jump at cutoff -> first stage ~ 0.7
+    p_treat = np.clip(0.15 + 0.70 * z + 0.05 * x, 0.0, 1.0)
+    d = rng.binomial(1, p_treat).astype(float)
+    y = 1.0 + 1.5 * x + 4.0 * d + rng.normal(0.0, 0.3, n)
+    out = causal.fuzzy_rdd(y, d, x, cutoff=0.0, bandwidth=0.5)
+    assert out["first_stage"] == pytest.approx(0.70, abs=0.12)
+    assert out["tau"] == pytest.approx(4.0, abs=0.5)
+    assert out["first_stage_f"] > 20.0
+    assert out["ci"][0] < 4.0 < out["ci"][1]
+
+
+def test_existing_econ_fixes_regression():
+    from axiom.econometrics import local_projections as lp
+    from axiom.econometrics import unitroot
+    from axiom.econometrics import vol_multivariate as vm
+
+    rng = np.random.default_rng(19)
+    # local_projections smooth-LP returns irf[0] == 0 for i < shock_var
+    Y = rng.normal(0.0, 1.0, (120, 3))
+    slp = lp.smooth_local_projection(Y, shock_var=2, p=2, horizon=4)
+    assert np.allclose(slp["irf"][0, :2], 0.0, atol=1e-12)
+
+    # unitroot.pp rejects invalid regression keyword
+    with pytest.raises(ValueError, match="regression"):
+        unitroot.pp(rng.normal(0, 1, 100), regression="bad")
+
+    # dcc_garch_fit honors T < 100 guard cleanly instead of silent crash
+    R_short = rng.normal(0, 0.01, (60, 2))
+    with pytest.raises(ValueError, match="100"):
+        vm.dcc_garch_fit(R_short)

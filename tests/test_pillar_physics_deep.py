@@ -129,3 +129,97 @@ def test_free_additive_convolution_semicircle():
     assert np.all(density >= -1e-6)
     area = float(np.trapezoid(density, x_grid))
     assert area == pytest.approx(1.0, abs=0.05)
+
+
+def test_symplectic_integrators_and_mfpt():
+    # Harmonic oscillator H = 0.5*(p^2 + q^2)
+    grad_U = lambda q: q
+    sv = nl.stormer_verlet(grad_U, q0=1.0, p0=0.0, dt=0.2, n_steps=100)
+    rf = nl.ruth_forest_4(grad_U, q0=1.0, p0=0.0, dt=0.2, n_steps=100)
+    e0 = 0.5
+    e_sv = 0.5 * (np.asarray(sv["q"]) ** 2 + np.asarray(sv["p"]) ** 2)
+    e_rf = 0.5 * (np.asarray(rf["q"]) ** 2 + np.asarray(rf["p"]) ** 2)
+    # 4th-order Forest-Ruth preserves energy much better than 2nd-order Verlet
+    assert np.max(np.abs(e_rf - e0)) < 0.05 * np.max(np.abs(e_sv - e0))
+
+    # 1-D MFPT in double-well potential is strictly positive and decreases toward absorbing boundary
+    mfpt = nl.mfpt_ode_1d(lambda x: 2.0 * (x**2 - 1.0) ** 2, x_min=-1.5, x_max=0.0, n=120, D=0.5, absorb="right")
+    tau = np.asarray(mfpt["tau"])
+    assert np.all(np.isfinite(tau)) and tau[0] > tau[-1] > 0.0
+
+
+def test_sk_parallel_tempering_noisy_ewl_and_tebd():
+    rng = np.random.default_rng(23)
+    n = 6
+    J_mat = rng.standard_normal((n, n)) / np.sqrt(n)
+    J_mat = np.triu(J_mat, 1)
+    J_mat = J_mat + J_mat.T
+    pt = cs.sk_parallel_tempering(J_mat, temps=np.array([0.8, 1.2, 1.8]), n_therm=50, n_meas=100, rng=rng)
+    assert np.all(np.isfinite(pt["e"]))
+
+    # Zero-noise EWL with maximal entanglement gamma=pi/2 matches quantum equilibrium (3, 3) for (Q, Q)
+    Q = (0.0, 0.5 * np.pi)
+    ewl_clean = oi.noisy_ewl_payoffs(0.5 * np.pi, Q, Q, noise_type="depolarizing", p=0.0)
+    ewl_noisy = oi.noisy_ewl_payoffs(0.5 * np.pi, Q, Q, noise_type="depolarizing", p=0.5)
+    assert ewl_clean["payoff_A"] == pytest.approx(3.0, abs=1e-8)
+    assert ewl_noisy["payoff_A"] < ewl_clean["payoff_A"]
+
+    # 2-site TFIM imaginary-time TEBD drives energy down toward ground state -sqrt(2)
+    sx = np.array([[0.0, 1.0], [1.0, 0.0]], dtype=complex)
+    sz = np.diag([1.0, -1.0]).astype(complex)
+    I2 = np.eye(2, dtype=complex)
+    H_bond = -np.kron(sz, sz) - 0.5 * (np.kron(sx, I2) + np.kron(I2, sx))
+    tebd = oi.tebd_chain(n=2, bond_hams=[H_bond], dt=0.05, n_steps=40, chi_max=8, mode="imag", order=2)
+    # Contract 2-site MPS into dense statevector psi of shape (4,)
+    psi = np.einsum("aib,bjc->ij", tebd["mps"][0], tebd["mps"][1]).reshape(-1)
+    psi /= np.linalg.norm(psi)
+    e_final = float(np.real(np.vdot(psi, H_bond @ psi)))
+    assert e_final < -1.0
+
+
+def test_spd_curvature_transport_gw_and_spiked_shrink():
+    rng = np.random.default_rng(29)
+    A = rng.standard_normal((3, 3))
+    P = A @ A.T + 3.0 * np.eye(3)
+    B = rng.standard_normal((3, 3))
+    Q = B @ B.T + 3.0 * np.eye(3)
+    X = rng.standard_normal((3, 3)); X = 0.5 * (X + X.T)
+    Y = rng.standard_normal((3, 3)); Y = 0.5 * (Y + Y.T)
+    curv = spd_ot.spd_sectional_curvature(P, X, Y, metric="airm")
+    assert curv < 0.0
+
+    # AIRM parallel transport preserves inner product norm
+    V_t = spd_ot.spd_parallel_transport(P, Q, X, metric="airm")
+    n_p = float(np.trace(np.linalg.solve(P, X) @ np.linalg.solve(P, X)))
+    n_q = float(np.trace(np.linalg.solve(Q, V_t) @ np.linalg.solve(Q, V_t)))
+    assert n_q == pytest.approx(n_p, rel=1e-6)
+
+    # Gromov-Wasserstein between identical metric spaces vanishes with symmetry-breaking init
+    Cx = np.array([[0.0, 1.0, 2.0], [1.0, 0.0, 1.0], [2.0, 1.0, 0.0]])
+    gw = spd_ot.gromov_wasserstein(Cx, Cx, eps=0.05, max_iter=50, P0=np.eye(3) / 3.0)
+    assert gw["gw_dist"] == pytest.approx(0.0, abs=1e-4)
+
+    # Spiked shrinkage returns PSD symmetric matrix
+    X_data = rng.standard_normal((300, 12))
+    C = np.corrcoef(X_data, rowvar=False)
+    Cs = spectral.spiked_shrink(C, T=300)
+    assert np.allclose(Cs, Cs.T, atol=1e-10)
+    assert np.linalg.eigvalsh(Cs).min() > 0
+
+
+def test_jump_diffusion_and_bates_bs_limits():
+    from axiom.pricing import bs
+    from axiom.stochastic import jumps_and_svj as js
+
+    S, K, r, q, T, sigma = 100.0, 100.0, 0.05, 0.02, 1.0, 0.2
+    c_bs = bs.call(S, K, r, sigma, T, q=q)
+
+    # Zero jump intensity reduces Merton, Kou, and Bates (xi=0) to Black-Scholes
+    mp = js.MertonParams(sigma=sigma, lam=0.0, mu_j=0.0, sigma_j=0.1)
+    assert js.merton_call(S, K, r, T, mp, q=q) == pytest.approx(c_bs, abs=1e-8)
+
+    kp = js.KouParams(sigma=sigma, lam=0.0, p_up=0.4, eta1=10.0, eta2=5.0)
+    assert js.kou_call_cos(S, K, r, T, kp, q=q) == pytest.approx(c_bs, abs=1e-6)
+
+    bp = js.BatesParams(kappa=2.0, theta=sigma**2, xi=1e-4, rho=0.0, v0=sigma**2, lam=0.0, mu_j=0.0, sigma_j=0.1)
+    assert js.bates_call(S, K, r, T, bp, q=q) == pytest.approx(c_bs, abs=1e-4)

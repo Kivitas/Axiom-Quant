@@ -461,6 +461,92 @@ def sharp_rdd(
     }
 
 
+def fuzzy_rdd(
+    y: np.ndarray,
+    d: np.ndarray,
+    x: np.ndarray,
+    cutoff: float = 0.0,
+    *,
+    bandwidth: float | None = None,
+    kernel: str = "triangular",
+    alpha: float = 0.05,
+) -> dict:
+    """Fuzzy Regression Discontinuity via local-linear Wald (reduced form / first stage) ratio.
+
+    Computes delta-method standard errors for ``tau = tau_Y / tau_D`` using HC1-weighted
+    scores from both local-linear regressions.
+    """
+    y_a = np.asarray(y, dtype=float).ravel()
+    d_a = np.asarray(d, dtype=float).ravel()
+    xc = np.asarray(x, dtype=float).ravel() - cutoff
+    if not (y_a.size == d_a.size == xc.size):
+        raise ValueError("y, d, and x must have the same length")
+    h = ik_bandwidth(y_a, x, cutoff=cutoff, kernel=kernel) if bandwidth is None else float(bandwidth)
+    if h <= 0:
+        raise ValueError("bandwidth must be positive")
+
+    w = _kernel_weights(xc / h, kernel=kernel)
+    in_bw = w > 0
+    if np.sum(in_bw & (xc < 0)) < 3 or np.sum(in_bw & (xc >= 0)) < 3:
+        raise ValueError("Insufficient observations inside bandwidth on at least one side of cutoff")
+
+    Z = (xc >= 0).astype(float)
+    X = np.column_stack([np.ones_like(xc), Z, xc, Z * xc])[in_bw]
+    yi = y_a[in_bw]
+    di = d_a[in_bw]
+    wi = w[in_bw]
+    sw = np.sqrt(wi)
+    Xw = X * sw[:, None]
+    XtWX_inv = np.linalg.pinv(Xw.T @ Xw)
+
+    b_y = XtWX_inv @ (Xw.T @ (yi * sw))
+    b_d = XtWX_inv @ (Xw.T @ (di * sw))
+    tau_y = float(b_y[1])
+    tau_d = float(b_d[1])
+    if abs(tau_d) < 1e-10:
+        raise ValueError("First-stage discontinuity tau_d is numerically zero; fuzzy RDD is unidentified")
+
+    r_y = yi - X @ b_y
+    r_d = di - X @ b_d
+    n_eff = int(np.sum(in_bw))
+    dof = n_eff / max(n_eff - 4, 1)
+
+    # Influence function for Wald ratio tau = tau_y / tau_d
+    e1 = XtWX_inv[1]  # row 1 picks out jump coefficient
+    s_y = X * (wi * r_y)[:, None]
+    s_d = X * (wi * r_d)[:, None]
+    psi_y = s_y @ e1
+    psi_d = s_d @ e1
+    psi_tau = (psi_y - (tau_y / tau_d) * psi_d) / tau_d
+
+    se_tau = float(np.sqrt(max(dof * float(psi_tau @ psi_tau), 0.0)))
+    se_d = float(np.sqrt(max(dof * float(psi_d @ psi_d), 0.0)))
+    se_y = float(np.sqrt(max(dof * float(psi_y @ psi_y), 0.0)))
+    tau = float(tau_y / tau_d)
+    t_stat = float(tau / se_tau) if se_tau > 0 else np.nan
+    df = max(n_eff - 4, 1)
+    p_val = float(2.0 * stats.t.sf(abs(t_stat), df=df)) if np.isfinite(t_stat) else np.nan
+    crit = float(stats.t.ppf(1.0 - alpha / 2.0, df=df))
+    first_stage_f = float((tau_d / se_d) ** 2) if se_d > 0 else np.inf
+
+    return {
+        "tau": tau,
+        "se": se_tau,
+        "t_stat": t_stat,
+        "p_value": p_val,
+        "ci": (tau - crit * se_tau, tau + crit * se_tau),
+        "reduced_form": tau_y,
+        "reduced_form_se": se_y,
+        "first_stage": tau_d,
+        "first_stage_se": se_d,
+        "first_stage_f": first_stage_f,
+        "bandwidth": h,
+        "kernel": kernel,
+        "n_left": int(np.sum(in_bw & (xc < 0))),
+        "n_right": int(np.sum(in_bw & (xc >= 0))),
+    }
+
+
 def mccrary_density_test(x: np.ndarray, cutoff: float = 0.0, n_bins: int = 20) -> dict:
     """McCrary (2008)-style sorting/manipulation test for running-variable density jump at ``cutoff``.
 

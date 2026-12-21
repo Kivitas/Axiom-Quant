@@ -401,7 +401,7 @@ def spd_sectional_curvature(P: np.ndarray, X: np.ndarray, Y: np.ndarray, metric:
         Xt = P_inv_sqrt @ _sym(X) @ P_inv_sqrt
         Yt = P_inv_sqrt @ _sym(Y) @ P_inv_sqrt
         comm = Xt @ Yt - Yt @ Xt
-        return float(-0.25 * np.sum(comm * comm.T) / denom)
+        return float(-0.25 * np.sum(comm * comm) / denom)
     # Bures-Wasserstein: K = (3/4) ||[L_X, L_Y]^v||^2 / denom >= 0
     Ps = _sym(np.asarray(P, dtype=float))
     P_sqrt = _spd_sqrt(Ps)
@@ -543,11 +543,12 @@ def gromov_wasserstein(
     tol: float = 1e-9,
     sinkhorn_max_iter: int = 2000,
     sinkhorn_tol: float = 1e-9,
+    P0: np.ndarray | None = None,
 ) -> dict:
     """Entropic Gromov-Wasserstein discrepancy with squared loss via O(n^2 m + n m^2) factored gradient.
 
     Minimizes sum_{i,j,k,l} (Cx_{ik} - Cy_{jl})^2 P_{ij} P_{kl} + eps KL(P | a (x) b) over P in U(a, b)
-    (Peyre, Cuturi & Solomon 2016).
+    (Peyre, Cuturi & Solomon 2016). Optional ``P0`` overrides the default ``a (x) b`` init.
     """
     Cx = np.asarray(Cx, dtype=float)
     Cy = np.asarray(Cy, dtype=float)
@@ -564,7 +565,9 @@ def gromov_wasserstein(
         raise ValueError("a and b must sum to 1")
 
     constC = ((Cx * Cx) @ a)[:, None] + ((Cy * Cy).T @ b)[None, :]
-    P = np.outer(a, b)
+    P = np.outer(a, b) if P0 is None else np.asarray(P0, dtype=float).copy()
+    if P.shape != (n, m):
+        raise ValueError(f"P0 must have shape {(n, m)}, got {P.shape}")
     err_hist: list[float] = []
     converged = False
     it = 0
