@@ -44,7 +44,7 @@ export function saveControl({ kind, request, response }) {
     const cancel = el("button", { class: "btn", type: "button" }, "Cancel");
     const ok = el("button", { class: "btn primary", type: "submit", "data-testid": "save-confirm" }, "Save research");
     const form = el("form", { novalidate: true },
-      kind !== "analysis" ? el("div", { class: "sim-banner", style: "position:static" }, "Simulation result. It is saved with its watermark and banner and is never loadable as data.") : null,
+      (kind === "simulation" || kind === "strategy_test") ? el("div", { class: "sim-banner", style: "position:static" }, "Simulation result. It is saved with its watermark and banner and is never loadable as data.") : null,
       el("p", { class: "muted" }, "Saved to this computer only (local file). Raw provider rows are not saved."),
       field("Title", titleIn, tId), el("div", { style: "height:8px" }), field("Notes (optional)", notes, nId), err,
       el("div", { class: "row end", style: "margin-top:12px" }, cancel, ok));

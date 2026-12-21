@@ -89,19 +89,28 @@ def test_failures_raise_and_leak_no_key(name, kind, monkeypatch, caplog):
     caplog.set_level(logging.DEBUG)
     cls = PROVIDERS[name]
     monkeypatch.setenv(cls.env_var, KEY)
+    sec = f"{KEY}-sec" if cls.env_var_secondary else None
+    if cls.env_var_secondary and sec:
+        monkeypatch.setenv(cls.env_var_secondary, sec)
     p = cls(client=httpx.Client(transport=httpx.MockTransport(_boom(kind))))
     with pytest.raises(ProviderRequestError) as ei:
         p.fetch_series("ABC", "2020-01-01", "2020-01-31")
     e = ei.value
     assert KEY not in str(e) and KEY not in repr(e) and KEY not in repr(p)
+    if sec:
+        assert sec not in str(e) and sec not in repr(e) and sec not in repr(p)
     assert e.__cause__ is None and (e.__context__ is None or e.__suppress_context__)  # URL-bearing original not chained
     assert KEY not in caplog.text
+    if sec:
+        assert sec not in caplog.text
 
 
 @pytest.mark.parametrize("name", sorted(PROVIDERS))
 def test_key_echoed_in_body_is_redacted(name, monkeypatch):
     cls = PROVIDERS[name]
     monkeypatch.setenv(cls.env_var, KEY)
+    if cls.env_var_secondary:
+        monkeypatch.setenv(cls.env_var_secondary, f"{KEY}-sec")
     body = {
         "error": f"bad key {KEY}",
         "Error Message": f"bad key {KEY}",

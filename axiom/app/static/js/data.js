@@ -12,7 +12,28 @@ let capsError = null;
 let flash = null;
 let pendingFill = null; // {provider, symbol, asset_class} chosen from a watchlist; applied to that provider's fetch form once
 
+function isoDaysAgo(days) {
+  return new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+}
+
+function rangeButtons(startEl, endEl) {
+  const mk = (lbl, days) => el("button", {
+    class: "btn small", type: "button",
+    onclick: () => {
+      endEl.value = new Date().toISOString().slice(0, 10);
+      startEl.value = days === null ? "" : isoDaysAgo(days);
+    },
+  }, lbl);
+  return el("div", { class: "row", style: "gap:4px;margin-top:4px" },
+    el("span", { class: "muted", style: "font-size:11px" }, "Range:"),
+    mk("1Y", 365), mk("3Y", 365 * 3), mk("5Y", 365 * 5), mk("Max", null));
+}
+
 function providerCard(p, rerender) {
+  const cap = caps && caps.providers && caps.providers[p.name];
+  const meta = (caps && caps.meta && caps.meta[p.name]) || {};
+  const needsSecret = Array.isArray(meta.auth_fields) && meta.auth_fields.includes("secret");
+
   const status = el("div");
   const out = el("div", { "aria-live": "polite" });
   const keyId = uid("key");
@@ -20,29 +41,59 @@ function providerCard(p, rerender) {
     id: keyId, type: "password", autocomplete: "off", spellcheck: "false", name: "provider-key-" + p.name, "data-testid": "key-input",
     placeholder: p.env_var ? "or set " + p.env_var : "API key",
   });
-  const saveBtn = el("button", { class: "btn primary", type: "submit" }, "Save key");
+  const secId = uid("sec");
+  const secInput = needsSecret ? el("input", {
+    id: secId, type: "password", autocomplete: "off", spellcheck: "false", name: "provider-secret-" + p.name, "data-testid": "secret-input",
+    placeholder: meta.key_env_secondary ? "or set " + meta.key_env_secondary : "API secret",
+  }) : null;
+  const saveBtn = el("button", { class: "btn primary", type: "submit" }, needsSecret ? "Save keys" : "Save key");
   const keyForm = el(
     "form",
     { autocomplete: "off", onsubmit: async (e) => {
       e.preventDefault();
       clear(out);
       const value = keyInput.value;
-      if (!value) return;
+      const secVal = secInput ? secInput.value : "";
+      if (!value && !secVal) return;
+      const body = {};
+      if (value) body.key = value;
+      if (secVal) body.secret = secVal;
       saveBtn.disabled = true;
       try {
-        await sendJSON("/api/providers/" + encodeURIComponent(p.name) + "/key", "POST", { key: value });
+        await sendJSON("/api/providers/" + encodeURIComponent(p.name) + "/key", "POST", body);
         keyInput.value = "";
-        keyInput.remove(); // cleared from the DOM; the card is rebuilt from server state
+        keyInput.remove();
+        if (secInput) { secInput.value = ""; secInput.remove(); }
         await refresh();
         rerender();
       } catch (err) {
         keyInput.value = "";
+        if (secInput) secInput.value = "";
         out.append(errorBox(err));
         saveBtn.disabled = false;
       }
     } },
-    el("div", { class: "row" }, field("API key", keyInput, keyId), el("div", null, saveBtn)),
+    el("div", { class: "row" },
+      field(needsSecret ? "API key ID" : "API key", keyInput, keyId),
+      secInput ? field("Secret key", secInput, secId) : null,
+      el("div", null, saveBtn)),
   );
+  const testOut = el("span", { class: "muted", style: "font-size:12px", "data-testid": "test-key-out" });
+  const testBtn = el("button", {
+    class: "btn small", type: "button", "data-testid": "test-key-btn",
+    onclick: async () => {
+      testBtn.disabled = true;
+      testOut.textContent = "Testing...";
+      try {
+        const r = await sendJSON("/api/providers/" + encodeURIComponent(p.name) + "/test", "POST", {});
+        testOut.textContent = r.ok ? (r.status + (r.latency_ms ? " (" + r.latency_ms + " ms)" : "")) : "failed";
+      } catch (err) {
+        testOut.textContent = err.type + ": " + err.message;
+      } finally {
+        testBtn.disabled = false;
+      }
+    },
+  }, "Test key");
   const forget = el(
     "button",
     { class: "btn small danger", type: "button", onclick: async () => {
@@ -62,10 +113,16 @@ function providerCard(p, rerender) {
   );
 
   // fetch form: asset class + interval + provider-driven symbol search; capability hints come from the server
-  const cap = caps && caps.providers && caps.providers[p.name];
-  const sym = el("input", { id: uid("sym"), type: "text", required: true, autocomplete: "off", placeholder: "symbol / series id", "data-testid": "symbol-input" });
+  const sym = el("input", {
+    id: uid("sym"), type: "text", required: true, autocomplete: "off",
+    placeholder: meta.ticker_hint || "symbol / series id", "data-testid": "symbol-input",
+  });
   const start = el("input", { id: uid("start"), type: "date" });
   const end = el("input", { id: uid("end"), type: "date" });
+  if (meta.requires_dates) {
+    start.value = isoDaysAgo(365);
+    end.value = new Date().toISOString().slice(0, 10);
+  }
   const acId = uid("ac");
   const ivId = uid("iv");
   const acSel = el("select", { id: acId, "data-testid": "asset-class" }, ASSET_CLASSES.map((c) => el("option", { value: c }, c)));
@@ -86,6 +143,7 @@ function providerCard(p, rerender) {
       hint.append("Supported here: " + (cap.asset_classes || []).join(", ") + " | " + (cap.intervals || []).join(", ") + ". ");
       if (cap.verified === "unverified") hint.append(el("span", { class: "badge off", "data-testid": "unverified-badge", title: "These capabilities are not verified against the provider documentation" }, "unverified"));
       else if (cap.verified) hint.append(el("span", { class: "badge ok" }, "verified: " + cap.verified));
+      if (meta.rate_limit_note) hint.append(" ", el("span", { class: "muted" }, meta.rate_limit_note));
     } else if (capsError) hint.append("Capability hints unavailable: " + capsError.type + ": " + capsError.message);
   }
   acSel.addEventListener("change", applyCaps);
@@ -169,7 +227,8 @@ function providerCard(p, rerender) {
       try {
         const r = await sendJSON("/api/providers/" + encodeURIComponent(p.name) + "/fetch", "POST", body);
         flash = el("div", { class: "notice", role: "status", "data-testid": "flash" }, "Fetched dataset " + r.dataset_id + " from " + p.name + " (" + (r.preview_rows || []).length + " preview rows). ", provBadge(Array.isArray(r.provenance) ? r.provenance[0] : r.provenance),
-          " ", el("a", { href: "#/chart?ds=" + encodeURIComponent(r.dataset_id) }, "Open in Chart"));
+          " ", el("a", { href: "#/chart?ds=" + encodeURIComponent(r.dataset_id) }, "Open in Chart"),
+          " | ", el("a", { href: "#/analyses?ds=" + encodeURIComponent(r.dataset_id) + "&bundle=1" }, "Full Tearsheet"));
         await refresh();
         rerender();
       } catch (err) {
@@ -182,13 +241,15 @@ function providerCard(p, rerender) {
     hint,
     el("div", { class: "row", style: "margin-top:8px" },
       field("Symbol", sym, sym.id), field("Start", start, start.id), field("End", end, end.id), el("div", null, fetchBtn)),
+    rangeButtons(start, end),
   );
   return el(
     "article",
     { class: "card", "data-provider": p.name, "aria-label": p.name },
     el("div", { class: "row", style: "justify-content:space-between" }, el("h2", null, p.name), status),
-    p.env_var ? el("p", { class: "muted mono", style: "font-size:12px" }, "env: " + p.env_var + " | a typed key is sent once to the local server and kept in its memory only") : null,
-    p.key_present ? el("div", { class: "row" }, forget) : keyForm,
+    p.env_var ? el("p", { class: "muted mono", style: "font-size:12px" }, "env: " + p.env_var + (meta.key_env_secondary ? " + " + meta.key_env_secondary : "") + " | memory only") : null,
+    meta.notes ? el("p", { class: "muted", style: "font-size:12px" }, meta.notes + " ", (meta.docs_url && /^https:\/\//.test(meta.docs_url)) ? el("a", { href: meta.docs_url, target: "_blank", rel: "noopener noreferrer" }, "Docs") : null) : null,
+    p.key_present ? el("div", { class: "row", style: "align-items:center" }, testBtn, forget, testOut) : el("div", null, (p.status && p.status !== "missing") ? el("p", { class: "muted", style: "font-size:12px;margin-bottom:4px" }, "Status: " + p.status) : null, keyForm),
     el("hr", { style: "border:0;border-top:1px solid var(--line);margin:12px 0" }),
     searchForm,
     searchOut,
@@ -199,6 +260,124 @@ function providerCard(p, rerender) {
   );
 }
 
+let batchFlash = null;
+
+function batchFetchCard(rerender) {
+  const sorted = [...store.providers].sort((a, b) => (b.key_present ? 1 : 0) - (a.key_present ? 1 : 0));
+  const provSel = el("select", { id: "bf-prov" }, sorted.map((p) => el("option", { value: p.name }, p.name + (p.key_present ? " (key set)" : ""))));
+  const symsIn = el("input", { id: "bf-syms", type: "text", placeholder: "e.g. AAPL, MSFT, SPY (max 10)", autocomplete: "off" });
+  const start = el("input", { id: "bf-start", type: "date", value: isoDaysAgo(365) });
+  const end = el("input", { id: "bf-end", type: "date", value: new Date().toISOString().slice(0, 10) });
+  const btn = el("button", { class: "btn primary", type: "submit" }, "Batch fetch");
+  const out = el("div", { "aria-live": "polite", style: "margin-top:8px" });
+  if (batchFlash) out.append(batchFlash);
+  const form = el("form", { onsubmit: async (e) => {
+    e.preventDefault();
+    clear(out);
+    batchFlash = null;
+    const symbols = symsIn.value.split(",").map((s) => s.trim()).filter(Boolean);
+    if (!symbols.length) return;
+    btn.disabled = true;
+    out.append(el("div", { class: "notice" }, "Fetching " + symbols.length + " symbols..."));
+    try {
+      const r = await sendJSON("/api/providers/batch-fetch", "POST", {
+        provider: provSel.value, symbols, start: start.value || null, end: end.value || null, interval: "1d",
+      });
+      const list = el("ul", { style: "margin:0;padding-left:18px" });
+      for (const it of r.results || []) {
+        list.append(it.ok
+          ? el("li", null, el("strong", null, it.symbol), ": loaded " + it.rows + " rows ", el("a", { href: "#/chart?ds=" + encodeURIComponent(it.dataset_id) }, "Chart"))
+          : el("li", { class: "err" }, el("strong", null, it.symbol), ": " + it.error));
+      }
+      batchFlash = list;
+      await refresh();
+      rerender();
+    } catch (err) {
+      clear(out);
+      out.append(errorBox(err));
+    } finally {
+      btn.disabled = false;
+    }
+  } },
+  el("div", { class: "row" }, field("Provider", provSel, "bf-prov"), field("Symbols (comma-separated)", symsIn, "bf-syms")),
+  el("div", { class: "row", style: "margin-top:8px" }, field("Start", start, "bf-start"), field("End", end, "bf-end"), el("div", null, btn)),
+  rangeButtons(start, end));
+  return el("details", { class: "card", "data-testid": "batch-fetch-card", open: !!batchFlash },
+    el("summary", { style: "cursor:pointer;font-weight:600" }, "Multi-symbol batch fetch (pairs, factor models & portfolios)"),
+    el("div", { style: "margin-top:10px" }, form, out));
+}
+
+function tradingViewCard() {
+  const host = el("section", { class: "card", "data-testid": "tv-card", "aria-label": "TradingView integration" });
+  const out = el("div", { "aria-live": "polite" });
+  const inbox = el("div", { style: "margin-top:10px" });
+  async function load() {
+    clear(host);
+    host.append(el("h2", null, "TradingView Integration (CSV Exports & Alert Webhooks)"));
+    let info;
+    try {
+      info = await getJSON("/api/integrations/tradingview");
+    } catch (e) {
+      host.append(errorBox(e));
+      return;
+    }
+    host.append(
+      el("p", { class: "muted" }, info.official_statement),
+      el("ul", { class: "muted", style: "font-size:13px;margin:6px 0 12px 18px" },
+        (info.supported_workflows || []).map((w) => el("li", null, w))),
+      el("p", { class: "mono muted", style: "font-size:12px" },
+        "Webhook POST " + info.webhook_endpoint + " | header: " + info.webhook_header + " | status: " + (info.webhook_enabled ? "enabled" : "disabled")),
+    );
+    const tokIn = el("input", { id: "tv-tok", type: "password", autocomplete: "off", placeholder: "min 16 chars secret token", "data-testid": "tv-token-input" });
+    const setTok = el("form", { class: "row", onsubmit: async (e) => {
+      e.preventDefault();
+      clear(out);
+      try {
+        await sendJSON("/api/webhooks/tradingview/token", "POST", { token: tokIn.value });
+        tokIn.value = "";
+        await load();
+      } catch (err) {
+        tokIn.value = "";
+        out.append(errorBox(err));
+      }
+    } }, field("Webhook token", tokIn, "tv-tok"), el("button", { class: "btn small primary", type: "submit" }, info.webhook_enabled ? "Rotate token" : "Enable webhook"));
+    const disBtn = el("button", { class: "btn small danger", type: "button", onclick: async () => {
+      try { await api("/api/webhooks/tradingview/token", { method: "DELETE" }); await load(); } catch (err) { out.append(errorBox(err)); }
+    } }, "Disable webhook");
+    const clrBtn = el("button", { class: "btn small", type: "button", onclick: async () => {
+      try { await api("/api/webhooks/tradingview", { method: "DELETE" }); await load(); } catch (err) { out.append(errorBox(err)); }
+    } }, "Clear inbox");
+    const actions = el("div", { class: "row", style: "align-items:flex-end;gap:8px;flex-wrap:wrap" },
+      setTok,
+      info.webhook_enabled ? disBtn : null,
+      (info.webhook_enabled || info.alert_count > 0) ? clrBtn : null);
+    host.append(actions, out, inbox);
+    try {
+      const wh = await getJSON("/api/webhooks/tradingview?limit=20");
+      const alerts = wh.alerts || [];
+      if (!alerts.length) {
+        inbox.replaceChildren(el("p", { class: "muted", style: "font-size:12px" }, "No alerts received yet. (Alert inbox is strictly isolated from market datasets.)"));
+      } else {
+        const tb = el("tbody");
+        for (const a of alerts) {
+          tb.append(el("tr", null,
+            el("td", { class: "mono" }, String(a.received_at || "").slice(0, 19)),
+            el("td", { class: "mono" }, a.ticker || ""),
+            el("td", null, a.action || ""),
+            el("td", null, a.price || ""),
+            el("td", null, a.message || "")));
+        }
+        inbox.replaceChildren(el("div", { class: "tablewrap" }, el("table", null,
+          el("thead", null, el("tr", null, ["Time", "Ticker", "Action", "Price", "Message"].map((h) => el("th", null, h)))), tb)));
+      }
+    } catch (e) {
+      inbox.replaceChildren(errorBox(e));
+    }
+  }
+  load();
+  return host;
+}
+
 function uploadCard(rerender) {
   const input = el("input", { type: "file", accept: ".csv,.parquet,.xlsx,.xls", class: "sr-only", id: "file-input", "data-testid": "file-input" });
   const sheet = el("input", { type: "text", id: "sheet-input", placeholder: "Excel sheet name (optional)", autocomplete: "off" });
@@ -206,8 +385,8 @@ function uploadCard(rerender) {
   const zone = el(
     "div",
     { class: "dropzone", tabindex: 0, role: "button", "aria-label": "Upload a file: drop a CSV, Parquet or Excel file here, or press Enter to choose" },
-    el("strong", null, "Upload a file"),
-    el("div", { class: "muted" }, "Drop a CSV, Parquet or Excel file here, or click to choose. Parsed locally; missing values stay missing."),
+    el("strong", null, "Upload a file (incl. TradingView CSV exports)"),
+    el("div", { class: "muted" }, "Drop a CSV, Parquet or Excel file here, or click to choose. Parsed locally; TradingView time + OHLCV exports are auto-detected."),
   );
   async function send(file) {
     clear(out);
@@ -221,7 +400,9 @@ function uploadCard(rerender) {
       const prov0 = Array.isArray(r.provenance) ? r.provenance[0] : r.provenance;
       const tr = (prov0 && prov0.transformations) || [];
       flash = el("div", { class: "notice", role: "status", "data-testid": "flash" },
-        "Uploaded " + file.name + " as dataset " + r.dataset_id + ". ", provBadge(Array.isArray(r.provenance) ? r.provenance[0] : r.provenance),
+        "Uploaded " + file.name + " as dataset " + r.dataset_id + ". ", provBadge(prov0),
+        " ", el("a", { href: "#/chart?ds=" + encodeURIComponent(r.dataset_id) }, "Open in Chart"),
+        " | ", el("a", { href: "#/analyses?ds=" + encodeURIComponent(r.dataset_id) + "&bundle=1" }, "Full Tearsheet"),
         el("div", { class: "muted" }, tr.length ? "Transformations applied: " + tr.join("; ") : "No transformations applied."));
       await refresh();
       rerender();
@@ -310,6 +491,7 @@ function datasetTable(rerender) {
       el("td", { "data-label": "Actions" }, el("div", { class: "row" },
         el("button", { class: "btn small", type: "button", onclick: () => { rawHost.hidden = false; viewRaw(rawHost, d, 0); } }, "View raw"),
         el("a", { class: "btn small", href: "#/chart?ds=" + encodeURIComponent(d.id) }, "Chart"),
+        el("a", { class: "btn small primary", href: "#/analyses?ds=" + encodeURIComponent(d.id) + "&bundle=1" }, "Tearsheet"),
         el("button", { class: "btn small danger", type: "button", onclick: async () => {
           try { await api("/api/datasets/" + encodeURIComponent(d.id), { method: "DELETE" }); } catch (err) { wrap.prepend(errorBox(err)); return; }
           forgetColumns(d.id);
@@ -330,19 +512,32 @@ export async function render(root) {
     caps = null;
     capsError = e;
   }
-  async function paint(opts = {}) {
+  async function paint() {
     clear(root);
     root.append(el("div", { class: "page-head" }, el("div", null, el("h1", null, "Data"),
       el("p", null, "Data enters only from a provider using your own API key, or from a file you upload."))));
     if (store.error) root.append(errorBox(store.error));
     if (flash) { root.append(flash); flash = null; }
     if (!store.datasets.length) root.append(emptyState(() => {}));
+    const ordered = [...store.providers].sort((a, b) => Number(!!b.key_present) - Number(!!a.key_present));
     const grid = el("div", { class: "grid", "data-testid": "providers" });
-    for (const p of store.providers) grid.append(providerCard(p, paint));
+    for (const p of ordered) grid.append(providerCard(p, paint));
     grid.append(uploadCard(paint));
-    root.append(watchlistCard((it) => { pendingFill = it; paint(); }), el("div", { style: "height:16px" }),
-      el("h3", null, "Providers and uploads"), el("div", { style: "height:10px" }), grid,
-      el("div", { style: "height:24px" }), el("h3", null, "Datasets"), el("div", { style: "height:10px" }), datasetTable(paint));
+    root.append(
+      watchlistCard((it) => { pendingFill = it; paint(); }),
+      el("div", { style: "height:16px" }),
+      batchFetchCard(paint),
+      el("div", { style: "height:16px" }),
+      tradingViewCard(),
+      el("div", { style: "height:16px" }),
+      el("h3", null, "Providers and uploads"),
+      el("div", { style: "height:10px" }),
+      grid,
+      el("div", { style: "height:24px" }),
+      el("h3", null, "Datasets"),
+      el("div", { style: "height:10px" }),
+      datasetTable(paint),
+    );
   }
   await paint();
 }

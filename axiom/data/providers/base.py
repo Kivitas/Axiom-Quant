@@ -37,7 +37,7 @@ except ModuleNotFoundError:  # pragma: no cover
 
 log = logging.getLogger("axiom.providers")
 
-_SECRET_QS = re.compile(r"(?i)\b(api_?key|api_?token|token|key|apikey)=[^&\s\"']+")
+_SECRET_QS = re.compile(r"(?i)\b(api_?key|api_?token|api_?secret|apca-api-secret-key|secret|password|token|key|apikey)=[^&\s\"']+")
 
 
 class _RedactFilter(logging.Filter):
@@ -122,6 +122,9 @@ class RequestSpec:
     key_param: str | None = None  # name of query parameter carrying the key, or None
     key_header: str | None = None  # name of header carrying the key, or None
     key_prefix: str = ""  # e.g. "Token " for ``Authorization: Token <key>``
+    secret_param: str | None = None  # optional query param carrying secondary secret
+    secret_header: str | None = None  # optional header carrying secondary secret (e.g. APCA-API-SECRET-KEY)
+    secret_prefix: str = ""
 
 
 def _iso(d: Any) -> str | None:
@@ -247,6 +250,7 @@ def keep_class(rows: list[dict], asset_class: str | None) -> list[dict]:
 class Provider(ABC):
     name: str = ""
     env_var: str = ""
+    env_var_secondary: str | None = None
     terms_note: str = "UNVERIFIED: consult the provider's terms of service and rate limits."
     SUPPORT: dict[str, list[str]] = {}  # asset class -> intervals this adapter really serves (everything else is refused)
     CAPABILITIES: dict[str, Any] = {"asset_classes": [], "intervals": [], "search": False, "verified": "unverified"}
@@ -259,15 +263,19 @@ class Provider(ABC):
         return f"<{type(self).__name__} name={self.name!r} env_var={self.env_var!r}>"
 
     # --- key handling -------------------------------------------------------------------------------------------
-    def _resolve_key(self) -> str:
-        key = os.environ.get(self.env_var, "").strip()
-        if not key:
+    def _lookup_env_keyring(self, var_name: str) -> str:
+        val = os.environ.get(var_name, "").strip()
+        if not val:
             try:
                 import keyring  # optional
 
-                key = (keyring.get_password("axiom", self.env_var) or "").strip()
+                val = (keyring.get_password("axiom", var_name) or "").strip()
             except Exception:  # keyring absent or no backend: treated as no key
-                key = ""
+                val = ""
+        return val
+
+    def _resolve_key(self) -> str:
+        key = self._lookup_env_keyring(self.env_var)
         if not key:
             raise MissingApiKeyError(
                 f"{self.name}: no API key found. Set the {self.env_var} environment variable or store it in the OS "
@@ -275,9 +283,29 @@ class Provider(ABC):
             )
         return key
 
+    def _resolve_secret(self) -> str | None:
+        if not self.env_var_secondary:
+            return None
+        sec = self._lookup_env_keyring(self.env_var_secondary)
+        if not sec:
+            raise MissingApiKeyError(
+                f"{self.name}: secondary secret missing. Set both {self.env_var} and {self.env_var_secondary} "
+                f"environment variables (or store them in OS keyring service 'axiom'). No fallback data source is used."
+            )
+        return sec
+
     @staticmethod
-    def _redact(text: str, key: str) -> str:
-        return text.replace(key, "***") if key else text
+    def _redact(text: str, *secrets: str | None) -> str:
+        import json
+        from urllib.parse import quote
+
+        out = text
+        vals = sorted({s for s in secrets if s and len(s) >= 4}, key=len, reverse=True)
+        for s in vals:
+            for v in sorted({s, quote(s, safe=""), json.dumps(s)[1:-1]}, key=len, reverse=True):
+                if v and v in out:
+                    out = out.replace(v, "***")
+        return out
 
     # --- support matrix -----------------------------------------------------------------------------------------
     def unsupported(self, what: str) -> UnsupportedRequestError:
@@ -316,15 +344,26 @@ class Provider(ABC):
     def parse_search(self, payload: Any, q: str, asset_class: str | None) -> list[dict[str, Any]]:
         raise self.unsupported("symbol search")
 
+    def build_test_request(self) -> RequestSpec | None:
+        """Optional lightweight authenticated request used by ``test_key()``."""
+        return None
+
     # --- transport ----------------------------------------------------------------------------------------------
-    def _get(self, spec: RequestSpec, key: str, handler: Any) -> tuple[Any, bytes, dict[str, Any]]:
-        """GET ``spec`` with the key applied, map failures to typed redacted errors, then run ``handler(payload)``."""
+    def _get(
+        self, spec: RequestSpec, key: str, handler: Any, secret: str | None = None
+    ) -> tuple[Any, bytes, dict[str, Any]]:
+        """GET ``spec`` with the key (and optional secret) applied, map failures to typed redacted errors."""
         query = dict(spec.params)
         headers: dict[str, str] = {}
         if spec.key_param:
             query[spec.key_param] = key
         if spec.key_header:
             headers[spec.key_header] = spec.key_prefix + key
+        if secret is not None:
+            if spec.secret_param:
+                query[spec.secret_param] = secret
+            if spec.secret_header:
+                headers[spec.secret_header] = spec.secret_prefix + secret
         safe_params = {k: v for k, v in spec.params.items() if v is not None}
         query = {k: v for k, v in query.items() if v is not None}
         log.info("%s request %s %s", self.name, spec.url, safe_params)
@@ -334,7 +373,7 @@ class Provider(ABC):
             resp = client.get(spec.url, params=query, headers=headers)
         except Exception as exc:  # network error, timeout: message may embed the URL with the key
             raise ProviderRequestError(
-                f"{self.name}: request failed ({type(exc).__name__}): {self._redact(str(exc), key)[:200]}"
+                f"{self.name}: request failed ({type(exc).__name__}): {self._redact(str(exc), key, secret)[:200]}"
             ) from None
         finally:
             if own:
@@ -343,7 +382,7 @@ class Provider(ABC):
         if resp.status_code == 429:
             raise ProviderRateLimitError(f"{self.name}: rate limit exceeded (HTTP 429)", 429)
         if resp.status_code >= 400:
-            body = self._redact(resp.text, key)[:200]
+            body = self._redact(resp.text, key, secret)[:200]
             raise ProviderRequestError(f"{self.name}: HTTP {resp.status_code}: {body}", resp.status_code)
         try:
             payload = json.loads(raw)
@@ -353,7 +392,7 @@ class Provider(ABC):
             self.check_body(payload)
             out = handler(payload)
         except ProviderError as exc:
-            msg = self._redact(str(exc), key)
+            msg = self._redact(str(exc), key, secret)
             raise type(exc)(*([msg, exc.status] if isinstance(exc, ProviderRequestError) else [msg])) from None
         return out, raw, safe_params
 
@@ -367,7 +406,7 @@ class Provider(ABC):
             rows=rows,
         )
 
-    # --- fetch / search -----------------------------------------------------------------------------------------
+    # --- fetch / search / test ----------------------------------------------------------------------------------
     def fetch_series(
         self, symbol: str, start: Any = None, end: Any = None, *, asset_class: str | None = None, interval: str = "1d",
         **params: Any,
@@ -376,8 +415,11 @@ class Provider(ABC):
         asset_class = asset_class or ("stock" if "stock" in self.SUPPORT else next(iter(self.SUPPORT), "stock"))
         self.check_support(asset_class, interval)  # before the key and the network: refusals need neither
         key = self._resolve_key()
+        secret = self._resolve_secret()
         spec = self.build_request(symbol, start, end, asset_class, interval, **params)
-        df, raw, safe = self._get(spec, key, lambda p: self.parse(p, symbol, start, end, asset_class, interval))
+        df, raw, safe = self._get(
+            spec, key, lambda p: self.parse(p, symbol, start, end, asset_class, interval), secret=secret
+        )
         safe = {**safe, "asset_class": asset_class, "interval": interval}
         return ProviderResult(df, self._provenance(spec, safe, raw, len(df)))
 
@@ -392,8 +434,25 @@ class Provider(ABC):
         q = q.strip()
         spec = self.build_search(q, asset_class)  # may raise UnsupportedRequestError for an asset class it cannot search
         key = self._resolve_key()
-        rows, raw, safe = self._get(spec, key, lambda p: self.parse_search(p, q, asset_class))
+        secret = self._resolve_secret()
+        rows, raw, safe = self._get(spec, key, lambda p: self.parse_search(p, q, asset_class), secret=secret)
         return rows, self._provenance(spec, {**safe, "asset_class": asset_class}, raw, len(rows))
 
     def search(self, q: str, asset_class: str | None = None) -> list[dict[str, Any]]:
         return self.search_result(q, asset_class)[0]
+
+    def test_key(self) -> dict[str, Any]:
+        """Lightweight connectivity/auth check using the user's configured key(s). Never creates a dataset."""
+        import time
+
+        key = self._resolve_key()
+        secret = self._resolve_secret()
+        spec = self.build_test_request()
+        if spec is None and self.CAPABILITIES.get("search"):
+            spec = self.build_search("AAPL", None)
+        if spec is None:
+            return {"ok": True, "provider": self.name, "status": "key present (no test endpoint wired)", "latency_ms": 0.0}
+        t0 = time.perf_counter()
+        self._get(spec, key, lambda p: p, secret=secret)
+        ms = (time.perf_counter() - t0) * 1000.0
+        return {"ok": True, "provider": self.name, "status": "connected", "latency_ms": round(ms, 1)}

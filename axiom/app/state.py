@@ -145,45 +145,105 @@ class DatasetStore:
 
 
 class KeyStore:
-    """Provider API keys, process memory only."""
+    """Provider API keys, secondary secrets, and webhook tokens (process memory only)."""
 
     def __init__(self) -> None:
         self._keys: dict[str, str] = {}
+        self._secrets: dict[str, str] = {}
         self._lock = threading.Lock()
 
     def set(self, name: str, key: str) -> None:
         with self._lock:
             self._keys[name] = key
 
+    def set_secret(self, name: str, secret: str) -> None:
+        with self._lock:
+            self._secrets[name] = secret
+
     def clear(self, name: str) -> None:
         with self._lock:
             self._keys.pop(name, None)
+            self._secrets.pop(name, None)
 
     def get(self, name: str) -> str | None:
         with self._lock:
             return self._keys.get(name)
 
+    def get_secret(self, name: str) -> str | None:
+        with self._lock:
+            return self._secrets.get(name)
+
     def all_secrets(self) -> list[str]:
         with self._lock:
-            return list(self._keys.values())
+            return [*self._keys.values(), *self._secrets.values()]
 
     def scrub(self, text: str) -> str:
-        for k in self.all_secrets():
-            if k:
-                text = text.replace(k, "***")
+        if not text:
+            return text
+        import json
+        from urllib.parse import quote
+
+        secrets = sorted({k for k in self.all_secrets() if k and len(k) >= 4}, key=len, reverse=True)
+        for k in secrets:
+            for v in sorted({k, quote(k, safe=""), json.dumps(k)[1:-1]}, key=len, reverse=True):
+                if v and v in text:
+                    text = text.replace(v, "***")
         return text
 
     def __repr__(self) -> str:  # never reveal contents
-        return f"<KeyStore providers={sorted(self._keys)}>"
+        with self._lock:
+            names = sorted(set(self._keys) | set(self._secrets))
+        return f"<KeyStore providers={names}>"
+
+
+class WebhookLog:
+    """Isolated in-memory ring buffer for incoming TradingView alert webhooks (never feeds DatasetStore)."""
+
+    def __init__(self, maxlen: int = 200, max_per_min: int = 60) -> None:
+        from collections import deque
+
+        self._items: deque[dict[str, Any]] = deque(maxlen=maxlen)
+        self._hits: deque[float] = deque()
+        self._max_per_min = max_per_min
+        self._lock = threading.Lock()
+
+    def check_rate_limit(self) -> bool:
+        import time
+
+        now = time.monotonic()
+        with self._lock:
+            while self._hits and now - self._hits[0] > 60.0:
+                self._hits.popleft()
+            if len(self._hits) >= self._max_per_min:
+                return False
+            self._hits.append(now)
+            return True
+
+    def add(self, entry: dict[str, Any]) -> dict[str, Any]:
+        with self._lock:
+            self._items.appendleft(entry)
+        return entry
+
+    def list(self, limit: int = 100) -> list[dict[str, Any]]:
+        with self._lock:
+            return list(self._items)[: max(1, min(limit, len(self._items) or 1))]
+
+    def clear(self) -> int:
+        with self._lock:
+            n = len(self._items)
+            self._items.clear()
+            return n
 
 
 ProviderFactory = Callable[[str, type], Provider]
+TV_WEBHOOK_KEY = "__tv_webhook__"
 
 
 class AppState:
     def __init__(self, provider_factory: ProviderFactory | None = None) -> None:
         self.datasets = DatasetStore()
         self.keys = KeyStore()
+        self.webhooks = WebhookLog()
         self._factory = provider_factory
 
     def provider(self, name: str) -> Provider:
@@ -194,28 +254,51 @@ class AppState:
         stored = self.keys.get(name)
         if stored:
             inst._resolve_key = lambda: stored  # type: ignore[method-assign]  # key lives in this closure only
+        stored_sec = self.keys.get_secret(name)
+        if stored_sec and getattr(cls, "env_var_secondary", None):
+            inst._resolve_secret = lambda: stored_sec  # type: ignore[method-assign]
         return inst
 
     def key_present(self, name: str) -> bool:
-        if self.keys.get(name):
-            return True
-        try:
-            PROVIDERS[name]()._resolve_key()
-            return True
-        except Exception:
+        cls = PROVIDERS[name]
+        has_key = bool(self.keys.get(name))
+        if not has_key:
+            try:
+                cls()._resolve_key()
+                has_key = True
+            except Exception:
+                has_key = False
+        if not has_key:
             return False
+        if getattr(cls, "env_var_secondary", None):
+            if self.keys.get_secret(name):
+                return True
+            try:
+                cls()._resolve_secret()
+                return True
+            except Exception:
+                return False
+        return True
 
     def provider_listing(self) -> list[dict[str, Any]]:
         out = []
         for name in sorted(PROVIDERS):
+            cls = PROVIDERS[name]
             present = self.key_present(name)
-            src = "session memory" if self.keys.get(name) else "environment / keyring"
+            has_session = bool(self.keys.get(name) or self.keys.get_secret(name))
+            src = "session memory" if has_session else "environment / keyring"
+            if present:
+                status = f"key set ({src})"
+            elif getattr(cls, "env_var_secondary", None) and self.keys.get(name):
+                status = f"secret missing: add {cls.env_var_secondary} to fetch data"
+            else:
+                status = "no key: add your own API key to fetch data"
             out.append(
                 {
                     "name": name,
-                    "env_var": PROVIDERS[name].env_var,
+                    "env_var": cls.env_var,
                     "key_present": present,
-                    "status": f"key set ({src})" if present else "no key: add your own API key to fetch data",
+                    "status": status,
                 }
             )
         return out

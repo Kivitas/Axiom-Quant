@@ -1,5 +1,5 @@
 import { getJSON, sendJSON } from "./api.js";
-import { store, setStatus, refresh } from "./store.js";
+import { store, setStatus, refresh, setActiveDataset } from "./store.js";
 import { el, clear, errorBox, emptyState, field, uid, provBadge } from "./ui.js";
 import { createPriceChart } from "./pchart.js";
 import { attachDrawing } from "./draw.js";
@@ -56,7 +56,7 @@ export async function render(root, ctx) {
     root.append(emptyState(() => {}));
     return;
   }
-  const want = new URLSearchParams(location.hash.split("?")[1] || "").get("ds");
+  const want = new URLSearchParams(location.hash.split("?")[1] || "").get("ds") || store.activeDatasetId || "";
   const dsId = uid("chds");
   const dsSel = el("select", { id: dsId, "data-testid": "chart-dataset" },
     store.datasets.map((d) => el("option", { value: d.id, selected: d.id === want }, d.label + " (" + d.id + ")")));
@@ -80,6 +80,34 @@ export async function render(root, ctx) {
   const replayHost = el("div", { "data-testid": "replay-host" });
   const saveHost = el("div", { "data-testid": "chart-save-host" });
 
+  const PRESETS = {
+    Trend: [{ name: "sma", params: { period: 20 } }, { name: "ema", params: { period: 50 } }, { name: "sma", params: { period: 200 } }],
+    Momentum: [{ name: "rsi", params: { period: 14 } }, { name: "macd", params: { fast: 12, slow: 26, signal: 9 } }],
+    Volatility: [{ name: "bollinger", params: { period: 20, k: 2 } }, { name: "rolling_vol", params: { period: 20 } }],
+  };
+  const presetBtns = [];
+  const presetBar = el("div", { class: "row", style: "gap:6px;margin-top:8px;align-items:center", "data-testid": "ind-presets" },
+    el("span", { class: "muted", style: "font-size:12px" }, "Presets:"),
+    ...Object.entries(PRESETS).map(([label, items]) => {
+      const b = el("button", { class: "btn small", type: "button", "data-preset": label.toLowerCase() }, label);
+      b.addEventListener("click", () => applyPreset(items));
+      presetBtns.push(b);
+      return b;
+    }));
+
+  const qLinks = el("div", { class: "row", style: "gap:6px;margin-top:8px;align-items:center" });
+  function syncQuickLinks() {
+    const id = encodeURIComponent(dsSel.value);
+    qLinks.replaceChildren(
+      el("span", { class: "muted", style: "font-size:12px" }, "Quick actions:"),
+      el("a", { class: "btn small", href: "#/analyses?ds=" + id }, "Analyze"),
+      el("a", { class: "btn small primary", href: "#/analyses?ds=" + id + "&bundle=1" }, "Full Tearsheet"),
+      el("a", { class: "btn small", href: "#/compare?ds=" + id }, "Compare"),
+    );
+  }
+  dsSel.addEventListener("change", syncQuickLinks);
+  syncQuickLinks();
+
   root.append(el("section", { class: "card", "aria-label": "Chart settings" },
     el("div", { class: "row" }, field("Dataset", dsSel, dsId), field("Chart type", typeSel, typeId),
       el("div", { class: "field", style: "flex:0 0 auto" }, el("label", null, "Scale"), logBtn),
@@ -87,7 +115,7 @@ export async function render(root, ctx) {
       el("div", { class: "field", style: "flex:0 0 auto" }, el("label", null, "Mode"), replayBtn)),
     el("div", { class: "row", style: "margin-top:12px;align-items:flex-end" }, field("Indicator", indSel, "ind-select"), indParams, el("div", null, addBtn),
       field("Resample to", rsSel, rsId), el("div", null, rsBtn)),
-    rsOut, chips, note), errHost, provHost, chartHost, saveHost, replayHost);
+    presetBar, qLinks, rsOut, chips, note), errHost, provHost, chartHost, saveHost, replayHost);
 
   let data = null;
   let chart = null;
@@ -165,6 +193,30 @@ export async function render(root, ctx) {
     }
   });
 
+  async function applyPreset(items) {
+    if (!chart) return;
+    clear(errHost);
+    for (const b of presetBtns) b.disabled = true;
+    try {
+      const r = await sendJSON("/api/indicators", "POST", { dataset_id: dsSel.value, indicators: items });
+      const returned = r.series || [];
+      items.forEach((it, idx) => {
+        const params = it.params || {};
+        const sig = it.name + ":" + JSON.stringify(params);
+        if (active.some((x) => x.name + ":" + JSON.stringify(x.params || {}) === sig)) return;
+        const label = it.name + (Object.keys(params).length ? "(" + Object.values(params).join(",") + ")" : "");
+        const sr = returned[idx] ? [returned[idx]] : [];
+        active.push({ id: ++seq, name: it.name, params, label, series: sr, provenance: r.provenance });
+      });
+      applyIndicators();
+    } catch (e) {
+      errHost.append(errorBox(e));
+    } finally {
+      const inReplay = replayBtn.getAttribute("aria-pressed") === "true";
+      for (const b of presetBtns) b.disabled = inReplay;
+    }
+  }
+
   logBtn.addEventListener("click", () => {
     const ch = activeChart();
     if (!ch) return;
@@ -221,6 +273,7 @@ export async function render(root, ctx) {
     syncNote();
     const sha = provOf(ds) && provOf(ds).sha256;
     drawCtl = attachDrawing(chart, { sha256: SHA.test(sha || "") ? sha : null });
+    if (ds && ds.id) setActiveDataset(ds.id);
     setStatus({ label: ds ? ds.label : "", last: (ds && ds.last_bar) || String(data.dates[data.dates.length - 1] || ""), bars: data.dates.length, dataset: ds && ds.id });
     mountSave(ds);
   }
@@ -261,6 +314,7 @@ export async function render(root, ctx) {
   function setReplayMode(on) {
     replayBtn.setAttribute("aria-pressed", String(on));
     addBtn.disabled = on;
+    for (const b of presetBtns) b.disabled = on;
     dsSel.disabled = on;
     rsBtn.disabled = on;
     if (on) note.textContent = "Replay: bars after the cursor are not loaded. Indicators are off during replay because they are computed on the whole dataset and would reveal future bars.";

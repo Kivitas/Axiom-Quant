@@ -23,8 +23,21 @@ All notable changes to **Axiom-Quant** are documented here.
 - Added regression tests (`tests/test_audit_fixes_quant.py`, `tests/test_audit_fixes_econ.py`, `tests/test_audit_fixes_app.py`, `tests/test_quant_econ_deepening.py`).
 - Fixed pytest collection errors on clean environments (`pythonpath = ["."]`, `pytest.importorskip` guards for optional `torch`/`jax`, graceful skip when `third_party/rhen` is uninitialized).
 
+### Added — Stock Analysis Hub, Multi-Provider & TradingView Integration
+- `axiom/data/providers/alpaca.py`: Dual-secret Alpaca Markets adapter (`APCA-API-KEY-ID` + `APCA-API-SECRET-KEY`), strict symbol/feed/adjustment validation, truncated `next_page_token` refusal, `/v2/assets` filtered search, and `/v2/clock` key test (total **10 providers**).
+- `axiom/data/providers/__init__.py`: Sibling `PROVIDER_META` dictionary (`ticker_hint`, `rate_limit_note`, `docs_url`, `auth_fields`) kept strictly separate from `CAPABILITIES`.
+- `axiom/data/providers/base.py`: Dual-secret resolution, `test_key()`, and longest-first multi-secret redaction covering raw, URL-encoded, and JSON-escaped forms; `alphavantage.py` opt-in `outputsize` allowlist; `fmp.py` `Note`/`Information` rate-limit detection.
+- `axiom/app/uploads.py`: Auto-detection and parsing of TradingView CSV exports (`time` UNIX s/ms or ISO UTC + OHLC + optional `Volume`) with collision checks and provenance transformation logs.
+- Isolated TradingView Pine alert webhook inbox (`GET /api/integrations/tradingview`, `POST/DELETE /api/webhooks/tradingview/token`, `POST/GET/DELETE /api/webhooks/tradingview`) using constant-time `hmac.compare_digest`, streaming 64 KB cap, scalar-only fields, 60/min rate limit, and full `DatasetStore` isolation.
+- `POST /api/providers/{name}/test` and `POST /api/providers/batch-fetch` (1–10 symbols, deduplication, fail-fast on missing key/rate limit, per-symbol error isolation & scrubbing).
+- `axiom/app/analyses_quant_v2.py` (**8 new analyses**, 57 total): `johansen_vecm`, `factor_grs_fmb`, `har_rv`, `dcc_garch`, `iv_gmm_reg`, `macro_recession_rules`, `coherent_risk_cdar`, `cdar_portfolio`.
+- `axiom/app/simlab_quant_v2.py` (**4 new simulators**, 21 total): `american_exotics_pricer`, `rates_bond_lab`, `sabr_smile_lab`, `heston_qe_lab`.
+- `axiom/app/bundle.py` + `POST /api/research/bundle` (**One-Click Full Stock Analysis Tearsheet** with `quick`, `risk_focus`, `full_stock` presets) and `research_bundle` save/export support in `saves.py` (JSON/Markdown/HTML).
+- Dashboard UX upgrades: `activeDatasetId` & `?ds=` deep-linking across Chart/Analyses/Compare/Lab/Palette, searchable/categorized Analyses picker, Chart indicator presets (`Trend`, `Momentum`, `Volatility`) & quick-action links, 1-click Watchlist `Fetch`/`Open`, keyed-first provider sorting, date range presets, persistent batch-fetch summary, and TradingView integration card.
+- Security/critique hardening + regression suite (`tests/test_v2_stock_hub_and_security.py`): streaming webhook body cap, `research_bundle` simulation-watermark guard, TradingView CSV HTTP upload double-parse fix, full-buffer `SAVE_MARKER` scan, atomic dual-secret rotation, case-insensitive provider parameter allowlists, scrub-before-slice, and HTTP 422 pre-validation across `quant_v2` analyses.
+
 ### Changed — Tooling, CI & Documentation
 - Bumped package and Rust crate version consistently to `0.2.0`; replaced deprecated `project.license` table in `pyproject.toml`.
 - Upgraded `.github/workflows/ci.yml` (recursive submodule checkout, Python 3.10-3.13 matrix, Rust engine job, paper & docs-site build checks).
-- Expanded `Makefile`, updated `CITATION.cff`, `NOTICE.md`, `README.md`, `LIMITATIONS.md`, `scripts/build_report.py`, and `scripts/build_docs_site.py`.
+- Expanded `Makefile`, updated `CITATION.cff`, `NOTICE.md`, `README.md`, `LIMITATIONS.md`, `docs/APP_API.md`, `scripts/build_report.py`, and `scripts/build_docs_site.py`.
 - Added `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`, and `.github/PULL_REQUEST_TEMPLATE.md`.

@@ -7,7 +7,7 @@ import { buildBar, reportsList, openReport } from "./reports.js";
 
 export const SIM_MARK = "SIMULATION - not market data";
 export const REAL_MARK = "SIMULATED ON REAL DATA - no real orders";
-const KIND = { analysis: "Analysis", simulation: "Simulation", strategy_test: "Strategy test" };
+const KIND = { analysis: "Analysis", simulation: "Simulation", strategy_test: "Strategy test", research_bundle: "Research bundle" };
 const isSim = (k) => k === "simulation" || k === "strategy_test";
 
 function kindBadge(kind, watermark) {
@@ -42,7 +42,7 @@ async function openSave(root, id, ctx) {
     root.append(errorBox(e), el("p", null, el("a", { href: "#/saved" }, "Back to Saved")));
     return;
   }
-  const sim = isSim(sv.kind);
+  const sim = isSim(sv.kind) || !!sv.watermark;
   const resp = sv.response || {};
   const view = el("article", { class: "card saved-view", "data-testid": "saved-view", "data-kind": sv.kind, "aria-label": "Saved result" });
   root.append(el("p", null, el("a", { href: "#/saved" }, "< All saved")), view);
@@ -63,7 +63,15 @@ async function openSave(root, id, ctx) {
   view.append(body);
   try {
     if (sv.kind === "strategy_test") renderStrategy(body, resp.result || {}, { watermark: marksFor(sv) });
-    else renderResult(body, resp.result || {}, { watermark: sim ? marksFor(sv) : null });
+    else if (sv.kind === "research_bundle" && Array.isArray(resp.sections)) {
+      for (const sec of resp.sections) {
+        const det = el("details", { open: sec.status === "ok", style: "margin:8px 0;border:1px solid var(--line);border-radius:6px;padding:8px" },
+          el("summary", { style: "cursor:pointer;font-weight:600" }, (sec.title || sec.id || sec.analysis_id || "section") + " (" + (sec.status || "unknown") + ")"));
+        if (sec.status === "ok" && sec.result) renderResult(det, sec.result, { watermark: (sim || sec.watermark || sec.result.watermark) ? marksFor(sv) : null });
+        else if (sec.reason) det.append(el("p", { class: "muted", style: "margin:6px 0" }, String(sec.reason)));
+        body.append(det);
+      }
+    } else renderResult(body, resp.result || {}, { watermark: sim ? marksFor(sv) : null });
   } catch (e) {
     body.append(errorBox(e));
   }

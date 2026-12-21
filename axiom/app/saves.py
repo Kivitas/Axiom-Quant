@@ -37,7 +37,7 @@ log = logging.getLogger("axiom.app.saves")
 
 SAVE_FORMAT = "axiom-save/1"
 SAVE_MARKER = SAVE_FORMAT  # appears in every export; uploads containing it are refused
-KINDS = ("analysis", "simulation", "strategy_test")
+KINDS = ("analysis", "simulation", "strategy_test", "research_bundle")
 SIM_KINDS = ("simulation", "strategy_test")
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 MAX_BYTES = 20 * 1024 * 1024
@@ -180,14 +180,25 @@ def build_save(state: AppState, body: Any) -> dict[str, Any]:
     if not isinstance(include_data, bool):
         raise InvalidInputError("include_data must be true or false")
     result_obj = resp.get("result") if isinstance(resp.get("result"), dict) else {}
-    is_sim_response = "watermark" in resp or "watermark" in result_obj
-    if kind == "analysis" and is_sim_response:
+    raw_sections = resp.get("sections") if isinstance(resp.get("sections"), list) else []
+    prov: list[Any] = list(resp.get("provenance")) if isinstance(resp.get("provenance"), list) else []
+    sec_has_sim = any(
+        isinstance(sec, dict) and (
+            "watermark" in sec
+            or (isinstance(sec.get("result"), dict) and "watermark" in sec["result"])
+            or (isinstance(sec.get("provenance"), list) and any(isinstance(p, dict) and p.get("kind") == "simulation" for p in sec["provenance"]))
+        )
+        for sec in raw_sections
+    )
+    prov_has_sim = any(isinstance(p, dict) and p.get("kind") == "simulation" for p in prov)
+    is_sim_response = "watermark" in resp or "watermark" in result_obj or prov_has_sim or sec_has_sim
+    if kind not in SIM_KINDS and is_sim_response:
         raise InvalidInputError("this response is a simulation: save it with kind 'simulation' or 'strategy_test'")
 
     # provenance: whatever the response carries plus the stored datasets' own provenance
-    prov: list[Any] = list(resp.get("provenance")) if isinstance(resp.get("provenance"), list) else []
     ids: set[str] = set()
     _walk_ids(req, ids)
+    _walk_ids(resp, ids)
     _walk_ids(prov, ids)
     known = {}
     for did in sorted(ids):
@@ -367,6 +378,40 @@ def export_md(s: dict[str, Any]) -> bytes:
         L += ["```json", json.dumps(p, indent=2, ensure_ascii=False), "```"]
     res = _result(s)
     L += ["", "### Results", ""]
+    resp_sections = (s.get("response") or {}).get("sections") if isinstance(s.get("response"), dict) else None
+    if isinstance(resp_sections, list) and resp_sections:
+        for sec in resp_sections:
+            if not isinstance(sec, dict):
+                continue
+            status = str(sec.get("status", "")).replace("\n", " ").replace("\r", " ")
+            sid = str(sec.get("title") or sec.get("id") or sec.get("analysis_id", "")).replace("\n", " ").replace("\r", " ")
+            L += [f"#### Section: {sid} ({status})", ""]
+            if status != "ok":
+                if sec.get("reason"):
+                    L += [f"_Reason: {_md_cell(sec['reason'])}_", ""]
+                continue
+            sres = sec.get("result") if isinstance(sec.get("result"), dict) else {}
+            for t in (sres.get("tables") if isinstance(sres.get("tables"), list) else []):
+                if not isinstance(t, dict):
+                    continue
+                L += [f"##### {str(t.get('title', '')).replace(chr(10), ' ').replace(chr(13), ' ')}", ""]
+                cols = [str(c).replace("\n", " ").replace("\r", " ").replace("|", "\\|") for c in (t.get("columns") if isinstance(t.get("columns"), list) else [])]
+                if cols:
+                    L += ["| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
+                    for row in (t.get("rows") if isinstance(t.get("rows"), list) else []):
+                        if isinstance(row, list):
+                            L += ["| " + " | ".join(_md_cell(v) for v in row) + " |"]
+                L += [""]
+            for ser in (sres.get("series") if isinstance(sres.get("series"), list) else []):
+                if not isinstance(ser, dict):
+                    continue
+                if ser.get("omitted"):
+                    L += [f"##### {str(ser.get('title', '')).replace(chr(10), ' ')} (omitted: {_md_cell(ser['omitted'])})", ""]
+                else:
+                    L += [f"##### Series: {str(ser.get('title', '')).replace(chr(10), ' ')}", "", "| column | points | missing | first | last | min | max |", "|---|---|---|---|---|---|---|"]
+                    L += ["| " + " | ".join(_md_cell(v) for v in r) + " |" for r in _series_stats(ser)] + [""]
+            if isinstance(sres.get("text"), list) and sres["text"]:
+                L += [f"- {str(tx).replace(chr(10), ' ').replace(chr(13), ' ')}" for tx in sres["text"]] + [""]
     for t in res.get("tables", []) or []:
         L += [f"#### {t.get('title', '')}", ""]
         cols = [str(c) for c in t.get("columns", [])]
@@ -481,6 +526,36 @@ def export_html(s: dict[str, Any]) -> bytes:
                                               for p in s.get("provenance", [])))
     res = _result(s)
     h.append("<h3>Results</h3>")
+    resp_sections = (s.get("response") or {}).get("sections") if isinstance(s.get("response"), dict) else None
+    if isinstance(resp_sections, list) and resp_sections:
+        for sec in resp_sections:
+            if not isinstance(sec, dict):
+                continue
+            status = str(sec.get("status", ""))
+            sid = sec.get("title") or sec.get("id") or sec.get("analysis_id", "")
+            h.append(f"<h4>Section: {esc(sid)} ({esc(status)})</h4>")
+            if status != "ok":
+                if sec.get("reason"):
+                    h.append(f'<p class="small">{esc(sec["reason"])}</p>')
+                continue
+            sres = sec.get("result") if isinstance(sec.get("result"), dict) else {}
+            for t in (sres.get("tables") if isinstance(sres.get("tables"), list) else []):
+                if not isinstance(t, dict):
+                    continue
+                cols = t.get("columns") if isinstance(t.get("columns"), list) else []
+                rows = t.get("rows") if isinstance(t.get("rows"), list) else []
+                h.append(f"<h5>{esc(t.get('title', ''))}</h5><table><tr>" + "".join(f"<th>{esc(c)}</th>" for c in cols) + "</tr>")
+                for row in rows:
+                    if isinstance(row, list):
+                        h.append("<tr>" + "".join(f"<td>{esc(_num(v))}</td>" for v in row) + "</tr>")
+                h.append("</table>")
+            for ser in (sres.get("series") if isinstance(sres.get("series"), list) else []):
+                if not isinstance(ser, dict):
+                    continue
+                h.append(f"<h5>{esc(ser.get('title', ''))}</h5>")
+                h.append(f"<p class=\"small\">{esc('omitted: ' + str(ser['omitted']))}</p>" if ser.get("omitted") else _svg(ser, chart_mark))
+            if isinstance(sres.get("text"), list) and sres["text"]:
+                h.append("<ul>" + "".join(f"<li>{esc(tx)}</li>" for tx in sres["text"]) + "</ul>")
     for t in res.get("tables", []) or []:
         h.append(f"<h4>{esc(t.get('title', ''))}</h4><table><tr>" + "".join(f"<th>{esc(c)}</th>" for c in t.get("columns", [])) + "</tr>")
         for row in t.get("rows", []):

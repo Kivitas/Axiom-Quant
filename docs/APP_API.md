@@ -60,3 +60,19 @@ Scoring: simulator `manual_replay` via `/api/simlab/run` (needs_dataset) with pa
 Watchlists: `GET /api/watchlists` -> `{watchlists:[{id,name,items,created_at,updated_at}]}`; `POST` `{name, items?}`; `PUT /api/watchlists/{id}` `{name?, items?}`; `DELETE`. Item = `{provider, symbol, asset_class?}` only; any other field (prices etc.) is rejected.
 Reports: `POST /api/reports {title, notes?, save_ids:[1..30]}` -> `{report_id, created_at, sections}`; `GET /api/reports`; `GET /api/reports/{id}`; `DELETE`; `GET /api/reports/{id}/export?format=html|md|json` (header "AXIOM by kivitas", table of contents, per-section provenance, watermark top and bottom of every simulation section and inside its charts, no raw provider rows; never loadable as a dataset).
 `GET /api/state` datasets also carry `first_bar`/`last_bar` (ISO, null if no date column); dataset kind may be `derived`.
+
+## Addendum (2026-12-21): Alpaca dual-secret, key test, batch fetch, TradingView CSV/webhooks, research bundle, quant_v2 packs
+- `POST /api/providers/{name}/key` accepts optional `secret` (atomic validation before mutating `KeyStore`) for dual-secret providers (`alpaca`: `APCA-API-KEY-ID` + `APCA-API-SECRET-KEY`). Secret-only updates are permitted when the primary key is already configured.
+- `GET /api/providers/capabilities` adds sibling `"meta": {name: {ticker_hint, rate_limit_note, docs_url, auth_fields, ...}}` without altering the 4-key `providers[name]` schema.
+- `POST /api/providers/{name}/test` -> `{ok, status, latency_ms?, ...}` (raises scrubbed typed error on HTTP failure).
+- `POST /api/providers/batch-fetch` body `{provider, symbols: [1..10], asset_class?, interval?, start?, end?, params?}` -> `{provider, results: [{symbol, ok, dataset_id?, label?, rows?, error?}]}` (deduplicates symbols case-insensitively, aborts remaining symbols on `MissingApiKeyError`/`ProviderRateLimitError`, scrubs session + env/keyring secrets).
+- `POST /api/uploads` auto-detects TradingView CSV exports (`time` UNIX s/ms or ISO UTC + OHLC + optional `Volume`), maps `time` -> `date` and lowercases OHLCV headers, rejects case-colliding columns, logs transformations, and scans full content for `SAVE_MARKER`.
+- TradingView (no public retail OHLCV API; no scraping):
+  - `GET /api/integrations/tradingview` -> `{public_ohlcv_api: false, official_statement, supported_workflows, official_capabilities, webhook_endpoint, webhook_header, webhook_enabled, alert_count}`.
+  - `POST /api/webhooks/tradingview/token` body `{token}` (16..512 non-space printable chars) -> `{enabled: true}`; `DELETE` disables.
+  - `POST /api/webhooks/tradingview` requires `X-Axiom-Webhook-Token` header (`hmac.compare_digest`; 403 disabled, 401 invalid, 429 >60/min, 413 >64 KB streamed cap, scalar-only fields, scrubbed before slicing, strictly isolated from `DatasetStore`) -> `{accepted: true, alert_id}`.
+  - `GET /api/webhooks/tradingview?limit=1..200` -> `{alerts, note}`; `DELETE` clears inbox.
+- `POST /api/research/bundle` body `{dataset_id, column?, preset?: "full_stock"|"quick"|"risk_focus", params?}` -> `{bundle_id, preset, dataset_id, label, column, sections: [{id, title, status: "ok"|"skipped"|"error", result?, provenance?, reason?}], summary: {ok, skipped, error}, provenance}`.
+- `POST /api/saves` adds `kind: "research_bundle"` (non-simulation; blocks simulation payloads/provenance/sections and walks `resp` for `dataset_id`s to prevent provider-data bypass); exported in JSON/MD/HTML with escaping and series summaries.
+- Analysis pack `quant_v2` (57 total analyses): `johansen_vecm`, `factor_grs_fmb`, `har_rv`, `dcc_garch`, `iv_gmm_reg`, `macro_recession_rules`, `coherent_risk_cdar`, `cdar_portfolio`.
+- Simulation Lab pack `quant_v2` (21 total simulators, pure `needs_dataset=False`): `american_exotics_pricer`, `rates_bond_lab`, `sabr_smile_lab`, `heston_qe_lab`.

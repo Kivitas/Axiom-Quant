@@ -106,6 +106,12 @@ def body(name: str, ac: str, iv: str):
         return [{"date": d, **ohlc, **extra} for d in ("2020-01-02", "2020-01-01")]
     if name == "fmp":
         return [{"date": d, **ohlc, "volume": 3} for d in ("2020-01-02", "2020-01-01")]
+    if name == "alpaca":
+        stamps = ["2020-01-02T14:35:00Z", "2020-01-02T14:30:00Z"] if intra else ["2020-01-02T00:00:00Z", "2020-01-01T00:00:00Z"]
+        bars = [{"t": s, "o": 1, "h": 2, "l": 0, "c": 1, "v": 3} for s in stamps]
+        if ac == "crypto":
+            return {"bars": {"ABC": bars}}
+        return {"symbol": "ABC", "bars": bars}
     raise AssertionError(name)
 
 
@@ -113,8 +119,12 @@ def make(name, handler, monkeypatch, key=KEY):
     cls = PROVIDERS[name]
     if key is None:
         monkeypatch.delenv(cls.env_var, raising=False)
+        if cls.env_var_secondary:
+            monkeypatch.delenv(cls.env_var_secondary, raising=False)
     else:
         monkeypatch.setenv(cls.env_var, key)
+        if cls.env_var_secondary:
+            monkeypatch.setenv(cls.env_var_secondary, f"{key}-sec")
     return cls(client=httpx.Client(transport=httpx.MockTransport(handler)))
 
 
@@ -127,7 +137,7 @@ def serving(payload, seen=None):
     return h
 
 
-HEADER_KEYED = {"tiingo", "polygon", "twelvedata", "finnhub"}  # the key travels in a header, never in the URL
+HEADER_KEYED = {"tiingo", "polygon", "twelvedata", "finnhub", "alpaca"}  # the key travels in a header, never in the URL
 COMBOS = [(n, ac, iv) for n, c in sorted(PROVIDERS.items()) for ac, ivs in c.SUPPORT.items() for iv in ivs]
 REFUSED = [
     (n, ac, iv)
@@ -521,6 +531,11 @@ SEARCH = {  # name -> (response body, expected symbols in order, expected asset_
     "fmp": (
         [{"symbol": "ZZA", "name": "Zed Alpha", "currency": "ZZD", "exchange": "XZ"}], ["ZZA"], [None]
     ),
+    "alpaca": (
+        [{"symbol": "ZZA", "name": "Zed Alpha", "class": "us_equity", "exchange": "XZZ"},
+         {"symbol": "ZZB/USD", "name": "Zed Coin", "class": "crypto", "exchange": "CRYPTO"}],
+        ["ZZA", "ZZB/USD"], ["stock", "crypto"],
+    ),
 }
 SEARCHABLE = sorted(n for n, c in PROVIDERS.items() if c.CAPABILITIES["search"])
 
@@ -546,7 +561,7 @@ def test_search_returns_only_what_the_provider_returned(name, monkeypatch):
             assert r[k] is None or r[k] in blob
     # an empty provider answer yields an empty list: nothing is ever added from a local list
     empty = {"fred": {"seriess": []}, "alphavantage": {"bestMatches": []}, "tiingo": [], "polygon": {"status": "OK"},
-             "twelvedata": {"status": "ok", "data": []}, "finnhub": {"count": 0, "result": []}, "eodhd": [], "fmp": []}  # fmt: skip
+             "twelvedata": {"status": "ok", "data": []}, "finnhub": {"count": 0, "result": []}, "eodhd": [], "fmp": [], "alpaca": []}  # fmt: skip
     assert make(name, serving(empty[name]), monkeypatch).search("zed") == []
 
 

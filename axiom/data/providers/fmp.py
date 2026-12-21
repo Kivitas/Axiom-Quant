@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from .base import (
     Provider,
+    ProviderRateLimitError,
     ProviderRequestError,
     ProviderSchemaError,
     RequestSpec,
@@ -39,8 +40,12 @@ class Fmp(Provider):
         return RequestSpec("https://financialmodelingprep.com/stable/historical-price-eod/full", p, key_param="apikey")
 
     def check_body(self, payload):
-        if isinstance(payload, dict) and "Error Message" in payload:
-            raise ProviderRequestError(f"fmp: {payload['Error Message']}"[:200], 200)
+        if isinstance(payload, dict):
+            if "Error Message" in payload:
+                raise ProviderRequestError(f"fmp: {payload['Error Message']}"[:200], 200)
+            for k in ("Note", "Information"):
+                if k in payload:
+                    raise ProviderRateLimitError(f"fmp: {payload[k]}"[:200], 200)
 
     def parse(self, payload, symbol, start, end, asset_class="stock", interval="1d"):
         opt = {} if asset_class in ("stock", "etf") else {"volume": "volume"}

@@ -64,6 +64,13 @@ SHAPES = {
         {"date": "2020-01-02", "open": 1, "high": 2, "low": 0, "close": 1, "volume": 3},
         {"date": "2020-01-01", "open": 1, "high": 2, "low": 0, "close": 1, "volume": 3},
     ],
+    "alpaca": {
+        "symbol": "ABC",
+        "bars": [
+            {"t": "2020-01-02T00:00:00Z", "o": 1, "h": 2, "l": 0, "c": 1, "v": 3},
+            {"t": "2020-01-01T00:00:00Z", "o": 1, "h": 2, "l": 0, "c": 1, "v": 3},
+        ],
+    },
 }
 # provider -> (error-in-200 body, expected exception) for documented/assumed conventions
 BODY_ERRORS = {
@@ -75,6 +82,7 @@ BODY_ERRORS = {
     "finnhub": ({"error": "bad"}, ProviderRequestError),
     "nasdaqdata": ({"quandl_error": {"code": "QELx01", "message": "slow"}}, ProviderRateLimitError),
     "fmp": ({"Error Message": "bad"}, ProviderRequestError),
+    "alpaca": ({"message": "bad"}, ProviderRequestError),
 }
 SYMBOL = {"nasdaqdata": "DB/CODE"}
 
@@ -83,8 +91,12 @@ def make(name, handler, monkeypatch, key=KEY):
     cls = PROVIDERS[name]
     if key is None:
         monkeypatch.delenv(cls.env_var, raising=False)
+        if cls.env_var_secondary:
+            monkeypatch.delenv(cls.env_var_secondary, raising=False)
     else:
         monkeypatch.setenv(cls.env_var, key)
+        if cls.env_var_secondary:
+            monkeypatch.setenv(cls.env_var_secondary, f"{key}-sec")
     return cls(client=httpx.Client(transport=httpx.MockTransport(handler)))
 
 

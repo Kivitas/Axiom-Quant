@@ -44,26 +44,29 @@ async function route() {
   setStatus(null);
   await refresh();
   if (mine !== token) return;
+  const wantDs = new URLSearchParams(location.hash.split("?")[1] || "").get("ds");
+  if (wantDs && typeof setActiveDataset === "function") {
+    setActiveDataset(wantDs);
+  }
   clear(main);
   const mod = await pages[key]();
   if (mine !== token) return;
   await mod.render(main, { onLeave: (f) => leaveHooks.push(f) });
   main.dataset.page = key;
+  paintStatus();
 }
 window.addEventListener("hashchange", route);
 route();
 
-// ---- compact status bar: loaded dataset, last bar time, bar count (set by the Chart/Layout pages, else the latest dataset)
+// ---- compact status bar: active dataset, quick jump links, last bar time, bar count
 const bar = document.getElementById("statusbar");
 function fmtTime(t) {
   return t ? String(t).replace("T", " ").replace(/(\+00:00|Z)$/, "").slice(0, 16).replace(/ 00:00$/, "") : "";
 }
 function paintStatus() {
   if (!bar) return;
-  const st = store.status || (() => {
-    const d = store.datasets[store.datasets.length - 1];
-    return d ? { label: d.label, last: d.last_bar, bars: d.rows } : null;
-  })();
+  const activeDs = store.datasets.find((d) => d.id === store.activeDatasetId) || store.datasets[store.datasets.length - 1] || null;
+  const st = store.status || (activeDs ? { label: activeDs.label, last: activeDs.last_bar, bars: activeDs.rows } : null);
   bar.replaceChildren();
   const add = (k, v, id) => {
     const s = document.createElement("span");
@@ -88,6 +91,22 @@ function paintStatus() {
     add("Dataset", st.label || "", "status-dataset");
     add("Last bar", fmtTime(st.last) || "n/a", "status-last");
     add("Bars", st.bars === undefined || st.bars === null ? "n/a" : String(st.bars), "status-bars");
+    if (activeDs) {
+      const q = encodeURIComponent(activeDs.id);
+      const links = [
+        ["Chart", "#/chart?ds=" + q],
+        ["Analyses", "#/analyses?ds=" + q],
+        ["Tearsheet", "#/analyses?ds=" + q + "&bundle=1"],
+      ];
+      for (const [lbl, href] of links) {
+        const a = document.createElement("a");
+        a.href = href;
+        a.className = "sb-item muted";
+        a.style.textDecoration = "underline";
+        a.textContent = lbl;
+        bar.append(a);
+      }
+    }
   }
   const sp = document.createElement("span");
   sp.className = "sb-spacer";

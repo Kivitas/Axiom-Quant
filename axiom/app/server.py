@@ -8,9 +8,13 @@ nothing is substituted for a failed call. Provider keys stay in process memory a
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
+import hmac
+import json
 import logging
 import pathlib
 import re
+import uuid
 from typing import Any
 
 import numpy as np
@@ -22,8 +26,9 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import axiom
-from axiom.app import analyses, branding, extras, indicators, replay, saves, simlab
+from axiom.app import analyses, branding, bundle, extras, indicators, replay, saves, simlab
 from axiom.app.state import (
+    TV_WEBHOOK_KEY,
     AppState,
     DatasetNotFoundError,
     InsufficientDataError,
@@ -35,6 +40,7 @@ from axiom.app.state import (
 )
 from axiom.app.uploads import MAX_BYTES, UploadError, parse_upload
 from axiom.data.providers import (
+    PROVIDER_META,
     PROVIDERS,
     MissingApiKeyError,
     ProviderError,
@@ -209,10 +215,22 @@ def create_app(provider_factory: ProviderFactory | None = None, static_dir: path
     def set_key(name: str, body: dict[str, Any] = BODY):
         _provider_name(name)
         key = body.get("key")
-        if not isinstance(key, str) or not _KEY_OK.match(key.strip()):
+        has_sec = "secret" in body and body.get("secret") is not None
+        sec = body.get("secret") if has_sec else None
+        key_clean = key.strip() if isinstance(key, str) else None
+        sec_clean = sec.strip() if isinstance(sec, str) else None
+        if key_clean is not None and key_clean != "":
+            if not _KEY_OK.match(key_clean):
+                raise _Err(422, "InvalidInput", "key must be a non-empty string of printable characters without spaces (max 512)")
+        elif not (has_sec and state.keys.get(name) or (has_sec and getattr(PROVIDERS[name], "env_var_secondary", None))):
             raise _Err(422, "InvalidInput", "key must be a non-empty string of printable characters without spaces (max 512)")
-        state.keys.set(name, key.strip())
-        return _json(200, {"key_present": True})
+        if has_sec and (sec_clean is None or not _KEY_OK.match(sec_clean)):
+            raise _Err(422, "InvalidInput", "secret must be a non-empty string of printable characters without spaces (max 512)")
+        if key_clean:
+            state.keys.set(name, key_clean)
+        if has_sec and sec_clean:
+            state.keys.set_secret(name, sec_clean)
+        return _json(200, {"key_present": state.key_present(name)})
 
     @app.delete("/api/providers/{name}/key")
     def clear_key(name: str):
@@ -220,13 +238,8 @@ def create_app(provider_factory: ProviderFactory | None = None, static_dir: path
         state.keys.clear(name)
         return _json(200, {"key_present": state.key_present(name), "session_key_cleared": True})
 
-    @app.post("/api/providers/{name}/fetch")
-    def fetch(name: str, body: dict[str, Any] = BODY):
-        _provider_name(name)
-        symbol = body.get("symbol")
-        if not isinstance(symbol, str) or not symbol.strip() or len(symbol) > 64:
-            raise _Err(422, "InvalidInput", "symbol must be a non-empty string (max 64 characters)")
-        dates = {}
+    def _validate_fetch_args(body: dict[str, Any]) -> tuple[dict[str, str | None], dict[str, Any], dict[str, Any]]:
+        dates: dict[str, str | None] = {}
         for k in ("start", "end"):
             v = body.get(k)
             if v is None or v == "":
@@ -256,6 +269,15 @@ def create_app(provider_factory: ProviderFactory | None = None, static_dir: path
             if k in extra:
                 raise _Err(422, "InvalidInput", f"give {k} at the top level, not inside params")
             multi[k] = v
+        return dates, multi, extra
+
+    @app.post("/api/providers/{name}/fetch")
+    def fetch(name: str, body: dict[str, Any] = BODY):
+        _provider_name(name)
+        symbol = body.get("symbol")
+        if not isinstance(symbol, str) or not symbol.strip() or len(symbol) > 64:
+            raise _Err(422, "InvalidInput", "symbol must be a non-empty string (max 64 characters)")
+        dates, multi, extra = _validate_fetch_args(body)
         prov = state.provider(name)
         # asset_class/interval go to the adapter, which raises UnsupportedRequestError (HTTP 422) for what it does not serve
         res = prov.fetch_series(symbol.strip(), dates["start"], dates["end"], **multi, **extra)  # typed errors propagate, no fallback
@@ -264,6 +286,62 @@ def create_app(provider_factory: ProviderFactory | None = None, static_dir: path
         return _json(200, {"dataset_id": ds.id, "label": ds.label, "columns": [str(c) for c in ds.data.columns],
                            "rows": int(ds.data.shape[0]), "preview_rows": preview_rows(ds.data), "provenance": _dataset_prov(ds)})
 
+    @app.post("/api/providers/{name}/test")
+    def test_provider_key(name: str):
+        _provider_name(name)
+        return _json(200, state.provider(name).test_key())
+
+    @app.post("/api/providers/batch-fetch")
+    def batch_fetch(body: dict[str, Any] = BODY):
+        pname = body.get("provider")
+        if not isinstance(pname, str):
+            raise _Err(422, "InvalidInput", "provider is required")
+        _provider_name(pname)
+        symbols = body.get("symbols")
+        if not isinstance(symbols, list) or not (1 <= len(symbols) <= 10):
+            raise _Err(422, "InvalidInput", "symbols must be a list of 1 to 10 tickers")
+        cleaned: list[str] = []
+        seen_syms: set[str] = set()
+        for s in symbols:
+            if not isinstance(s, str) or not s.strip() or len(s) > 64:
+                raise _Err(422, "InvalidInput", "each symbol must be a non-empty string (max 64 characters)")
+            st = s.strip()
+            if st.upper() not in seen_syms:
+                seen_syms.add(st.upper())
+                cleaned.append(st)
+        dates, multi, extra = _validate_fetch_args(body)
+        prov = state.provider(pname)
+        extra_secrets: list[str] = []
+        for fn_name in ("_resolve_key", "_resolve_secret"):
+            try:
+                val = getattr(prov, fn_name)()
+                if isinstance(val, str) and len(val) >= 4:
+                    extra_secrets.append(val)
+            except Exception:
+                pass
+        from axiom.data.providers import MissingApiKeyError, ProviderRateLimitError
+
+        out: list[dict[str, Any]] = []
+        aborted_msg: str | None = None
+        for sym in cleaned:
+            if aborted_msg is not None:
+                out.append({"symbol": sym, "ok": False, "error": f"Skipped: {aborted_msg}"})
+                continue
+            try:
+                res = prov.fetch_series(sym, dates["start"], dates["end"], **multi, **extra)
+                label = f"{pname}:{sym}" + (f" ({multi['interval']})" if multi.get("interval") not in (None, "1d") else "")
+                ds = state.datasets.add_provider_result(label, res)
+                out.append({"symbol": sym, "ok": True, "dataset_id": ds.id, "label": ds.label, "rows": int(ds.data.shape[0])})
+            except Exception as exc:
+                raw_msg = state.keys.scrub(str(exc))
+                for sec_val in sorted(extra_secrets, key=len, reverse=True):
+                    raw_msg = raw_msg.replace(sec_val, "***")
+                msg = raw_msg[:200]
+                out.append({"symbol": sym, "ok": False, "error": f"{type(exc).__name__}: {msg}"})
+                if isinstance(exc, (MissingApiKeyError, ProviderRateLimitError)):
+                    aborted_msg = f"{type(exc).__name__}: {msg}"
+        return _json(200, {"provider": pname, "results": out})
+
     @app.get("/api/providers/capabilities")
     def capabilities():
         out = {}
@@ -271,7 +349,7 @@ def create_app(provider_factory: ProviderFactory | None = None, static_dir: path
             cap = dict(getattr(cls, "CAPABILITIES", None) or {})
             out[pname] = {"asset_classes": list(cap.get("asset_classes", [])), "intervals": list(cap.get("intervals", [])),
                           "search": bool(cap.get("search", False)), "verified": cap.get("verified", "unverified")}
-        return _json(200, {"providers": out})
+        return _json(200, {"providers": out, "meta": {k: PROVIDER_META[k] for k in sorted(PROVIDER_META) if k in out}})
 
     @app.get("/api/providers/{name}/search")
     def provider_search(name: str, q: str = Query("", max_length=100), asset_class: str | None = Query(None, max_length=20)):
@@ -285,6 +363,111 @@ def create_app(provider_factory: ProviderFactory | None = None, static_dir: path
         prov = {"kind": "provider", "provider": pv.provider, "endpoint": pv.endpoint, "params": dict(pv.params),
                 "retrieved_at": pv.retrieved_at, "sha256": pv.response_sha256, "rows": int(pv.rows)}
         return _json(200, {"results": [{k: r.get(k) for k in keys} for r in rows], "provenance": [prov]})
+
+    # ---- TradingView integration info & isolated Pine alert webhook inbox ----
+    @app.get("/api/integrations/tradingview")
+    def tradingview_info():
+        return _json(200, {
+            "public_ohlcv_api": False,
+            "official_statement": "TradingView does not offer a public retail REST API key for OHLCV market data. Scraping violates TradingView Terms of Service.",
+            "supported_workflows": [
+                "Upload TradingView CSV exports directly (time + open,high,low,close[,Volume] auto-detected).",
+                "Receive Pine alert webhooks in the isolated alert inbox below (alerts are never added to Datasets).",
+                "Use a keyed market-data provider (Alpaca, Massive/Polygon, Twelve Data, Finnhub, Alpha Vantage, Tiingo, EODHD, FMP, FRED).",
+            ],
+            "official_capabilities": ["Charting Libraries (bring your own data)", "Broker REST API (for brokers)", "Alert Webhooks (POST)", "Official MCP Server (OAuth 2.1, display-only)"],
+            "webhook_endpoint": "/api/webhooks/tradingview",
+            "webhook_header": "X-Axiom-Webhook-Token",
+            "webhook_enabled": bool(state.keys.get(TV_WEBHOOK_KEY)),
+            "alert_count": len(state.webhooks.list(200)),
+        })
+
+    @app.post("/api/webhooks/tradingview/token")
+    def set_tv_webhook_token(body: dict[str, Any] = BODY):
+        tok = body.get("token")
+        if not isinstance(tok, str) or len(tok.strip()) < 16 or not _KEY_OK.match(tok.strip()):
+            raise _Err(422, "InvalidInput", "token must be 16-512 printable non-space characters")
+        state.keys.set(TV_WEBHOOK_KEY, tok.strip())
+        return _json(200, {"enabled": True})
+
+    @app.delete("/api/webhooks/tradingview/token")
+    def clear_tv_webhook_token():
+        state.keys.clear(TV_WEBHOOK_KEY)
+        return _json(200, {"enabled": False})
+
+    @app.post("/api/webhooks/tradingview")
+    async def receive_tv_webhook(request: Request):
+        expected = state.keys.get(TV_WEBHOOK_KEY)
+        if not expected:
+            raise _Err(403, "WebhookDisabled", "TradingView webhook inbox is disabled; configure a token first")
+        supplied = request.headers.get("x-axiom-webhook-token", "")
+        if not supplied or not hmac.compare_digest(supplied.encode("utf-8"), expected.encode("utf-8")):
+            raise _Err(401, "Unauthorized", "invalid or missing X-Axiom-Webhook-Token header")
+        if not state.webhooks.check_rate_limit():
+            raise _Err(429, "RateLimited", "webhook rate limit exceeded (max 60 alerts/minute)")
+        cl = request.headers.get("content-length")
+        if cl is not None:
+            try:
+                cl_int = int(cl)
+                if cl_int < 0 or cl_int > 65536:
+                    raise _Err(413, "PayloadTooLarge", "webhook payload exceeds 64 KB limit")
+            except ValueError:
+                raise _Err(400, "InvalidInput", "invalid Content-Length header") from None
+        chunks: list[bytes] = []
+        total_bytes = 0
+        async for chunk in request.stream():
+            total_bytes += len(chunk)
+            if total_bytes > 65536:
+                raise _Err(413, "PayloadTooLarge", "webhook payload exceeds 64 KB limit")
+            chunks.append(chunk)
+        raw = b"".join(chunks)
+        raw_sha = hashlib.sha256(raw).hexdigest()
+        text = state.keys.scrub(raw.decode("utf-8", errors="replace"))
+        parsed: dict[str, Any] = {}
+        try:
+            obj = json.loads(raw.decode("utf-8", errors="replace"))
+            if isinstance(obj, dict):
+                parsed = obj
+            else:
+                parsed = {"message": text[:2000]}
+        except (ValueError, RecursionError):
+            parsed = {"message": text[:2000]}
+
+        def _clean_field(key: str, limit: int, default: str = "") -> str:
+            val = parsed.get(key)
+            if val is None:
+                s = default
+            elif isinstance(val, (str, int, float, bool)):
+                s = str(val)
+            elif isinstance(val, dict):
+                s = "<object>"
+            elif isinstance(val, list):
+                s = "<array>"
+            else:
+                s = ""
+            return state.keys.scrub(s)[:limit]
+
+        alert_id = "alt_" + uuid.uuid4().hex[:12]
+        entry = {
+            "alert_id": alert_id,
+            "received_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+            "ticker": _clean_field("ticker", 64),
+            "interval": _clean_field("interval", 20),
+            "action": _clean_field("action", 40),
+            "price": _clean_field("price", 40),
+            "message": _clean_field("message", 2000, default=text[:500]),
+            "raw_sha256": raw_sha,
+        }
+        state.webhooks.add(entry)
+        return _json(200, {"accepted": True, "alert_id": alert_id})
+
+    @app.get("/api/webhooks/tradingview")
+    def list_tv_webhooks(limit: int = Query(100, ge=1, le=200)):
+        return _json(200, {"alerts": state.webhooks.list(limit), "note": "Alert events only — never loaded as OHLCV datasets."})
+
+    @app.delete("/api/webhooks/tradingview")
+    def clear_tv_webhooks():
+        return _json(200, {"cleared": state.webhooks.clear()})
 
     # ---- indicators ----
     @app.post("/api/indicators")
@@ -343,14 +526,15 @@ def create_app(provider_factory: ProviderFactory | None = None, static_dir: path
                sort_by_date: bool = FORM_FALSE):
         content = file.file.read(MAX_BYTES + 1)
         name = file.filename or "upload"
-        if saves.SAVE_MARKER.encode() in content[:65536]:
+        if saves.SAVE_MARKER.encode() in content:
             raise UploadError("this file is AXIOM saved research (a simulation or analysis export), never data: it cannot be loaded as a dataset")
         sh: str | int | None = None
         if sheet not in (None, ""):
             sh = int(sheet) if sheet.isascii() and sheet.isdigit() else sheet
         dc = date_column if date_column not in (None, "") else None
         up = parse_upload(name, content, date_column=dc, sheet=sh, sort_by_date=sort_by_date)
-        if dc is None and "date" in [str(c) for c in up.data.columns]:  # an explicit column named 'date' is parsed, and it is reported
+        # Only re-parse an explicit 'date' column if TradingView auto-detection did not already convert 'time' -> datetime64 'date'
+        if dc is None and "date" in [str(c) for c in up.data.columns] and not pd.api.types.is_datetime64_any_dtype(up.data["date"]):
             up = parse_upload(name, content, date_column="date", sheet=sh, sort_by_date=sort_by_date)
         ds = state.datasets.add_upload(up.provenance.filename, up.data, up.provenance)
         return _json(200, {"dataset_id": ds.id, "label": ds.label, "columns": [str(c) for c in ds.data.columns],
@@ -378,6 +562,10 @@ def create_app(provider_factory: ProviderFactory | None = None, static_dir: path
         if analysis_id not in analyses.ANALYSES:
             raise _Err(404, "UnknownAnalysis", f"unknown analysis {analysis_id!r}; available: {sorted(analyses.ANALYSES)}")
         return _json(200, analyses.run_analysis(state, analysis_id, body))
+
+    @app.post("/api/research/bundle")
+    def run_research_bundle(body: dict[str, Any] = BODY):
+        return _json(200, bundle.run_bundle(state, body))
 
     # ---- simulation lab (separate area; never touches the dataset store) ----
     @app.get("/api/simlab/simulators")

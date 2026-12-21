@@ -21,7 +21,11 @@ export async function render(root) {
   const out = el("div", { "data-testid": "compare-output", style: "margin-top:16px" });
   const rows = el("div", { class: "cmp-rows", "data-testid": "compare-rows" });
   const picks = [];
-  for (const [k, d] of store.datasets.entries()) {
+  const wantDs = new URLSearchParams(location.hash.split("?")[1] || "").get("ds") || store.activeDatasetId || "";
+  const ordered = wantDs
+    ? [...store.datasets.filter((x) => x.id === wantDs), ...store.datasets.filter((x) => x.id !== wantDs)]
+    : store.datasets;
+  for (const [k, d] of ordered.entries()) {
     const id = uid("cmpd");
     const cb = el("input", { type: "checkbox", id, value: d.id, "data-testid": "compare-pick", checked: k < 2 });
     const colId = uid("cmpc");

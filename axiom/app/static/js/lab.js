@@ -135,7 +135,8 @@ async function renderLab(root) {
     const seedId = uid("seed");
     const seed = el("input", { id: seedId, type: "number", step: "1", value: "0", required: true });
     const dsId = uid("simds");
-    const dsSel = real ? el("select", { id: dsId }, store.datasets.map((d) => el("option", { value: d.id }, d.label + " (" + d.id + ")"))) : null;
+    const wantDs = new URLSearchParams(location.hash.split("?")[1] || "").get("ds") || store.activeDatasetId || "";
+    const dsSel = real ? el("select", { id: dsId }, store.datasets.map((d) => el("option", { value: d.id, selected: d.id === wantDs }, d.label + " (" + d.id + ")"))) : null;
     const colId = uid("simcol");
     const colSel = real ? el("select", { id: colId, "data-testid": "sim-column" }) : null;
     const dataPanel = el("div", { "data-testid": "data-panel" });

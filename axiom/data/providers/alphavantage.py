@@ -92,10 +92,13 @@ class AlphaVantage(Provider):
             forced = {"function": fn, "interval": _COMMODITY[fn][interval]}
         if intra:
             forced["interval"] = _AV[interval]
+        low_p = {str(k).lower(): v for k, v in params.items()}
+        p = dict(forced)
         if asset_class != "commodity":
-            forced["outputsize"] = "compact"
-        p = dict(params)
-        p.update(forced)
+            osize = str(low_p.get("outputsize", "compact")).lower()
+            if osize not in ("compact", "full"):
+                raise ProviderRequestError(f"alphavantage: invalid outputsize {osize!r} (expected 'compact' or 'full')")
+            p["outputsize"] = osize
         return RequestSpec("https://www.alphavantage.co/query", p, key_param="apikey")
 
     def check_body(self, payload):

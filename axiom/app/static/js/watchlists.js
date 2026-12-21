@@ -33,13 +33,37 @@ export function watchlistCard(onFill) {
   function listView(wl) {
     const tb = el("tbody");
     for (const it of wl.items) {
+      const baseLbl = it.provider + ":" + it.symbol;
+      const existing = store.datasets.find((d) => d.label === baseLbl || (d.label && d.label.startsWith(baseLbl + " (")));
+      const fetchNow = el("button", {
+        class: "btn small primary",
+        type: "button",
+        "data-testid": "wl-fetch",
+        title: "Fetch 1Y daily bars for " + it.symbol + " from " + it.provider,
+        onclick: async () => {
+          clear(err);
+          const end = new Date().toISOString().slice(0, 10);
+          const st = new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10);
+          const body = { symbol: it.symbol, interval: "1d", start: st, end };
+          if (it.asset_class) body.asset_class = it.asset_class;
+          try {
+            const r = await sendJSON("/api/providers/" + encodeURIComponent(it.provider) + "/fetch", "POST", body);
+            location.hash = "#/chart?ds=" + encodeURIComponent(r.dataset_id);
+          } catch (e) {
+            err.replaceChildren(errorBox(e));
+          }
+        },
+      }, "Fetch");
       tb.append(el("tr", { "data-item": it.provider + ":" + it.symbol },
         el("td", { "data-label": "Symbol" }, el("button", { class: "btn small", type: "button", "data-testid": "wl-item", title: "Fill the " + it.provider + " fetch form with " + it.symbol,
           onclick: () => onFill(it) }, it.symbol)),
         el("td", { "data-label": "Provider", class: "mono" }, it.provider),
         el("td", { "data-label": "Class" }, it.asset_class || ""),
-        el("td", { "data-label": "Remove" }, el("button", { class: "btn small danger", type: "button", "data-testid": "wl-remove", "aria-label": "Remove " + it.symbol,
-          onclick: () => save(wl, { items: wl.items.filter((x) => x !== it) }) }, "Remove"))));
+        el("td", { "data-label": "Actions" }, el("div", { class: "row" },
+          fetchNow,
+          existing ? el("a", { class: "btn small", href: "#/chart?ds=" + encodeURIComponent(existing.id) }, "Open") : null,
+          el("button", { class: "btn small danger", type: "button", "data-testid": "wl-remove", "aria-label": "Remove " + it.symbol,
+            onclick: () => save(wl, { items: wl.items.filter((x) => x !== it) }) }, "Remove")))));
     }
     const prov = el("select", { id: uid("wlp"), "aria-label": "Provider", "data-testid": "wl-provider" }, store.providers.map((p) => el("option", { value: p.name }, p.name)));
     const sym = el("input", { id: uid("wls"), type: "text", placeholder: "symbol", maxlength: "64", autocomplete: "off", "aria-label": "Symbol", "data-testid": "wl-symbol" });

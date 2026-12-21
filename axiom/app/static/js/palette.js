@@ -35,10 +35,12 @@ async function items() {
   for (const [r, label, key] of PAGES) out.push({ group: "Page", label, hint: "g " + key.toLowerCase(), run: () => { location.hash = "#/" + r; } });
   for (const d of store.datasets) {
     out.push({ group: "Dataset", label: "Chart: " + d.label, hint: d.id, run: () => { location.hash = "#/chart?ds=" + encodeURIComponent(d.id); } });
+    out.push({ group: "Dataset", label: "Full Tearsheet: " + d.label, hint: "bundle", run: () => { location.hash = "#/analyses?ds=" + encodeURIComponent(d.id) + "&bundle=1"; } });
     out.push({ group: "Dataset", label: "Replay: " + d.label, hint: d.id, run: () => { location.hash = "#/chart?ds=" + encodeURIComponent(d.id) + "&replay=1"; } });
   }
   try { cache.analyses = cache.analyses || (await getJSON("/api/analyses")); } catch (_) { cache.analyses = cache.analyses || []; }
-  for (const a of cache.analyses) out.push({ group: "Analysis", label: a.title, hint: a.id, run: () => { location.hash = "#/analyses?a=" + encodeURIComponent(a.id); } });
+  const dsSuffix = store.activeDatasetId ? "&ds=" + encodeURIComponent(store.activeDatasetId) : "";
+  for (const a of cache.analyses) out.push({ group: "Analysis", label: a.title, hint: a.id, run: () => { location.hash = "#/analyses?a=" + encodeURIComponent(a.id) + dsSuffix; } });
   try { cache.saves = await getJSON("/api/saves"); } catch (_) { cache.saves = []; }
   for (const s of cache.saves) out.push({ group: "Saved", label: s.title || s.save_id, hint: s.kind, run: () => { location.hash = "#/saved?id=" + encodeURIComponent(s.save_id); } });
   out.push({ group: "Action", label: "Toggle light / dark theme", hint: "", run: () => document.getElementById("theme-toggle").click() });

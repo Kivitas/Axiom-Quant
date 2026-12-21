@@ -52,6 +52,11 @@ def _check_columns(df: pd.DataFrame) -> None:
         )
 
 
+def _is_tradingview_csv(columns: list[str]) -> bool:
+    low = {str(c).strip().lower() for c in columns}
+    return "date" not in low and "time" in low and {"open", "high", "low", "close"}.issubset(low)
+
+
 def parse_upload(
     filename: str,
     content: bytes,
@@ -60,11 +65,13 @@ def parse_upload(
     sheet: str | int | None = None,
     sort_by_date: bool = False,
     max_bytes: int = MAX_BYTES,
+    detect_tradingview: bool = True,
 ) -> UploadedDataset:
     """Parse ``content`` (the uploaded bytes) named ``filename``.
 
     ``date_column`` (optional): parsed with ``pd.to_datetime`` strictly (unparseable -> UploadError, NaT stays NaT); if
-    ``sort_by_date`` the rows are sorted ascending by it. Both steps are reported in ``transformations``.
+    ``sort_by_date`` the rows are sorted ascending by it. Automatically detects TradingView CSV exports (``time`` +
+    ``open,high,low,close``) when ``date_column`` is omitted. Every step is reported in ``transformations``.
     """
     if len(content) > max_bytes:
         raise UploadError(f"file is {len(content)} bytes; the limit is {max_bytes}")
@@ -100,7 +107,44 @@ def parse_upload(
     except Exception as exc:
         raise UploadError(f"could not parse {ext} file: {type(exc).__name__}: {str(exc)[:200]}") from None
     _check_columns(df)
-    if date_column is not None:
+    tv_mode = detect_tradingview and ext == ".csv" and date_column is None and _is_tradingview_csv(list(map(str, df.columns)))
+    if tv_mode:
+        col_map: dict[str, object] = {}
+        for c in df.columns:
+            norm_k = str(c).strip().lower()
+            if norm_k in ("time", "open", "high", "low", "close", "volume") and norm_k in col_map:
+                raise UploadError(f"TradingView CSV has colliding columns for {norm_k!r}: {col_map[norm_k]!r} and {c!r}")
+            col_map[norm_k] = c
+        time_col = col_map["time"]
+        raw_t = df[time_col]
+        steps.append("detected TradingView CSV export ('time' + OHLC)")
+        try:
+            if pd.api.types.is_numeric_dtype(raw_t):
+                med = float(raw_t.dropna().abs().median()) if raw_t.notna().any() else 0.0
+                unit = "ms" if med > 1e11 else "s"
+                parsed_t = pd.to_datetime(raw_t, unit=unit, utc=True).dt.tz_localize(None)
+                steps.append(f"parsed {time_col!r} as UTC unix {unit} -> 'date'")
+            else:
+                parsed_t = pd.to_datetime(raw_t, utc=True).dt.tz_localize(None)
+                steps.append(f"parsed {time_col!r} as UTC timestamps -> 'date'")
+        except (ValueError, TypeError, OverflowError):
+            raise UploadError(f"TradingView time column {time_col!r} could not be parsed as dates") from None
+        rename: dict[object, str] = {time_col: "date"}
+        for std_name in ("open", "high", "low", "close"):
+            orig = col_map[std_name]
+            if orig != std_name:
+                rename[orig] = std_name
+        if "volume" in col_map and col_map["volume"] != "volume":
+            rename[col_map["volume"]] = "volume"
+            steps.append(f"renamed {col_map['volume']!r} -> 'volume'")
+        df[time_col] = parsed_t
+        df = df.rename(columns=rename)
+        if not df["date"].is_monotonic_increasing:
+            df = df.sort_values("date", kind="stable").reset_index(drop=True)
+            steps.append("sorted rows ascending by 'date'")
+        if df["date"].duplicated().any():
+            steps.append("WARNING: column 'date' contains duplicate dates (left as is)")
+    elif date_column is not None:
         if date_column not in df.columns:
             raise UploadError(f"date column {date_column!r} not found; columns are {list(map(str, df.columns))}")
         try:
