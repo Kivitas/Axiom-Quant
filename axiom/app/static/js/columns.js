@@ -14,7 +14,7 @@ export async function datasetInfo(id) {
       const seen = cols[c].filter((v) => v !== null && v !== undefined);
       return seen.length > 0 && seen.every((v) => typeof v === "number");
     });
-    cache.set(id, { all, numeric });
+    cache.set(id, { all, numeric, bad: badCells(cols), dated: !!(r.dataset && r.dataset.first_bar) });
   }
   return cache.get(id);
 }
@@ -106,4 +106,34 @@ export function chainMapping(all) {
     blocked = "Not an option chain: needs strike, type (call/put) and expiry, tau or dte columns.";
   else if (!(map.last || (map.bid && map.ask))) blocked = "Not an option chain: needs bid and ask, or last.";
   return { map, blocked };
+}
+
+export const NO_NUMERIC = "This dataset has no numeric column, so there is nothing to compute or plot. A column counts as numeric only if every filled cell is a plain number (no thousands separators or text).";
+
+// Shown beside a column choice when an adjusted close exists but the unadjusted close is in use.
+export function adjNote(numeric, chosen) {
+  const adj = findCol(numeric, "adj_close", "adj close", "adjclose", "adjusted_close");
+  return adj && chosen && low(chosen) === "close"
+    ? "This dataset also has '" + adj + "'. 'close' is not adjusted for splits or dividends, so returns can be wrong across them."
+    : "";
+}
+
+// For each non-numeric column: the first cells that are not plain numbers (from the sampled rows).
+export function badCells(columns) {
+  const out = [];
+  for (const [name, values] of Object.entries(columns)) {
+    const hits = [];
+    let filled = 0;
+    let numberLike = 0;
+    values.forEach((v, i) => {
+      if (v === null || v === undefined) return;
+      filled += 1;
+      if (typeof v === "number" || String(v).trim() !== "" && Number.isFinite(Number(v))) numberLike += 1;
+      else if (hits.length < 3) hits.push({ row: i + 1, value: String(v) });
+    });
+    // Mostly-text columns (tickers, labels) are just text; only call out cells that spoil a number column.
+    const separators = hits.filter((h) => /^\s*-?\d{1,3}(,\d{3})+(\.\d+)?\s*$/.test(h.value));
+    if (hits.length && (numberLike * 2 >= filled || separators.length)) out.push({ name, hits, separators: separators.length > 0 });
+  }
+  return out;
 }

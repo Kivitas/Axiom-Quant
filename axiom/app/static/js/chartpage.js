@@ -1,11 +1,11 @@
 import { getJSON, sendJSON } from "./api.js";
 import { store, setStatus, refresh, setActiveDataset } from "./store.js";
-import { el, clear, errorBox, emptyState, field, uid, provBadge } from "./ui.js";
+import { el, clear, errorBox, emptyState, field, uid, provBadge, dsLabel } from "./ui.js";
 import { createPriceChart } from "./pchart.js";
 import { attachDrawing } from "./draw.js";
 import { startReplayUI } from "./replaypanel.js";
 import { saveControl } from "./save.js";
-import { pickPriceColumn } from "./columns.js";
+import { pickPriceColumn, adjNote, NO_NUMERIC } from "./columns.js";
 import { niceName, labelFor } from "./meta.js";
 
 // Coarser bar sizes offered for resampling (names of rules only; the server refuses anything that would upsample).
@@ -44,12 +44,12 @@ export async function loadAll(ds) {
 
 export function ohlcFrom(columns) {
   const m = {};
-  for (const k of Object.keys(columns)) m[k.toLowerCase()] = columns[k];
-  if (m.open && m.high && m.low && m.close) return { ohlc: { open: m.open, high: m.high, low: m.low, close: m.close, volume: m.volume || null }, values: null };
-  // No close: draw the price-like column, else the first numeric one, and say which. Text columns are never drawn.
   const numeric = Object.keys(columns).filter((k) => columns[k].some((v) => v !== null) && columns[k].every((v) => v === null || typeof v === "number"));
+  for (const k of numeric) m[k.toLowerCase()] = columns[k];
+  if (m.open && m.high && m.low && m.close) return { ohlc: { open: m.open, high: m.high, low: m.low, close: m.close, volume: m.volume || null }, values: null, numeric };
+  // No close: draw the price-like column, else the first numeric one, and say which. Text columns are never drawn.
   const column = pickPriceColumn(numeric) || numeric[0] || null;
-  return { ohlc: null, values: column ? columns[column] : [], volume: m.volume || null, column };
+  return { ohlc: null, values: column ? columns[column] : [], volume: m.volume || null, column, numeric };
 }
 
 export async function render(root, ctx) {
@@ -63,7 +63,7 @@ export async function render(root, ctx) {
   const want = new URLSearchParams(location.hash.split("?")[1] || "").get("ds") || store.activeDatasetId || "";
   const dsId = uid("chds");
   const dsSel = el("select", { id: dsId, "data-testid": "chart-dataset" },
-    store.datasets.map((d) => el("option", { value: d.id, selected: d.id === want }, d.label + " (" + d.id + ")")));
+    store.datasets.map((d) => el("option", { value: d.id, selected: d.id === want }, dsLabel(d))));
   const typeId = uid("ctype");
   const typeSel = el("select", { id: typeId, "data-testid": "chart-type" }, TYPES.map(([v, l]) => el("option", { value: v }, l)));
   const logBtn = el("button", { class: "btn", type: "button", "aria-pressed": "false", "data-testid": "log-toggle" }, "Log scale");
@@ -241,7 +241,21 @@ export async function render(root, ctx) {
     if (!ch) return;
     const pos = ch.__chart.positive();
     const wantLog = logBtn.getAttribute("aria-pressed") === "true";
-    note.textContent = wantLog && !pos ? "Log scale needs strictly positive prices; this dataset has values at or below zero, so the linear scale is used." : "";
+    note.textContent = wantLog && !pos ? "Log scale needs strictly positive prices; this dataset has values at or below zero, so the linear scale is used." : baseNote;
+  }
+
+  let baseNote = "";
+  // Offer only bar sizes coarser than the data's own (median spacing), matching the server's refusal to upsample.
+  const SECONDS = { "5m": 300, "15m": 900, "30m": 1800, "1h": 3600, "4h": 14400, "1d": 86400, "1w": 604800, "1mo": 28 * 86400 };
+  function syncResample() {
+    const t = data.dates.map((d) => Date.parse(d)).filter(Number.isFinite);
+    const gaps = t.slice(1).map((v, i) => (v - t[i]) / 1000).filter((g) => g > 0).sort((a, b) => a - b);
+    const native = gaps.length ? gaps[Math.floor(gaps.length / 2)] : 0;
+    for (const o of rsSel.options) o.disabled = !native || SECONDS[o.value] <= native;
+    const open = [...rsSel.options].filter((o) => !o.disabled);
+    if (open.length && rsSel.selectedOptions[0]?.disabled !== false) rsSel.value = (open.find((o) => o.value === "1w") || open[0]).value;
+    rsSel.disabled = !open.length;
+    if (!open.length) rsBtn.disabled = true;
   }
 
   async function load() {
@@ -273,6 +287,20 @@ export async function render(root, ctx) {
     note.textContent = hasOhlc ? "" : sp.column
       ? "This dataset has no open/high/low/close columns: column '" + sp.column + "' is drawn as a line."
       : "Nothing plottable: this dataset has no numeric column.";
+    const adj = adjNote(sp.numeric, hasOhlc ? "close" : sp.column);
+    if (adj) note.textContent = (note.textContent + " " + adj).trim();
+    baseNote = note.textContent;
+    const nothing = !hasOhlc && !sp.column;
+    addBtn.disabled = replayBtn.disabled = rsBtn.disabled = nothing;
+    for (const b of presetBtns) b.disabled = nothing;
+    syncResample();
+    if (nothing) {
+      clear(saveHost);
+      chartHost.append(el("div", { class: "empty", "data-testid": "chart-empty" }, el("h2", null, "Nothing to plot"), el("p", null, NO_NUMERIC),
+        el("p", null, el("a", { href: "#/data" }, "Check the raw table on the Data page"))));
+      setStatus({ label: ds ? ds.label : "", last: ds && ds.last_bar, bars: data.dates.length });
+      return;
+    }
     const p = ds && (Array.isArray(ds.provenance) ? ds.provenance[0] : ds.provenance);
     provHost.append(el("div", { class: "row", style: "margin:12px 0" }, el("span", { class: "muted" }, "Source:"), provBadge(p)));
     const intraday = data.dates.some((d) => String(d).length > 10 && !/[T ]00:00(:00)?/.test(String(d).slice(10, 19)));
@@ -327,6 +355,7 @@ export async function render(root, ctx) {
     for (const b of presetBtns) b.disabled = on;
     dsSel.disabled = on;
     rsBtn.disabled = on;
+    if (!on) ctx.setLeaveGuard(null);
     if (on) note.textContent = "Replay: bars after the cursor are not loaded. Indicators are off during replay because they are computed on the whole dataset and would reveal future bars.";
   }
   replayBtn.addEventListener("click", async () => {
@@ -357,7 +386,7 @@ export async function render(root, ctx) {
       await refresh();
       const nid = r.dataset_id;
       const made = store.datasets.find((d) => d.id === nid);
-      if (made && ![...dsSel.options].some((o) => o.value === nid)) dsSel.append(el("option", { value: nid }, made.label + " (" + nid + ")"));
+      if (made && ![...dsSel.options].some((o) => o.value === nid)) dsSel.append(el("option", { value: nid }, dsLabel(made)));
       rsOut.append(el("div", { class: "notice", role: "status", "data-testid": "resample-done" }, "Created derived dataset " + nid + " (" + r.rows + " bars). ",
         el("a", { href: "#/chart?ds=" + encodeURIComponent(nid), "data-testid": "resample-open" }, "Open it in Chart")));
     } catch (e) {

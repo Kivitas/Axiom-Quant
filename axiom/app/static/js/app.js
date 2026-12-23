@@ -57,7 +57,16 @@ nav.addEventListener("keydown", (e) => { if (e.key === "Escape") { setMenu(false
 document.getElementById("skip").addEventListener("click", (e) => { e.preventDefault(); main.focus(); });
 
 let routed = false;
+let leaveGuard = null; // () => message to confirm before the current page is torn down, or ""
+let shownHash = location.hash;
 async function route() {
+  const ask = leaveGuard && leaveGuard();
+  if (ask && !window.confirm(ask)) {
+    history.replaceState(null, "", shownHash || "#/data");
+    return;
+  }
+  leaveGuard = null;
+  shownHash = location.hash;
   const name = (location.hash.replace(/^#\//, "") || "data").split("?")[0];
   const key = pages[name] ? name : "data";
   const mine = ++token;
@@ -81,8 +90,11 @@ async function route() {
   clear(main);
   const mod = await pages[key]();
   if (mine !== token) return;
-  await mod.render(main, { onLeave: (f) => leaveHooks.push(f) });
+  await mod.render(main, { onLeave: (f) => leaveHooks.push(f), setLeaveGuard: (f) => { leaveGuard = f; } });
   if (mine !== token) return;
+  if (!pages[name]) {
+    main.prepend(el("div", { class: "error", role: "alert", "data-testid": "route-missing" }, "There is no page at " + location.hash + ". Showing Data."));
+  }
   if (missing) {
     main.prepend(el("div", { class: "error", role: "alert", "data-testid": "ds-missing" },
       "Dataset " + wantDs + " was not found (datasets are kept in memory; ids reset when the server restarts). The selectors below show a different dataset."));
@@ -102,6 +114,7 @@ async function route() {
   routed = true;
 }
 window.addEventListener("hashchange", route);
+window.addEventListener("beforeunload", (e) => { if (leaveGuard && leaveGuard()) e.preventDefault(); });
 route();
 
 // ---- compact status bar: active dataset, quick jump links, last bar time, bar count
@@ -114,6 +127,8 @@ function paintStatus() {
   const activeDs = store.datasets.find((d) => d.id === store.activeDatasetId) || store.datasets[store.datasets.length - 1] || null;
   const st = store.status || (activeDs ? { label: activeDs.label, last: activeDs.last_bar, bars: activeDs.rows } : null);
   bar.replaceChildren();
+  // Saved and About are not about one "current" dataset: naming one there would mislead.
+  const unrelated = ["saved", "about"].includes((location.hash.replace(/^#\//, "") || "data").split("?")[0]);
   const add = (k, v, id) => {
     const s = document.createElement("span");
     s.className = "sb-item";
@@ -127,7 +142,9 @@ function paintStatus() {
     s.append(kk, vv);
     bar.append(s);
   };
-  if (!st) {
+  if (unrelated) {
+    // nothing: see above
+  } else if (!st) {
     const s = document.createElement("span");
     s.className = "muted";
     s.dataset.testid = "status-empty";

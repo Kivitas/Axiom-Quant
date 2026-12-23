@@ -1,7 +1,8 @@
 // Multi-chart layout: 1x1, 2x1 or 2x2 grid of chart panes, each with its own dataset. Optional synchronised crosshair and time axis
 // (matched by bar date, so panes of different bar sizes stay aligned in time). Panes draw only what /api/datasets returns.
 import { store, setStatus } from "./store.js";
-import { el, clear, errorBox, emptyState, field, uid } from "./ui.js";
+import { el, clear, errorBox, emptyState, field, uid, dsLabel } from "./ui.js";
+import { datasetInfo, NO_NUMERIC } from "./columns.js";
 import { createPriceChart } from "./pchart.js";
 import { loadAll, ohlcFrom } from "./chartpage.js";
 
@@ -34,6 +35,10 @@ export async function render(root, ctx) {
   let tok = 0;
   const choice = []; // remembered dataset per pane slot
 
+  const infos = await Promise.all(store.datasets.map((d) => datasetInfo(d.id).catch(() => null)));
+  const plottable = store.datasets.filter((d, i) => !infos[i] || infos[i].numeric.length);
+  const usable = plottable.length ? plottable : store.datasets;
+
   async function build() {
     const mine = ++tok;
     clear(grid);
@@ -42,10 +47,10 @@ export async function render(root, ctx) {
     grid.dataset.cols = n === 1 ? "1" : "2";
     grid.dataset.panes = String(n);
     for (let k = 0; k < n; k++) {
-      if (!choice[k]) choice[k] = store.datasets[k % store.datasets.length].id;
+      if (!choice[k]) choice[k] = usable[k % usable.length].id;
       const id = uid("mp");
       const sel = el("select", { id, "data-testid": "pane-dataset", "aria-label": "Dataset for pane " + (k + 1) },
-        store.datasets.map((d) => el("option", { value: d.id, selected: d.id === choice[k] }, d.label + " (" + d.id + ")")));
+        store.datasets.map((d) => el("option", { value: d.id, selected: d.id === choice[k] }, dsLabel(d))));
       const host = el("div", { class: "mpane-chart" });
       const pane = { sel, host, chart: null, data: null, slot: k };
       sel.addEventListener("change", () => { choice[k] = sel.value; loadPane(pane); });
@@ -73,6 +78,10 @@ export async function render(root, ctx) {
     clear(pane.host);
     pane.data = data;
     const sp = ohlcFrom(data.columns);
+    if (!sp.ohlc && !sp.column) {
+      pane.host.append(el("div", { class: "empty", "data-testid": "chart-empty" }, NO_NUMERIC));
+      return;
+    }
     const intraday = data.dates.some((d) => String(d).length > 10 && !/[T ]00:00(:00)?/.test(String(d).slice(10, 19)));
     const chart = createPriceChart(pane.host, { title: ds ? ds.label : "", dates: data.dates, ohlc: sp.ohlc, values: sp.values, type: sp.ohlc ? "candles" : "line", volume: false, interval: intraday ? "intraday" : "daily" });
     pane.chart = chart;

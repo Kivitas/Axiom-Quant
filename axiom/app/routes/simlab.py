@@ -20,8 +20,7 @@ def router(state: AppState) -> APIRouter:
         return json_reply(200, simlab.list_meta())
 
     @r.post("/api/simlab/run")
-    def run_sim(body: dict[str, Any] = BODY):
-        with limits.slot():
-            return json_reply(200, kernel.guarded("simulation", state, simlab.run_simulation, state, body))
+    async def run_sim(body: dict[str, Any] = BODY):
+        return await limits.run_bounded(lambda: json_reply(200, kernel.guarded("simulation", state, simlab.run_simulation, state, body)))
 
     return r

@@ -34,6 +34,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from axiom.core import paths
 from axiom.core.registry import RESULTS_DIR, load_run
 
 from . import hooks as hooks_mod
@@ -152,6 +153,8 @@ class PaperBuilder:
         template_dir: Path | None = None,
         expected_code_version: str | None = None,
     ):
+        if not (figures_dir and out_dir and template_dir):
+            paths.require_checkout(ROOT, "building a paper with the default folders")
         self.spec_path = Path(spec_path)
         self.spec: dict[str, Any] = json.loads(self.spec_path.read_text())
         self.pid: str = self.spec["id"]

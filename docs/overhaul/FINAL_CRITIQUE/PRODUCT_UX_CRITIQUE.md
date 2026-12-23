@@ -76,3 +76,25 @@ Shot: `S/05_desc_adj.png`. Fix: say so next to the Column control and in the upl
 ## What held up
 
 No console errors beyond expected 4xx; no horizontal overflow at 390 px on the eight main pages; visible focus rings; no unlabeled inputs found by the automated check. The delete confirmation, the disabled-Run reasons on Analyses, the upsample refusal, the replay rejection note, and the simulation gate and watermarks are clear. All 18 pure simulators ran with default values; the full tearsheet reported 14 ok, 0 errors.
+
+## Resolution of CU-01 and CU-02 (2026-12-23, server side)
+
+- CU-01 fixed in the server: day/month order is never guessed; ambiguous columns are refused naming `date_order`, which is accepted as a form field (contract in CONSOLIDATED_FINDINGS). The UI control is another engineer's. Columns are auto-parsed only when named `date` (any case) or in a TradingView export.
+- CU-02 fixed in the server: the upload returns `column_types` and `warnings` (no numeric column, no date column, offending cells), also written into the provenance; unambiguous thousands separators are converted and stated. Such files are still accepted, with warnings. The empty-chart reason and any dedicated display of the warnings are UI work.
+
+## Resolution of CU-03 to CU-27 and the CU-01/02 UI (2026-12-23)
+
+Browser checks: `tests/test_overhaul_critique_ux.py`.
+
+- CU-01: upload card has "Date order: Auto / Day first / Month first"; a 422 naming `date_order` is shown verbatim with a hint and a Retry button.
+- CU-02: upload result lists numeric/other columns and the server's warnings; datasets with no numeric column are badged; Chart and Layout show why instead of a blank frame; they are not preselected.
+- CU-03, 05, 08, 11, 12, 14, 15 (hidden on Saved and About; Compare keeps it because `#/compare?ds=` sets it), 18, 21, 22: fixed.
+- CU-06: fixed by saying so (upload result, dataset list, every column control, chart note). The default stays `close`; no per-dataset price-column setting.
+- CU-07: fixed. CU-09: "Bar N of total" matches the status bar; the start field now reads "History bars before the first step".
+- CU-10: leaving the page with unsaved replay orders asks for confirmation (also on reload). The session is not resumed.
+- CU-13: identical-file warning; selectors show rows and date range. Renaming is not done (needs a server endpoint).
+- CU-17: only coarser resample sizes are enabled.
+- CU-19: rule names are readable and only the chosen rule's parameters show. The differing defaults (slippage 2 vs 5 bps, slow 100 vs 50) are unchanged: two separate engines, a numeric change left to the owner of `analyses.py`.
+- CU-20: partly. A missing key now points to the key field. Error type names stay: typed errors are shown verbatim by design and tests pin it.
+- CU-23: memory-only is stated on the Data page; no local persistence (taste). CU-24, 25, 26, 27: done (27: jump buttons on tearsheets and saved bundles).
+- CU-04 and CU-16 (README): not changed here.

@@ -28,7 +28,7 @@ from typing import Any
 
 import numpy as np
 
-from axiom.app import indicators, strategy
+from axiom.app import indicators, limits, strategy
 from axiom.app.kernel import CODE_VERSION, PERIODS, P, Resolved, clean, dataset_provenance, series_block, table_block
 from axiom.app.state import AppState, InsufficientDataError, InvalidInputError
 
@@ -244,6 +244,7 @@ class ReplayManager:
             raise InvalidInputError(f"unknown field(s): {', '.join(map(str, unknown))}")
         res = indicators.load_bars(state, body)
         n = len(res.frame)
+        limits.check_size("replay", n, 1, {}, False)
         if n < 3:
             raise InsufficientDataError("replay needs at least 3 bars")
         for k in ("open", "close"):

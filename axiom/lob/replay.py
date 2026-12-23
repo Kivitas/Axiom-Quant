@@ -12,6 +12,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from axiom.core import paths
+
 ENGINE_DIR = Path(__file__).resolve().parents[2] / "engine"
 
 
@@ -36,6 +38,8 @@ def _stale(binary: Path) -> bool:
 
 def build(release: bool = True, features: str | None = None, target_dir: Path | None = None) -> Path:
     """Build the engine binaries with cargo (no-op if up to date). Returns the CLI binary path."""
+    if paths.CHECKOUT_ROOT is None:
+        raise EngineUnavailable("the Rust engine needs a source checkout of axiom-quant (not part of the installed package)")
     cargo = find_cargo()
     cmd = [cargo, "build", "--bins", "--manifest-path", str(ENGINE_DIR / "Cargo.toml")]
     if release:

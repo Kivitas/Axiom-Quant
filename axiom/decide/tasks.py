@@ -34,6 +34,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from ..core.paths import data_dir
 from .evidence import FEATURE_NAMES, MarketInputs, build_evidence, evidence_dict
 
 STEP = 3
@@ -42,7 +43,7 @@ SPLIT_DATES = ("2010-01-01", "2017-01-01")  # first day of val / test
 DECISION_START = "1991-01-01"
 RISK_AVERSION = 4.0
 STANCE_W = (1.0, 0.5, 0.0)
-OUT_DIR = Path(__file__).resolve().parents[2] / "data" / "decisions"
+OUT_DIR = data_dir() / "decisions"
 REAL_DATASETS = ["french_F-F_Research_Data_Factors_daily.zip", "french_25_Portfolios_5x5_Daily.zip", "fred_VIXCLS.csv",
                  "fred_T10Y2Y.csv", "fred_BAMLH0A0HYM2.csv"]
 

@@ -1,8 +1,8 @@
 import { getJSON, sendJSON } from "./api.js";
 import { store, setActiveDataset } from "./store.js";
-import { el, clear, errorBox, errorHint, emptyState, field, uid, provenanceBlock } from "./ui.js";
+import { el, clear, errorBox, errorHint, emptyState, field, uid, provenanceBlock, focusResult, sectionIndex } from "./ui.js";
 import { paramFields, datasetSelect } from "./forms.js";
-import { datasetInfo, pickPriceColumn, panelDefault, chainMapping } from "./columns.js";
+import { datasetInfo, pickPriceColumn, panelDefault, chainMapping, adjNote, NO_NUMERIC } from "./columns.js";
 import { FAMILIES, familyOf, niceName, SLOW, labelFor } from "./meta.js";
 import { renderResult } from "./results.js";
 import { saveControl } from "./save.js";
@@ -95,13 +95,19 @@ export async function render(root) {
         el("p", { class: "muted" }, "Preset: " + r.preset + " | ok: " + sum.ok + ", skipped: " + sum.skipped + ", errors: " + sum.error),
         saveControl({ kind: "research_bundle", request: { dataset_id: dsVal, preset: bundlePreset.value }, response: r }),
       );
+      const jump = [];
+      const heading = out.querySelector("h2");
       for (const s of r.sections || []) {
         const det = el("details", { class: "card section", open: s.status === "ok" }, el("summary", null, s.title + " [" + s.status + "]"));
         if (s.status === "ok") renderResult(det, s.result);
         else det.append(el("p", { class: "muted" }, s.reason || s.status));
         out.append(det);
+        jump.push([s.title, det]);
       }
+      const nav = sectionIndex(jump);
+      if (nav && jump.length) jump[0][1].before(nav);
       out.append(provenanceBlock(r.provenance));
+      focusResult(heading, bundleBtn);
     } catch (err) {
       clear(out);
       out.append(errorBox(err), errorHint(err) || "");
@@ -164,7 +170,10 @@ export async function render(root) {
         info.numeric.map((c) => el("option", { value: c, selected: c === pre }, c)));
       selectedCols = () => (colSel.value ? [colSel.value] : []);
       inputs.append(field("Column", colSel, id));
-      if (!pre) inputs.append(el("p", { class: "hint muted" }, "No column is clearly the price series, so none is preselected."));
+      if (!pre && info.numeric.length) inputs.append(el("p", { class: "hint muted" }, "No column is clearly the price series, so none is preselected."));
+      const adj = el("p", { class: "hint muted", "data-testid": "adj-note" }, adjNote(info.numeric, pre));
+      colSel.addEventListener("change", () => { adj.textContent = adjNote(info.numeric, colSel.value); });
+      inputs.append(adj);
     }
     if (inp.min_rows && ds.rows < inp.min_rows) fixedBlock = "This dataset has " + ds.rows + " rows; the analysis needs " + inp.min_rows + ".";
 
@@ -220,6 +229,7 @@ export async function render(root) {
     const why = el("p", { class: "why", id: uid("why"), "data-testid": "run-why" });
     const runBtn = el("button", { class: "btn primary", type: "submit", "data-testid": "run", "aria-describedby": why.id }, "Run");
     function blocker() {
+      if (!info.numeric.length) return NO_NUMERIC;
       if (fixedBlock) return fixedBlock;
       const cols = selectedCols();
       if (!chain && !panel && !cols.length) return "Choose a column.";
@@ -261,6 +271,7 @@ export async function render(root) {
           saveControl({ kind: "analysis", request: { analysis: a.id, ...body }, response: r }));
         renderResult(out, r.result);
         out.append(provenanceBlock(r.provenance));
+        focusResult(out.querySelector("h2"), runBtn);
       } catch (err) {
         if (mine !== buildSeq) return;
         clear(out);

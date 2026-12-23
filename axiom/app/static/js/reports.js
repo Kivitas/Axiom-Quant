@@ -19,7 +19,7 @@ function marks(sec) {
 // ---- "Build a report" bar for the Saved list: needs the checkbox column of the table (data-testid=pick-save)
 export function buildBar(root) {
   const tId = uid("rpt");
-  const title = el("input", { id: tId, type: "text", maxlength: "200", autocomplete: "off", placeholder: "Report title", "data-testid": "report-title" });
+  const title = el("input", { id: tId, type: "text", maxlength: "200", autocomplete: "off", placeholder: "Report title", "data-testid": "report-title", value: "Research report - " + new Date().toISOString().slice(0, 10) });
   const btn = el("button", { class: "btn primary", type: "button", "data-testid": "report-build", disabled: true }, "Build report");
   const out = el("div", { "aria-live": "polite" });
   const count = el("span", { class: "muted", "data-testid": "report-count" }, "Select saved items below.");

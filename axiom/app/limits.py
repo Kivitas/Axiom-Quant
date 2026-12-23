@@ -8,9 +8,12 @@ shuffles; it analyses at most the last 20 000).
 
 from __future__ import annotations
 
+import asyncio
 import threading
-from contextlib import contextmanager
-from typing import Any
+import time
+from typing import Any, Callable
+
+from starlette.concurrency import run_in_threadpool
 
 from axiom.app.state import InvalidInputError
 
@@ -30,8 +33,15 @@ MAX_ROWS = {
 MAX_COLUMNS = {"dcc_garch": 8}
 REGIMES_BUDGET = 10_000 * 3 * 2  # rows x restarts x regimes (3 regimes count double: several times slower)
 
+MAX_INDICATOR_CELLS = 2_000_000  # rows x output columns of one indicator request
+# rolling GARCH VaR refits: each costs about 40 ms plus 20 ms per 1000 rows of window, so this keeps a run near 10-15 s
+GARCH_BUDGET = 600_000  # refits x (2000 + window)
+
 SLOTS = threading.BoundedSemaphore(3)
+UPLOAD_SLOTS = threading.BoundedSemaphore(2)  # parsing one file can take several times its size in memory
 SLOT_WAIT_S = 30.0
+MAX_WAITING = 16  # requests queued for a slot beyond this are refused at once
+_waiting = 0
 
 
 class TooLargeError(InvalidInputError):
@@ -50,6 +60,15 @@ def check_size(analysis_id: str, rows: int, columns: int, params: dict[str, Any]
         per_row = max(int(params.get("n_starts") or 3), 3) * k * (2 if k > 2 else 1)
         cap = min(cap, REGIMES_BUDGET // per_row)
         why = " with these n_starts / n_regimes"
+    if analysis_id == "var_es" and params.get("method") in ("garch_n", "fhs"):
+        window, step = int(params.get("window") or 250), int(params.get("step") or 21)
+        refits = -(-max(rows - 1 - window, 0) // step)
+        allowed = GARCH_BUDGET // (2000 + window)
+        if refits > allowed:
+            need = -(-(rows - 1 - window) // allowed)
+            how = f"raise step to at least {need}" if need <= 252 else "use a shorter sample (no allowed step is large enough)"
+            raise TooLargeError(f"var_es with method {params['method']} would refit GARCH {refits} times; the limit is {allowed}. "
+                                f"Nothing was truncated: {how}, or use method 'hist' or 'normal'.")
     if panel:
         max_cols = MAX_COLUMNS.get(analysis_id, MAX_PANEL_COLUMNS)
         if columns > max_cols:
@@ -60,12 +79,31 @@ def check_size(analysis_id: str, rows: int, columns: int, params: dict[str, Any]
                             "resample to coarser bars or upload a shorter sample.")
 
 
-@contextmanager
-def slot():
-    sem = SLOTS
-    if not sem.acquire(timeout=SLOT_WAIT_S):
-        raise BusyError("other computations are still running; try again in a moment")
+def check_indicator_cells(cells: int) -> None:
+    if cells > MAX_INDICATOR_CELLS:
+        raise TooLargeError(f"indicators would return more than {MAX_INDICATOR_CELLS} values (rows x output columns). Nothing was "
+                            "truncated: ask for fewer indicators at once, or resample to coarser bars.")
+
+
+async def run_bounded(fn: Callable, *args: Any, upload: bool = False) -> Any:
+    """Run ``fn`` in a worker thread once a compute slot is free. The wait happens on the event loop, so queued requests hold
+    no thread and cheap requests stay responsive; the queue itself is bounded."""
+    global _waiting
+    sem = UPLOAD_SLOTS if upload else SLOTS
+    busy = BusyError("other computations are still running; try again in a moment")
+    if not sem.acquire(blocking=False):
+        if _waiting >= MAX_WAITING:
+            raise busy
+        _waiting += 1
+        try:
+            deadline = time.monotonic() + SLOT_WAIT_S
+            while not sem.acquire(blocking=False):
+                if time.monotonic() >= deadline:
+                    raise busy
+                await asyncio.sleep(0.05)
+        finally:
+            _waiting -= 1
     try:
-        yield
+        return await run_in_threadpool(fn, *args)
     finally:
         sem.release()

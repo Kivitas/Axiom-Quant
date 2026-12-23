@@ -39,6 +39,9 @@ export function startReplayUI(root, { ds, sha256, chartHost, onStatus, chartType
   let stopped = false;
 
   ctx.onLeave(() => stop(true));
+  let unsaved = 0; // orders placed since the last save of a score
+  ctx.setLeaveGuard(() => (sess && unsaved
+    ? "Leave the chart? This replay session, its position and its " + unsaved + " unsaved order(s) will be discarded." : ""));
 
   async function stop(silent) {
     stopped = true;
@@ -82,8 +85,8 @@ export function startReplayUI(root, { ds, sha256, chartHost, onStatus, chartType
         go.disabled = false;
       }
     } },
-    el("p", { class: "muted" }, "Pick the bar to start from. Bars after it stay hidden until you step. Costs are typed by you: fee and slippage in basis points of each fill."),
-    el("div", { class: "row" }, field("Start at bar #", start, ids.start), field("Initial cash", cash, ids.cash), field("Fee (bps)", fee, ids.fee), field("Slippage (bps)", slip, ids.slip),
+    el("p", { class: "muted" }, "Pick how much history to show: with 100, the replay opens on bar 101. Later bars stay hidden until you step. Costs are typed by you: fee and slippage in basis points of each fill."),
+    el("div", { class: "row" }, field("History bars before the first step", start, ids.start), field("Initial cash", cash, ids.cash), field("Fee (bps)", fee, ids.fee), field("Slippage (bps)", slip, ids.slip),
       el("label", { class: "chk", for: "rp-short", style: "align-self:flex-end;padding-bottom:8px" }, short, "Allow short (no margin model)")),
     el("div", { class: "row", style: "margin-top:12px" }, go, off), err));
   }
@@ -168,7 +171,7 @@ export function startReplayUI(root, { ds, sha256, chartHost, onStatus, chartType
       panes: [{ title: "Equity (simulated)", lines: [{ name: "equity", values: eq, kind: "line" }] }],
     });
     if (!initial) chart.__chart.follow();
-    info.textContent = "Bar " + st.cursor + " of " + (sess.total_bars - 1) + " | " + st.date + (st.finished ? " | end of data" : "");
+    info.textContent = "Bar " + (st.cursor + 1) + " of " + sess.total_bars + " | " + st.date + (st.finished ? " | end of data" : "");
     onStatus && onStatus({ label: ds.label + " (replay)", last: st.date, bars: bars.dates.length });
     sNode.position.textContent = fmtNum(st.shares) + " sh";
     sNode.avg.textContent = st.avg_price === null ? "-" : fmtNum(st.avg_price);
@@ -249,6 +252,7 @@ export function startReplayUI(root, { ds, sha256, chartHost, onStatus, chartType
     try {
       const r = await sendJSON("/api/replay/sessions/" + encodeURIComponent(sess.replay_id) + "/orders", "POST", body);
       state = r.state;
+      unsaved += 1;
       paint(false);
       renderOrders();
     } catch (e) {
@@ -274,7 +278,7 @@ export function startReplayUI(root, { ds, sha256, chartHost, onStatus, chartType
       outHost.append(el("h3", null, "Session score (replayed on the server with your costs)"),
         el("div", { class: "sim-banner", "data-testid": "result-banner", style: "position:static" }, r.banner || REAL_MARK));
       const anns = draw ? draw.getAnnotations() : [];
-      outHost.append(saveControl({ kind: "strategy_test", request: anns.length ? { ...req, annotations: anns } : req, response: r }));
+      outHost.append(saveControl({ kind: "strategy_test", request: anns.length ? { ...req, annotations: anns } : req, response: r, onSaved: () => { unsaved = 0; } }));
       renderStrategy(outHost, r.result, { watermark: [r.watermark || SIM_MARK, REAL_MARK] });
       outHost.append(provenanceBlock(r.provenance));
       outHost.scrollIntoView({ block: "nearest" });

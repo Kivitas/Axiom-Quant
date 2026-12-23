@@ -1,14 +1,13 @@
 // Strategy tester: rule picker + params + costs + stops, and the result view (price with buy/sell markers, equity vs buy-and-hold,
 // drawdown, metrics and trades). Everything shown comes from the /api/simlab/run response.
 import { sendJSON } from "./api.js";
-import { el, clear, errorBox, field, uid, provBadge, provenanceBlock } from "./ui.js";
+import { el, clear, errorBox, field, uid, provBadge, provenanceBlock, dsLabel, focusResult } from "./ui.js";
 import { renderTable, normSeries } from "./results.js";
 import { drawLineChart } from "./chart.js";
 import { createPriceChart } from "./pchart.js";
 import { saveControl } from "./save.js";
-import { datasetColumns } from "./forms.js";
 import { store } from "./store.js";
-import { findCol } from "./columns.js";
+import { datasetInfo, pickPriceColumn, adjNote, low, NO_NUMERIC } from "./columns.js";
 import { labelFor, rulesFor, niceName } from "./meta.js";
 import { runWithProgress } from "./run.js";
 
@@ -77,20 +76,41 @@ export function strategyPanel(out, sim, datasets) {
   const card = el("section", { class: "card", style: "margin-top:12px", "aria-label": "Strategy tester settings", "data-testid": "strategy-form" });
 
   const dsId = uid("stds");
-  const dsSel = el("select", { id: dsId, "data-testid": "strategy-dataset" }, datasets.map((d) => el("option", { value: d.id, selected: d.id === store.activeDatasetId }, d.label + " (" + d.id + ")")));
+  const dsSel = el("select", { id: dsId, "data-testid": "strategy-dataset" }, datasets.map((d) => el("option", { value: d.id, selected: d.id === store.activeDatasetId }, dsLabel(d))));
   const dataPanel = el("div", { "data-testid": "data-panel" });
+  const colId = uid("stcol");
+  const colSel = el("select", { id: colId, "data-testid": "strategy-column" });
+  const colNote = el("p", { class: "hint muted", "data-testid": "adj-note" });
+  const why = el("p", { class: "why", "data-testid": "strategy-why" });
+  let numeric = [];
+  let req = 0;
+  let ready = false;
+  function syncColumn() {
+    const col = colSel.value;
+    why.textContent = !ready ? "Loading columns..." : col ? "" : numeric.length ? "Choose a price column." : NO_NUMERIC;
+    runBtn.disabled = !col;
+    colNote.textContent = [adjNote(numeric, col), col && low(col) !== "close" ? "Only the '" + col + "' column is used: signals and fills come from it (no open, high or low)." : ""].filter(Boolean).join(" ");
+  }
   function drawPanel() {
+    const mine = ++req;
+    ready = false;
     clear(dataPanel);
+    clear(colSel);
     const d = datasets.find((x) => x.id === dsSel.value);
     const p = d && (Array.isArray(d.provenance) ? d.provenance[0] : d.provenance);
     dataPanel.append(el("h3", null, "Data panel (real series, provenance)"), provBadge(p));
-    datasetColumns(dsSel.value).then((cols) => {
-      if (!cols.some((c) => c.toLowerCase() === "close" || c.toLowerCase() === "value"))
-        dataPanel.append(el("div", { class: "notice" }, "This dataset has columns: " + cols.join(", ") + ". The tester needs close (and ideally open) prices."));
-    }).catch((e) => dataPanel.append(errorBox(e)));
+    datasetInfo(dsSel.value).then((info) => {
+      if (mine !== req) return;
+      numeric = info.numeric;
+      const pre = pickPriceColumn(numeric);
+      colSel.replaceChildren(...(pre ? [] : [el("option", { value: "" }, "Choose a column...")]),
+        ...numeric.map((c) => el("option", { value: c, selected: c === pre }, c)));
+      ready = true;
+      syncColumn();
+    }).catch((e) => { if (mine === req) dataPanel.append(errorBox(e)); });
   }
-  dsSel.addEventListener("change", drawPanel);
-  drawPanel();
+  dsSel.addEventListener("change", () => { drawPanel(); syncColumn(); });
+  colSel.addEventListener("change", syncColumn);
 
   const ruleId = uid("rule");
   const ruleCtl = choices ? selectFrom(ruleId, choices, ruleSpec.default) : el("input", { id: ruleId, type: "text", value: (ruleSpec && ruleSpec.default) || "" });
@@ -146,6 +166,8 @@ export function strategyPanel(out, sim, datasets) {
   const seedId = uid("seed");
   const seed = el("input", { id: seedId, type: "number", step: "1", value: "0", required: true });
   const runBtn = el("button", { class: "btn primary", type: "submit", "data-testid": "run-strategy" }, "Run strategy test");
+  drawPanel();
+  syncColumn();
   const form = el("form", {
     onsubmit: async (e) => {
       e.preventDefault();
@@ -160,7 +182,7 @@ export function strategyPanel(out, sim, datasets) {
         void p;
       }
       if (cmpToggle.checked) params.compare_rules = cmpChecks.filter((c) => c.checked).map((c) => c.value);
-      const body = { simulator: sim.id, params, seed: parseInt(seed.value, 10) || 0, dataset_id: dsSel.value };
+      const body = { simulator: sim.id, params, seed: parseInt(seed.value, 10) || 0, dataset_id: dsSel.value, column: colSel.value };
       try {
         const r = await runWithProgress(out, runBtn, "strategy test", cmpToggle.checked ? "Comparing several rules takes longer." : "",
           (signal) => sendJSON("/api/simlab/run", "POST", body, signal));
@@ -168,26 +190,24 @@ export function strategyPanel(out, sim, datasets) {
         const marks = [r.watermark || SIM_MARK];
         if (!marks.includes(REAL_MARK)) marks.push(REAL_MARK);
         out.append(el("div", { class: "sim-banner static", "data-testid": "result-banner" }, r.banner || REAL_MARK));
-        datasetColumns(body.dataset_id).then((cols) => {
-          const used = findCol(cols, "close") || findCol(cols, "value");
-          if (used) out.prepend(el("p", { class: "muted mono run-meta", "data-testid": "run-meta" }, "Price column used for signals: " + used));
-        }).catch(() => {});
+        out.append(el("p", { class: "muted mono run-meta", "data-testid": "run-meta" }, "Price column used for signals: " + body.column));
         out.append(saveControl({ kind: "strategy_test", request: body, response: r }));
         renderStrategy(out, r.result, { watermark: marks });
         out.append(provenanceBlock(r.provenance));
+        focusResult(out.querySelector("[data-testid=result-banner]"), runBtn);
       } catch (err) {
         clear(out);
         out.append(errorBox(err));
       }
     },
   },
-  el("div", { class: "row" }, field("Dataset", dsSel, dsId), field("Rule", ruleCtl, ruleId), field("Seed", seed, seedId)),
-  dataPanel,
+  el("div", { class: "row" }, field("Dataset", dsSel, dsId), field("Rule", ruleCtl, ruleId), field("Price column", colSel, colId), field("Seed", seed, seedId)),
+  dataPanel, colNote,
   el("h3", { class: "grp" }, "Rule parameters"), ruleBox,
   el("h3", { class: "grp" }, "Costs and sizing"), costBox,
   el("h3", { class: "grp" }, "Stops and direction (long/short)"), riskBox,
   choices ? el("div", { class: "row", style: "margin-top:12px" }, el("label", { for: "cmp-toggle", class: "chk" }, cmpToggle, "Compare rules mode"), cmpBox) : null,
-  el("div", { class: "row", style: "margin-top:12px" }, runBtn));
+  el("div", { class: "row run-row", style: "margin-top:12px" }, runBtn, why));
   card.append(form);
   return card;
 }

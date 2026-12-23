@@ -44,3 +44,16 @@ Fix: take the lock in both delete functions.
 ### CR-08 low: `make ci` differs from CI
 Evidence: `Makefile` `ci` runs lint, `test-fast` (no `-n auto`, no `OMP_NUM_THREADS=1`), engine (no clippy), papers, docs; it omits browser, slow, ml and wheel jobs.
 Fix: match the flags, add `clippy`, and say in the Makefile which jobs are CI-only.
+
+## Resolution (2026-12-23, server side)
+
+Tests: `tests/test_overhaul_critique_server.py`.
+
+- CR-01 fixed: indicators return at most 2,000,000 values; replay and compare use the row cap; all take a slot. Resample takes a slot but has no extra row cap (it is the remedy the refusals suggest).
+- CR-02 fixed: slots are awaited on the event loop before a worker thread is used; the queue is bounded at 16.
+- CR-03 fixed for `var_es` GARCH methods: refits are capped by window (266 at window 250) and the refusal names `step`. There is still no time limit or cancel for a running computation.
+- CR-04 fixed: an index over the raw columns replaces the lists x columns scan, a save holds at most 50,000 numeric lists, and saving takes a slot.
+- CR-05 partly fixed: `test_audit_fixes_app.py` is in the `ml` job, CI passes `--timeout` (`pytest-timeout` added to `dev`; not installed locally, so not tried), tests for CR-01..03 added. No general time/memory regression guard.
+- CR-06 fixed: at most 500 saves and 200 reports.
+- CR-07 fixed: both deletes take `_STORE_LOCK`.
+- CR-08 fixed: `make ci` matches the pytest flags, runs clippy and lists the CI-only jobs.

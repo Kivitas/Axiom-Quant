@@ -1,5 +1,5 @@
 import { api, getJSON } from "./api.js";
-import { el, clear, errorBox, provenanceBlock } from "./ui.js";
+import { el, append, clear, errorBox, provenanceBlock, shortTime, sectionIndex } from "./ui.js";
 import { renderResult } from "./results.js";
 import { renderStrategy } from "./strategy.js";
 import { openDialog } from "./save.js";
@@ -51,12 +51,12 @@ async function openSave(root, id, ctx) {
       sv.banner || resp.banner || (sv.kind === "strategy_test" ? REAL_MARK : SIM_MARK),
       el("small", null, "Saved simulation output. Read-only. Not provider or uploaded data and cannot be loaded as a dataset.")));
   }
-  view.append(
+  append(view, [
     el("div", { class: "brandline mono" }, "AXIOM by kivitas"),
     el("div", { class: "row", style: "justify-content:space-between" }, el("h2", { style: "font-size:18px" }, sv.title || "(untitled)"), kindBadge(sv.kind, sv.watermark)),
-    el("p", { class: "muted mono", style: "font-size:12px" }, "id " + sv.save_id + " | saved " + sv.saved_at + (sv.code_version ? " | code " + sv.code_version : "")),
+    el("p", { class: "muted mono", style: "font-size:12px" }, "id " + sv.save_id + " | saved " + shortTime(sv.saved_at) + (sv.code_version ? " | code " + sv.code_version : "")),
     sv.notes ? el("div", { class: "notice", "data-testid": "saved-notes", style: "white-space:pre-wrap" }, sv.notes) : null,
-  );
+  ]);
   const notices = Array.isArray(sv.notices) && sv.notices.length ? sv.notices : (sv.provider_notice || sv.notice ? [sv.provider_notice || sv.notice] : []);
   for (const n of notices) view.append(el("div", { class: "notice" }, n));
   const body = el("div", { "data-testid": "saved-result", style: "margin-top:12px" });
@@ -64,13 +64,17 @@ async function openSave(root, id, ctx) {
   try {
     if (sv.kind === "strategy_test") renderStrategy(body, resp.result || {}, { watermark: marksFor(sv) });
     else if (sv.kind === "research_bundle" && Array.isArray(resp.sections)) {
+      const jump = [];
       for (const sec of resp.sections) {
         const det = el("details", { open: sec.status === "ok", style: "margin:8px 0;border:1px solid var(--line);border-radius:6px;padding:8px" },
           el("summary", { style: "cursor:pointer;font-weight:600" }, (sec.title || sec.id || sec.analysis_id || "section") + " (" + (sec.status || "unknown") + ")"));
         if (sec.status === "ok" && sec.result) renderResult(det, sec.result, { watermark: (sim || sec.watermark || sec.result.watermark) ? marksFor(sv) : null });
         else if (sec.reason) det.append(el("p", { class: "muted", style: "margin:6px 0" }, String(sec.reason)));
         body.append(det);
+        jump.push([sec.title || sec.id || sec.analysis_id || "section", det]);
       }
+      const nav = sectionIndex(jump);
+      if (nav) body.prepend(nav);
     } else renderResult(body, resp.result || {}, { watermark: sim ? marksFor(sv) : null });
   } catch (e) {
     body.append(errorBox(e));
@@ -137,7 +141,7 @@ export async function render(root, ctx) {
       el("td", { "data-label": "Pick" }, el("input", { type: "checkbox", value: it.save_id, "data-testid": "pick-save", "aria-label": "Select " + (it.title || it.save_id) + " for a report" })),
       el("td", { "data-label": "Title" }, el("a", { href: "#/saved?id=" + encodeURIComponent(it.save_id), "data-testid": "open-save" }, it.title || "(untitled)")),
       el("td", { "data-label": "Kind" }, kindBadge(it.kind, it.watermark)),
-      el("td", { "data-label": "Saved", class: "mono" }, String(it.saved_at || "")),
+      el("td", { "data-label": "Saved", class: "mono" }, shortTime(it.saved_at)),
       el("td", { "data-label": "Actions" }, el("div", { class: "row" },
         el("a", { class: "btn small", href: "#/saved?id=" + encodeURIComponent(it.save_id) }, "Open"),
         el("button", { class: "btn small danger", type: "button", "data-testid": "row-delete", onclick: () => confirmDelete(it, () => render(root, ctx)) }, "Delete")))));

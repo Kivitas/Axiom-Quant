@@ -1,6 +1,6 @@
 PY ?= .venv/bin/python
 
-.PHONY: install install-all test test-fast test-browser lint engine papers docs app bench reproduce data ci
+.PHONY: install install-all test test-fast test-browser lint engine clippy papers docs app bench reproduce data ci
 
 install:
 	python3 -m venv .venv && .venv/bin/pip install -e ".[dev,verify,app,quantum]"
@@ -12,7 +12,7 @@ test:
 	$(PY) -m pytest
 
 test-fast:
-	$(PY) -m pytest -m "not slow" --ignore-glob='tests/test_app_e2e*' --ignore-glob='tests/test_app_frontend*' --ignore=tests/test_overhaul_backend_browser.py
+	OMP_NUM_THREADS=1 $(PY) -m pytest -n auto -m "not slow" --ignore-glob='tests/test_app_e2e*' --ignore-glob='tests/test_app_frontend*' --ignore=tests/test_overhaul_backend_browser.py
 
 test-browser:
 	$(PY) -m pytest tests/test_app_e2e*.py tests/test_app_frontend*.py tests/test_overhaul_backend_browser.py
@@ -22,6 +22,9 @@ lint:
 
 engine:
 	cargo test --manifest-path engine/Cargo.toml
+
+clippy:
+	cargo clippy --manifest-path engine/Cargo.toml --all-targets -- -D warnings
 
 papers:
 	PYTHONPATH=. $(PY) scripts/build_papers.py --no-compile
@@ -43,4 +46,6 @@ reproduce: bench
 data:
 	PYTHONPATH=. $(PY) -c "from axiom.data import fred, french; [fred.series(s) for s in (\"VIXCLS\",\"FEDFUNDS\",\"CPIAUCSL\",\"UNRATE\",\"GDPC1\",\"DGS10\",\"SP500\",\"DEXUSEU\",\"DEXJPUS\",\"DEXUSUK\",\"DTWEXBGS\",\"BAMLH0A0HYM2\")]; french.daily_factors()"
 
-ci: lint test-fast engine papers docs
+# The local subset of .github/workflows/ci.yml. CI alone runs: the Python 3.10-3.13 matrix, browser, slow and Loom, ML,
+# wheel smoke and dependency-audit jobs.
+ci: lint test-fast engine clippy papers docs

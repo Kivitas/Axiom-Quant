@@ -212,9 +212,7 @@ def run_flow(server, tmp_path, width, height):
         pg.click("[data-testid=save-confirm]")
         pg.wait_for_selector("[data-testid=save-status]:has-text('Saved as')")
         # ---- resample (derived dataset) and refusal to upsample
-        pg.select_option("[data-testid=resample-rule]", "1h")
-        pg.click("[data-testid=resample-go]")
-        pg.wait_for_selector("[role=alert]:has-text('cannot upsample')")
+        assert pg.eval_on_selector("[data-testid=resample-rule] option[value='1h']", "o => o.disabled")  # finer bars are not offered
         pg.select_option("[data-testid=resample-rule]", "1w")
         pg.click("[data-testid=resample-go]")
         pg.wait_for_selector("[data-testid=resample-open]")

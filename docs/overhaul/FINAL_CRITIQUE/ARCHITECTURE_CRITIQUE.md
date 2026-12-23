@@ -48,3 +48,15 @@ Fix: add a CHANGELOG entry and a short README configuration section; correct lin
 - `acf`/`ljung_box` exist in `app/analyses_structure.py:722-728`, `stochastic/stylized_facts.py:67,107` and `econometrics/kalman.py:359`. Either share them or list them under "kept on purpose" as was done for Black-Scholes and drawdowns (I did not compare their outputs).
 - Caps on the `Analysis`/`Simulator` record would have prevented CA-01.
 - The CI wheel smoke test does not run the `axiom-app` entry point or check `code_version` outside a checkout.
+
+## Resolution (2026-12-23, server side)
+
+Tests: `tests/test_overhaul_critique_server.py`.
+
+- CA-01 fixed: simulators, compare and replay call `check_size`.
+- CA-02 fixed: git is asked only in a source checkout; otherwise `code_version` is version + source hash.
+- CA-03 fixed: packaged pins are merged into an existing manifest (packaged entries win, user-only entries stay).
+- CA-04 fixed: decision outputs go to `data_dir()`; the Rust engine, RHEN and default paper folders say they need a source checkout.
+- CA-05 fixed. CA-07 fixed (`_PATHS` deleted).
+- CA-06 not handled here (user-facing docs are another owner's; only `docs/APP_API.md` and `SECURITY.md` were updated).
+- Preferences and missed opportunities: not changed.

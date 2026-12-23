@@ -362,6 +362,7 @@ def test_save_dialog_accessibility(page):
     page.click("[data-testid=save-btn]")
     assert page.locator("[role=dialog][aria-modal=true]").is_visible()
     assert page.evaluate("document.activeElement.dataset.testid") == "save-title"
+    page.fill("[data-testid=save-title]", "")  # the title is prefilled; clear it
     page.click("[data-testid=save-confirm]")  # empty title -> verbatim validation error, nothing saved
     assert "title is required" in page.locator(".modal [role=alert]").inner_text()
     page.keyboard.press("Escape")

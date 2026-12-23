@@ -6,6 +6,7 @@ The app has no authentication: these checks stop web pages (DNS rebinding, cross
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -22,6 +23,7 @@ LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "[::1]")
 WEBHOOK_PATH = "/api/webhooks/tradingview"
 _UNSAFE = ("POST", "PUT", "PATCH", "DELETE")
 
+BODY_TIMEOUT_S = 60.0  # the whole body; loopback uploads at the size limit take well under this
 MAX_JSON_BYTES = 2 * 1024 * 1024
 MAX_SAVE_BODY_BYTES = 25 * 1024 * 1024
 MAX_UPLOAD_BODY_BYTES = 51 * 1024 * 1024  # the file limit (uploads.MAX_BYTES) plus multipart framing
@@ -38,6 +40,11 @@ SECURITY_HEADERS = (
 )
 
 _SECRET_KV = re.compile(r"(?i)\b([\w-]*(?:key|token|secret|password|authorization)[\w-]*)([\"']?\s*[=:]\s*[\"']?)[^&\s\"',)]+")
+_SCHEME = re.compile(r"(?i)\b(?:(bearer|basic)(\s+)(?=[A-Za-z0-9._~+/=-]{8})|(token)(\s+)(?=[A-Za-z._~+/=-]{0,200}\d|"
+                     r"[A-Za-z0-9._~+/=-]{16}))(?=[A-Za-z0-9._~+/=-]{8})[A-Za-z0-9._~+/=-]+")
+# headers a tunnel or reverse proxy adds; with a loopback Host they mean the request did not come from this computer
+_FORWARDED = frozenset({b"forwarded", b"x-forwarded-for", b"x-forwarded-host", b"x-real-ip", b"cf-connecting-ip",
+                        b"true-client-ip"})
 
 
 def env_hosts(var: str) -> list[str]:
@@ -59,7 +66,8 @@ def redact(text: str, scrub: Callable[[str], str]) -> str:
     for var, val in os.environ.items():
         if len(val) >= 8 and re.search(r"(?i)(key|token|secret|password)", var):
             text = text.replace(val, "***")
-    return _SECRET_KV.sub(r"\1\2***", scrub(text))
+    text = _SCHEME.sub(lambda m: f"{m[1] or m[3]}{m[2] or m[4]}***", scrub(text))
+    return _SECRET_KV.sub(r"\1\2***", text)
 
 
 def format_redacted(exc: BaseException, scrub: Callable[[str], str]) -> str:
@@ -117,8 +125,16 @@ class SecurityMiddleware:
         if not (name in self.allowed or in_process or (is_webhook and name in self.webhook)):
             return 400, "BadHost", ("this Host is not allowed; open the app as http://127.0.0.1:<port>, or add the name "
                                     "with --allowed-host / AXIOM_ALLOWED_HOSTS")
+        loopback = name in LOOPBACK_HOSTS or in_process
+        if (loopback and not is_webhook and os.environ.get("AXIOM_ALLOW_FORWARDED", "") != "1"
+                and any(k in _FORWARDED for k, _ in scope["headers"])):
+            return 403, "Forwarded", ("this request was forwarded by a proxy or tunnel; the app has no login, so only the "
+                                      "webhook path may be reached that way (--webhook-host). If the proxy is private to you, "
+                                      "set AXIOM_ALLOW_FORWARDED=1")
         if method not in _UNSAFE or is_webhook:  # the webhook authenticates with its own token header
             return None
+        if any(sum(k == h for k, _ in scope["headers"]) > 1 for h in (b"origin", b"sec-fetch-site")):
+            return 403, "CrossOrigin", "duplicate Origin or Sec-Fetch-Site headers"
         origin = _header(scope, b"origin")
         site = _header(scope, b"sec-fetch-site").lower()
         same = origin.lower() in (f"http://{raw_host.lower()}", f"https://{raw_host.lower()}")
@@ -148,12 +164,25 @@ class SecurityMiddleware:
         over = False
         started = False
 
+        body_done = False
+        deadline: float | None = None
+
         async def limited_receive():
-            nonlocal seen, over
+            nonlocal seen, over, body_done, deadline, too_large
             if over:
                 return {"type": "http.disconnect"}
-            message = await receive()
+            if body_done:
+                return await receive()  # only a disconnect can follow; a long computation may wait for it
+            loop = asyncio.get_running_loop()
+            deadline = deadline or loop.time() + BODY_TIMEOUT_S
+            try:
+                message = await asyncio.wait_for(receive(), max(deadline - loop.time(), 0))
+            except asyncio.TimeoutError:
+                over = True
+                too_large = (408, "RequestTimeout", f"the request body did not arrive within {BODY_TIMEOUT_S:g} s")
+                return {"type": "http.disconnect"}
             if message["type"] == "http.request":
+                body_done = not message.get("more_body", False)
                 seen += len(message.get("body", b""))
                 if seen > limit:
                     over = True

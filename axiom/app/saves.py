@@ -22,6 +22,7 @@ import logging
 import os
 import pathlib
 import re
+import threading
 import uuid
 from typing import Any
 
@@ -36,6 +37,7 @@ from axiom.app.state import AppState, InvalidInputError
 from axiom.core.paths import axiom_home
 
 log = logging.getLogger("axiom.app.saves")
+_COUNT_LOCK = threading.Lock()
 
 SAVE_FORMAT = "axiom-save/1"
 SAVE_MARKER = SAVE_FORMAT  # appears in every export; uploads containing it are refused
@@ -43,6 +45,8 @@ KINDS = ("analysis", "simulation", "strategy_test", "research_bundle")
 SIM_KINDS = ("simulation", "strategy_test")
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 MAX_BYTES = 20 * 1024 * 1024
+MAX_SAVES = 500
+MAX_NUMERIC_LISTS = 50_000  # numeric lists of 5+ items checked against the raw columns in one save
 FORMATS = {"json": "application/json", "md": "text/markdown; charset=utf-8", "html": "text/html; charset=utf-8"}
 PROVIDER_NOTICE = ("This save contains output derived from data retrieved from {providers} with your own API key. Redistribution of "
                    "that data or of output derived from it is subject to the provider's terms of service (UNVERIFIED per provider). "
@@ -63,7 +67,7 @@ def saves_dir() -> pathlib.Path:
 
 
 def validate_id(save_id: Any) -> str:
-    if not isinstance(save_id, str) or not ID_RE.match(save_id) or save_id in (".", ".."):
+    if not isinstance(save_id, str) or not ID_RE.fullmatch(save_id) or save_id in (".", ".."):
         raise InvalidInputError("invalid save id (letters, digits, '_' and '-' only, max 80 characters)")
     return save_id
 
@@ -129,6 +133,10 @@ def _numlist(v: Any) -> np.ndarray | None:
 
 def strip_raw(o: Any, raw_cols: list[np.ndarray], omitted: list[str], path: str = "") -> Any:
     """Copy of ``o`` with raw dataset content removed (see module docstring); what was removed is appended to ``omitted``."""
+    return _strip(o, _RawIndex(raw_cols), omitted, path)
+
+
+def _strip(o: Any, raw: "_RawIndex", omitted: list[str], path: str) -> Any:
     if isinstance(o, dict):
         if o.get("raw_data") is True and "columns" in o:
             omitted.append(f"{path or 'series'}: series '{o.get('title', '')}' is raw price data")
@@ -139,14 +147,14 @@ def strip_raw(o: Any, raw_cols: list[np.ndarray], omitted: list[str], path: str 
             if k == "preview_rows" or (k == "series" and is_dataset_view):
                 omitted.append(f"{path}/{k}: raw rows")
                 continue
-            out[k] = strip_raw(v, raw_cols, omitted, f"{path}/{k}")
+            out[k] = _strip(v, raw, omitted, f"{path}/{k}")
         return out
     if isinstance(o, list):
         arr = _numlist(o)
-        if arr is not None and any(_is_slice(arr, c) for c in raw_cols):
+        if arr is not None and raw.contains(arr):
             omitted.append(f"{path}: list equal to (part of) a raw dataset column")
             return {"omitted": "raw data (not saved by default)", "length": len(o)}
-        return [strip_raw(v, raw_cols, omitted, f"{path}[]") for v in o]
+        return [_strip(v, raw, omitted, f"{path}[]") for v in o]
     return o
 
 
@@ -164,15 +172,66 @@ def _provider_names(prov: Any) -> list[str]:
     return sorted(found)
 
 
-def _is_slice(arr: np.ndarray, col: np.ndarray) -> bool:
-    """True if ``arr`` is a contiguous run of ``col`` (NaN matches NaN)."""
-    m = len(arr)
-    if m > len(col):
+_WINDOW = 5  # the shortest list that is compared (see _numlist)
+_SEPARATOR = np.array([0x7FF8DEADBEEF0001], np.uint64)  # a NaN payload that no canonicalised value has
+_MULTIPLIER = np.uint64(0x9E3779B97F4A7C15)
+
+
+def _bits(a: np.ndarray) -> np.ndarray:
+    """Bit patterns with one spelling for NaN and for zero, so equal values are equal bytes."""
+    a = np.asarray(a, dtype=float) + 0.0
+    a[np.isnan(a)] = np.nan
+    return a.view(np.uint64)
+
+
+def _window_hash(v: np.ndarray) -> np.ndarray:
+    h = v[: len(v) - _WINDOW + 1].copy()
+    for k in range(1, _WINDOW):
+        h = h * _MULTIPLIER + v[k : len(v) - _WINDOW + 1 + k]
+    return h
+
+
+class _RawIndex:
+    """The raw columns joined into one array, indexed by a hash of every run of ``_WINDOW`` values: finding a list costs a
+    binary search instead of a scan of every column."""
+
+    def __init__(self, raw_cols: list[np.ndarray]) -> None:
+        self.cols = raw_cols
+        self.data: np.ndarray | None = None
+        self.bytes: bytes | None = None
+        self.seen = 0
+
+    def contains(self, arr: np.ndarray) -> bool:
+        """True if ``arr`` is a contiguous run of one of the columns (NaN matches NaN)."""
+        self.seen += 1
+        if self.seen > MAX_NUMERIC_LISTS:
+            raise InvalidInputError(f"the save holds more than {MAX_NUMERIC_LISTS} numeric lists; save a smaller result")
+        if not self.cols:
+            return False
+        if self.data is None:
+            self.data = np.concatenate([x for c in self.cols for x in (_bits(c), _SEPARATOR)])
+            if len(self.data) >= _WINDOW:
+                h = _window_hash(self.data)
+                self.order = np.argsort(h).astype(np.int32)
+                self.hashes = h[self.order]
+        m, need = len(arr), _bits(arr)
+        if m > len(self.data):
+            return False
+        key = _window_hash(need[:_WINDOW])[0]
+        lo, hi = np.searchsorted(self.hashes, key, "left"), np.searchsorted(self.hashes, key, "right")
+        if hi - lo <= 64:
+            return any(np.array_equal(self.data[i : i + m], need) for i in self.order[lo:hi])
+        self.bytes = self.bytes if self.bytes is not None else self.data.tobytes()  # very common run: one linear search
+        needle, at = need.tobytes(), 0
+        while (at := self.bytes.find(needle, at)) >= 0:
+            if at % 8 == 0:
+                return True
+            at += 1
         return False
-    first = arr[0]
-    head = col[: len(col) - m + 1]
-    starts = np.flatnonzero(np.isnan(head) if np.isnan(first) else head == first)
-    return any(np.array_equal(arr, col[i : i + m], equal_nan=True) for i in starts[:1000])
+
+
+def _is_slice(arr: np.ndarray, col: np.ndarray) -> bool:
+    return _RawIndex([col]).contains(arr)
 
 
 def _check_result_shape(r: Any, where: str) -> None:
@@ -311,7 +370,11 @@ def create(state: AppState, body: Any) -> dict[str, Any]:
     data = json.dumps(clean(save), ensure_ascii=False, indent=2, allow_nan=False).encode("utf-8")
     if len(data) > MAX_BYTES:
         raise SaveTooLargeError(f"the save is {len(data) / 1e6:.1f} MB; the limit is {MAX_BYTES // 2**20} MB")
-    _atomic_write(_path(save["save_id"]), data)
+    with _COUNT_LOCK:
+        d = saves_dir()
+        if d.is_dir() and sum(1 for _ in d.glob("*.json")) >= MAX_SAVES:
+            raise InvalidInputError(f"too many saved items (max {MAX_SAVES}); delete some first")
+        _atomic_write(_path(save["save_id"]), data)
     return {"save_id": save["save_id"], "saved_at": save["saved_at"]}
 
 
@@ -334,7 +397,7 @@ def list_saves() -> list[dict[str, Any]]:
     out = []
     if d.is_dir():
         for p in d.glob("*.json"):
-            if not ID_RE.match(p.stem):
+            if not ID_RE.fullmatch(p.stem):
                 continue
             try:
                 s = json.loads(p.read_text(encoding="utf-8"))

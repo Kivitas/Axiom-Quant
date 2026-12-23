@@ -58,7 +58,18 @@ def _env_int(name: str, default: int) -> int:
 
 def table_sha256(df: pd.DataFrame) -> str:
     """Hash of the stored table (canonical CSV, NaN spelled explicitly) so a derived result names the exact table used."""
-    return hashlib.sha256(df.to_csv(index=False, na_rep="NaN").encode("utf-8")).hexdigest()
+    sink = _HashSink()
+    df.to_csv(sink, index=False, na_rep="NaN")  # streamed: the table is never held as one string
+    return sink.hash.hexdigest()
+
+
+class _HashSink:
+    def __init__(self) -> None:
+        self.hash = hashlib.sha256()
+
+    def write(self, text: str) -> int:
+        self.hash.update(text.encode("utf-8"))
+        return len(text)
 
 
 @dataclass(frozen=True)
@@ -136,13 +147,17 @@ class DatasetStore:
 
     def add_derived(self, label: str, df: pd.DataFrame, prov: dict[str, Any]) -> StoredDataset:
         """A dataset computed from a stored one (e.g. a resample). ``prov['sha256']`` is set to the derived table's hash."""
+        with self._lock:
+            self._check_budget(int(df.memory_usage(index=True, deep=True).sum()))  # before the costly hash
         digest = table_sha256(df)
         prov = {**prov, "kind": "derived", "sha256": digest, "rows": int(df.shape[0]), "cols": int(df.shape[1])}
         return self._add(label, "derived", df.copy(), prov, digest)
 
     def _add(self, label: str, kind: str, df: pd.DataFrame, prov: dict[str, Any], digest: str | None = None) -> StoredDataset:
-        ds = StoredDataset("ds_" + uuid.uuid4().hex[:12], label, kind, df, prov, digest or table_sha256(df))
         size = int(df.memory_usage(index=True, deep=True).sum())
+        with self._lock:
+            self._check_budget(size)
+        ds = StoredDataset("ds_" + uuid.uuid4().hex[:12], label, kind, df, prov, digest or table_sha256(df))
         with self._lock:
             self._check_budget(size)
             self._items[ds.id] = ds

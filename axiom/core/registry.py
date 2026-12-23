@@ -17,6 +17,10 @@ from pathlib import Path
 import numpy as np
 import scipy
 
+import axiom
+
+from . import paths
+from .codehash import package_hash
 from .paths import results_dir
 from .provenance import Provenance
 
@@ -24,7 +28,10 @@ RESULTS_DIR = results_dir()
 
 
 def code_version() -> str:
-    root = Path(__file__).resolve().parents[2]
+    """Git commit of the source checkout; for an installed package, its version and a hash of its sources."""
+    root = paths.CHECKOUT_ROOT
+    if root is None or not (root / ".git").exists():  # never ask git about whatever project surrounds an install
+        return f"axiom-{axiom.__version__}+{package_hash()[:12]}"
     try:
         sha = subprocess.run(
             ["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, check=True

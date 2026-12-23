@@ -1,6 +1,7 @@
 import { el, field, uid } from "./ui.js";
 import { datasetInfo, forgetDataset } from "./columns.js";
-import { labelFor, jsonExample, JSON_PARAMS } from "./meta.js";
+import { labelFor, niceName, jsonExample, JSON_PARAMS } from "./meta.js";
+import { dsLabel } from "./ui.js";
 
 const isInt = (t) => t === "int" || t === "integer";
 const isNumType = (t) => isInt(t) || t === "float" || t === "number";
@@ -20,7 +21,7 @@ export function paramFields(params, { cols = [] } = {}) {
         p.choices.map((c) => el("option", { value: String(c), selected: defSet.has(String(c)) }, String(c))));
     } else if (hasChoices) {
       input = el("select", { id, required: !nullable },
-        p.choices.map((c) => el("option", { value: String(c), selected: c === p.default }, String(c))));
+        p.choices.map((c) => el("option", { value: String(c), selected: c === p.default }, p.name === "rule" ? niceName(String(c)) : String(c))));
     } else if (t === "bool" || t === "boolean") {
       input = el("input", { id, type: "checkbox", checked: !!p.default });
     } else if (isNumType(t)) {
@@ -39,7 +40,7 @@ export function paramFields(params, { cols = [] } = {}) {
     controls.push({ p, t, input });
     const range = isNumType(t) && (p.min !== null && p.min !== undefined) && (p.max !== null && p.max !== undefined) ? "Range " + p.min + " to " + p.max + ". " : "";
     const help = [p.description || "", range].filter(Boolean).join(" ");
-    const node = field(labelFor(p.name), input, id);
+    const node = field(labelFor(p.name, p.description), input, id);
     node.dataset.param = p.name;
     node.title = p.name + (help ? ": " + help : "");
     if (p.description) {
@@ -102,5 +103,5 @@ export function forgetColumns(id) {
 }
 
 export function datasetSelect(datasets, id) {
-  return el("select", { id }, datasets.map((d) => el("option", { value: d.id }, d.label + " (" + d.id + ")")));
+  return el("select", { id }, datasets.map((d) => el("option", { value: d.id }, dsLabel(d))));
 }

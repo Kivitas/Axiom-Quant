@@ -421,3 +421,11 @@ th.num { text-align: right; }
 @media (max-width: 860px) {
   .statusbar { position: static; }
 }
+
+/* Critique fixes: badge contrast, dataset warnings, long-result index, full-height dataset list on phones. */
+.badge.provider { background: var(--panel); }
+.badge { border-radius: 10px; }
+.warn { margin-top: 4px; border-left: 3px solid var(--amber-line); padding-left: 8px; }
+.section-index { gap: 6px; margin: 8px 0; align-items: center; }
+@media (max-width: 860px) { .tablewrap:has(> table.stack-sm) { max-height: none; } }
+[data-testid="flash"] { margin-bottom: 12px; }

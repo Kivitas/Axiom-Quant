@@ -6,6 +6,7 @@ the committed hash pins shipped in the package.
 
 from __future__ import annotations
 
+import json
 import os
 import pathlib
 
@@ -27,14 +28,29 @@ def data_dir() -> pathlib.Path:
 
 
 def manifest_path() -> pathlib.Path:
-    """``MANIFEST.json`` in :func:`data_dir`, copied from the package on first use so the committed pins always apply."""
+    """``MANIFEST.json`` in :func:`data_dir`. Outside a checkout the pins shipped in the package are merged into it: packaged
+    entries win (so upgrades deliver new and corrected pins), entries only the user has are kept."""
     target = data_dir() / "MANIFEST.json"
-    if not target.exists() and not CHECKOUT_ROOT and PACKAGED_MANIFEST.is_file():
+    if CHECKOUT_ROOT or not PACKAGED_MANIFEST.is_file():
+        return target
+    packaged = json.loads(PACKAGED_MANIFEST.read_bytes())
+    try:
+        local = json.loads(target.read_bytes()) if target.exists() else {}
+        merged = {**local, **packaged}
+    except (ValueError, TypeError):
+        return target  # an unreadable user file is left alone; reading it reports the problem
+    if merged != local or not target.exists():
         target.parent.mkdir(parents=True, exist_ok=True)
         tmp = target.with_name(f".{target.name}.{os.getpid()}.tmp")
-        tmp.write_bytes(PACKAGED_MANIFEST.read_bytes())
+        tmp.write_text(json.dumps(merged, indent=2, sort_keys=True) + "\n")
         os.replace(tmp, target)
     return target
+
+
+def require_checkout(path: pathlib.Path, what: str) -> pathlib.Path:
+    if CHECKOUT_ROOT is None:
+        raise RuntimeError(f"{what} needs a source checkout of axiom-quant (not part of the installed package)")
+    return path
 
 
 def results_dir() -> pathlib.Path:

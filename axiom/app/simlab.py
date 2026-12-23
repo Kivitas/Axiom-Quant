@@ -14,7 +14,7 @@ from typing import Any
 
 import numpy as np
 
-from axiom.app import strategy
+from axiom.app import limits, strategy
 from axiom.app.analyses import PAPER_PARAMS, paper_result
 from axiom.app.kernel import (
     CODE_VERSION,
@@ -275,7 +275,6 @@ def s_paper_trading(p: dict[str, Any], seed: int, res: Resolved | None) -> dict[
 
 
 # ----------------------------------------------------------------------------------------------------- registry
-_PATHS = [P("n_paths", "int", 200, 1, 5000), P("n_steps", "int", 252, 2, 5000)]
 
 SIMULATORS_BASE: dict[str, Simulator] = {s.id: s for s in [
     Simulator("gbm", "Geometric Brownian motion", "GBM paths from typed parameters, or calibrated to your dataset (simulation on real data).",
@@ -362,6 +361,7 @@ def run_simulation(state: AppState, body: Any) -> dict[str, Any]:
         if not (sim.accepts_dataset or sim.needs_dataset):
             raise InvalidInputError(f"simulator {sim.id!r} runs on typed parameters only and does not accept a dataset_id")
         res = (sim.resolver or resolve_series)(state, body)
+        limits.check_size(sim.id, len(res.frame), len(res.names), params, False)
     elif sim.needs_dataset:
         if len(state.datasets) == 0:
             raise NoDataError(f"{sim.title} needs a dataset: connect a provider and fetch a series, or upload a file first")

@@ -96,6 +96,8 @@ def validate_params(spec: list[dict[str, Any]], given: Any) -> dict[str, Any]:
 
 def clean(o: Any) -> Any:
     """JSON-safe: numpy -> python, NaN/inf -> None (missing is missing; never a number)."""
+    if o is pd.NaT:  # first: NaT is also a datetime instance
+        return None
     if isinstance(o, dict):
         return {str(k): clean(v) for k, v in o.items()}
     if isinstance(o, (list, tuple)):
@@ -111,8 +113,6 @@ def clean(o: Any) -> Any:
         return bool(o)
     if isinstance(o, (pd.Timestamp, dt.datetime, dt.date)):
         return pd.Timestamp(o).isoformat()
-    if o is pd.NaT:
-        return None
     return o
 
 

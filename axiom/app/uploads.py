@@ -12,17 +12,20 @@ import datetime as dt
 import hashlib
 import io
 import os
+import re
 import zipfile
 from dataclasses import dataclass, field
 
 import pandas as pd
 
 MAX_BYTES = 50 * 1024 * 1024
-SUPPORTED = (".csv", ".parquet", ".xlsx", ".xls")
+SUPPORTED = (".csv", ".parquet", ".xlsx")
 MAX_ROWS = 2_000_000
 MAX_COLUMNS = 1_000
 MAX_CELLS = 10_000_000
 MAX_EXPANDED_BYTES = 500 * 1024 * 1024  # decompressed size of a Parquet table or an Excel archive
+MAX_TEXT_BYTES = 50 * 1024 * 1024  # text after every shared / dictionary-encoded string is expanded into its cell
+DATE_ORDERS = ("dmy", "mdy")
 
 
 class UploadError(ValueError):
@@ -43,6 +46,7 @@ class UploadProvenance:
 class UploadedDataset:
     data: pd.DataFrame  # the table as parsed (raw values; only the listed transformations applied)
     provenance: UploadProvenance
+    warnings: tuple[str, ...] = ()  # also listed in provenance.transformations
 
 
 def _check_columns(df: pd.DataFrame) -> None:
@@ -70,6 +74,36 @@ def _too_expanded() -> UploadError:
     return UploadError(f"file expands to more than {MAX_EXPANDED_BYTES // 1_000_000} MB; nothing was loaded")
 
 
+def _too_much_text() -> UploadError:
+    return UploadError(f"file expands to more than {_text_limit() // 1_000_000} MB of text once repeated strings are written out; "
+                       "nothing was loaded")
+
+
+def _text_limit() -> int:
+    return min(MAX_TEXT_BYTES, MAX_EXPANDED_BYTES)
+
+
+def _check_parquet_schema(pf, md) -> None:
+    """Footer-only refusals of column shapes whose decoded size the footer does not bound."""
+    import pyarrow as pa
+
+    for f in pf.schema_arrow:
+        t = f.type
+        while isinstance(t, pa.BaseExtensionType) or pa.types.is_dictionary(t):
+            t = t.value_type if pa.types.is_dictionary(t) else t.storage_type
+        if pa.types.is_nested(t):
+            raise UploadError(f"column {f.name!r} holds nested values ({f.type}); only flat columns can be analysed")
+        if pa.types.is_fixed_size_binary(t) and t.byte_width * md.num_rows > _text_limit():
+            raise UploadError(f"fixed-width binary column {f.name!r} would expand to more than {_text_limit() // 1_000_000} MB; "
+                              "nothing was loaded")
+    for i in range(md.num_row_groups):
+        for j in range(md.num_columns):
+            c = md.row_group(i).column(j)
+            if "DELTA_BYTE_ARRAY" in c.encodings:  # prefix sharing: the footer size says nothing about the decoded size
+                raise UploadError(f"column {c.path_in_schema!r} uses DELTA_BYTE_ARRAY encoding, whose decoded size cannot be "
+                                  "bounded in advance; re-save the file with plain or dictionary encoding")
+
+
 def _read_parquet(content: bytes) -> pd.DataFrame:
     """Check the footer first, then decode in small batches with strings kept dictionary-encoded while their size is counted."""
     import pyarrow as pa
@@ -81,16 +115,21 @@ def _read_parquet(content: bytes) -> pd.DataFrame:
     _check_shape(md.num_rows, md.num_columns)
     if sum(md.row_group(i).total_byte_size for i in range(md.num_row_groups)) > MAX_EXPANDED_BYTES:
         raise _too_expanded()
+    _check_parquet_schema(pf, md)
     strings = [f.name for f in pf.schema_arrow if pa.types.is_string(f.type) or pa.types.is_binary(f.type)
                or pa.types.is_large_string(f.type) or pa.types.is_large_binary(f.type)]
-    total = 0
+    total = text = 0
     for batch in pq.ParquetFile(io.BytesIO(content), read_dictionary=strings).iter_batches(batch_size=4096):
         for col in batch.columns:
             if pa.types.is_dictionary(col.type):
                 lengths = pc.binary_length(col.dictionary)
-                total += pc.sum(pc.take(lengths, col.indices)).as_py() or 0
+                n = pc.sum(pc.take(lengths, col.indices)).as_py() or 0
+                total += n
+                text += n
             else:
                 total += col.nbytes
+        if text > _text_limit():
+            raise _too_much_text()
         if total > MAX_EXPANDED_BYTES:
             raise _too_expanded()
     return pd.read_parquet(io.BytesIO(content))
@@ -102,6 +141,8 @@ def _check_xlsx(content: bytes, sheet: str | int | None) -> None:
         with zipfile.ZipFile(io.BytesIO(content)) as z:
             if sum(i.file_size for i in z.infolist()) > MAX_EXPANDED_BYTES:
                 raise _too_expanded()
+            if any(i.filename.lower().endswith("sharedstrings.xml") and i.file_size > 2 * _text_limit() for i in z.infolist()):
+                raise _too_much_text()  # the parser holds this whole table in memory
     except zipfile.BadZipFile:
         return  # the parser below reports it
     import openpyxl
@@ -113,12 +154,117 @@ def _check_xlsx(content: bytes, sheet: str | int | None) -> None:
         name = sheet if isinstance(sheet, str) else wb.sheetnames[sheet or 0]
         ws = wb[name]
         ws.reset_dimensions()
-        width = 1
+        width, text = 1, 0
         for n, row in enumerate(ws.iter_rows(values_only=True)):
             width = max(width, len(row))
             _check_shape(n, width)
+            text += sum(len(v) for v in row if isinstance(v, str))  # counted per cell: a shared string repeats
+            if text > _text_limit():
+                raise _too_much_text()
     finally:
         wb.close()
+
+
+_DMY = re.compile(r"^\s*(\d{1,2})([/.\-])(\d{1,2})\2(\d{4}|\d{2})((?:[ T].*)?)$")
+_THOUSANDS = re.compile(r"^\s*[+-]?\d{1,3}(,\d{3})+(\.\d+)?\s*$")
+
+
+def _parse_dates(s: pd.Series, column: str, date_order: str | None) -> tuple[pd.Series, str]:
+    """``s`` as datetimes, plus a note on how it was read. Day/month order is never guessed: if every value can be read both
+    ways and the readings differ, the file is refused unless ``date_order`` says which is meant."""
+    bad = UploadError(f"column {column!r} could not be parsed as dates")
+    note = f"parsed column {column!r} as dates"
+    present = s.dropna()
+    if pd.api.types.is_numeric_dtype(s) and len(present) and ((present % 1 == 0) & present.between(19000101, 22001231)).all():
+        try:
+            return pd.to_datetime(s.astype("Int64").astype("string"), format="%Y%m%d"), note + " (read as YYYYMMDD numbers)"
+        except (ValueError, TypeError):
+            raise bad from None
+    hits = {i: m for i, v in present.items() if isinstance(v, str) and (m := _DMY.match(v))} if s.dtype.kind not in "iufM" else {}
+    if not hits:
+        try:
+            return pd.to_datetime(s), note
+        except (ValueError, TypeError, OverflowError):
+            raise bad from None
+    if any(isinstance(v, str) and i not in hits for i, v in present.items()):
+        raise UploadError(f"column {column!r} mixes day/month/year dates with other text; use one date format")
+    pairs = [(int(m[1]), int(m[3])) for m in hits.values()]
+    day_first = next((m[0].strip() for m, (a, b) in zip(hits.values(), pairs, strict=True) if a > 12), None)
+    month_first = next((m[0].strip() for m, (a, b) in zip(hits.values(), pairs, strict=True) if b > 12), None)
+    if day_first and month_first:
+        raise UploadError(f"column {column!r} is inconsistent: {day_first!r} can only be day/month and {month_first!r} only "
+                          "month/day")
+    forced = "dmy" if day_first else "mdy" if month_first else None
+    if forced and date_order and date_order != forced:
+        raise UploadError(f"date_order={date_order} contradicts column {column!r}: {(day_first or month_first)!r} can only be "
+                          f"{forced}")
+    order = forced or date_order
+    if order is None:
+        if any(a != b for a, b in pairs):
+            sample = next(iter(hits.values()))[0].strip()
+            raise UploadError(f"column {column!r} is ambiguous: dates such as {sample!r} can be read as day/month/year or "
+                              "month/day/year. Upload again with date_order set to 'dmy' or 'mdy'")
+        order = "mdy"  # day equals month on every row: both readings are the same date
+    iso = s.astype(object).copy()
+    for i, m in hits.items():
+        a, b, year = int(m[1]), int(m[3]), int(m[4])
+        if len(m[4]) == 2:
+            year += 2000 if year < 69 else 1900
+        day, month = (a, b) if order == "dmy" else (b, a)
+        iso[i] = f"{year:04d}-{month:02d}-{day:02d}{m[5]}"
+    try:
+        out = pd.to_datetime(iso)
+    except (ValueError, TypeError, OverflowError):
+        raise bad from None
+    how = "day-first (DD/MM/YYYY)" if order == "dmy" else "month-first (MM/DD/YYYY)"
+    why = "as chosen with date_order" if date_order else "the only possible reading"
+    return out, f"{note}, read {how}: {why}"
+
+
+def _column_type(s: pd.Series) -> str:
+    if s.isna().all():
+        return "empty"
+    if pd.api.types.is_bool_dtype(s):
+        return "boolean"
+    if pd.api.types.is_datetime64_any_dtype(s):
+        return "date"
+    return "numeric" if pd.api.types.is_numeric_dtype(s) else "text"
+
+
+def column_types(df: pd.DataFrame) -> dict[str, str]:
+    return {str(c): _column_type(df[c]) for c in df.columns}
+
+
+def _check_text_columns(df: pd.DataFrame, steps: list[str]) -> list[str]:
+    """Convert unambiguous thousands-separated numbers (stated in ``steps``); return warnings about what stays unusable."""
+    warnings: list[str] = []
+    for c in df.columns:
+        if _column_type(df[c]) != "text":
+            continue
+        present = df[c].dropna()
+        text = present.astype(str)
+        grouped = text.str.match(_THOUSANDS)
+        numeric = pd.to_numeric(text.where(~grouped, text.str.replace(",", "", regex=False)), errors="coerce").notna()
+        if numeric.mean() < 0.5:
+            continue
+        sure = bool((grouped & (text.str.count(",").ge(2) | text.str.contains(".", regex=False))).any())
+        if numeric.all() and sure:
+            values = pd.to_numeric(text.str.replace(",", "", regex=False))
+            df[c] = values.reindex(df.index)
+            steps.append(f"column {str(c)!r}: removed thousands separators (commas) and read it as numbers")
+        elif numeric.all():
+            warnings.append(f"column {str(c)!r} was left as text: a comma as in {text[grouped].iloc[0]!r} could be a thousands "
+                            "or a decimal separator")
+        else:
+            rows = text[~numeric]
+            shown = ", ".join(f"row {df.index.get_loc(i) + 1} {v[:40]!r}" for i, v in rows.head(5).items())
+            warnings.append(f"column {str(c)!r} is text, not numbers: {len(rows)} value(s) are not numbers ({shown})")
+    kinds = column_types(df).values()
+    if "numeric" not in kinds:
+        warnings.append("no numeric column was found: there is nothing to chart or analyse")
+    if "date" not in kinds:
+        warnings.append("no date/time column was recognised (name it 'date'): rows are used in file order")
+    return warnings
 
 
 def _is_tradingview_csv(columns: list[str]) -> bool:
@@ -135,6 +281,8 @@ def parse_upload(
     sort_by_date: bool = False,
     max_bytes: int = MAX_BYTES,
     detect_tradingview: bool = True,
+    date_order: str | None = None,
+    auto_date: bool = False,
 ) -> UploadedDataset:
     """Parse ``content`` (the uploaded bytes) named ``filename``.
 
@@ -142,6 +290,8 @@ def parse_upload(
     ``sort_by_date`` the rows are sorted ascending by it. Automatically detects TradingView CSV exports (``time`` +
     ``open,high,low,close``) when ``date_column`` is omitted. Every step is reported in ``transformations``.
     """
+    if date_order is not None and date_order not in DATE_ORDERS:
+        raise UploadError("date_order must be 'dmy' or 'mdy'")
     if len(content) > max_bytes:
         raise UploadError(f"file is {len(content)} bytes; the limit is {max_bytes}")
     if not content:
@@ -166,8 +316,7 @@ def parse_upload(
             df = _read_parquet(content)
             steps.append("parsed Parquet")
         else:
-            if ext == ".xlsx":
-                _check_xlsx(content, sheet)
+            _check_xlsx(content, sheet)
             xl = pd.ExcelFile(io.BytesIO(content))
             if sheet is None:
                 if len(xl.sheet_names) != 1:
@@ -199,6 +348,9 @@ def parse_upload(
                 parsed_t = pd.to_datetime(raw_t, unit=unit, utc=True).dt.tz_localize(None)
                 steps.append(f"parsed {time_col!r} as UTC unix {unit} -> 'date'")
             else:
+                if raw_t.astype(str).str.match(_DMY).any():
+                    raw_t, note = _parse_dates(raw_t, str(time_col), date_order)
+                    steps.append(note)
                 parsed_t = pd.to_datetime(raw_t, utc=True).dt.tz_localize(None)
                 steps.append(f"parsed {time_col!r} as UTC timestamps -> 'date'")
         except (ValueError, TypeError, OverflowError):
@@ -218,19 +370,23 @@ def parse_upload(
             steps.append("sorted rows ascending by 'date'")
         if df["date"].duplicated().any():
             steps.append("WARNING: column 'date' contains duplicate dates (left as is)")
-    elif date_column is not None:
+    else:
+        if date_column is None and auto_date:
+            named = sorted((c for c in df.columns if str(c).lower() == "date"), key=lambda c: c != "date")
+            if named and not pd.api.types.is_datetime64_any_dtype(df[named[0]]):
+                date_column = named[0]
+    if not tv_mode and date_column is not None:
         if date_column not in df.columns:
             raise UploadError(f"date column {date_column!r} not found; columns are {list(map(str, df.columns))}")
-        try:
-            df[date_column] = pd.to_datetime(df[date_column])
-        except (ValueError, TypeError):
-            raise UploadError(f"column {date_column!r} could not be parsed as dates") from None
-        steps.append(f"parsed column {date_column!r} as dates")
+        df[date_column], note = _parse_dates(df[date_column], str(date_column), date_order)
+        steps.append(note)
         if sort_by_date:
             df = df.sort_values(date_column, kind="stable").reset_index(drop=True)
             steps.append(f"sorted rows ascending by {date_column!r}")
         if df[date_column].duplicated().any():
             steps.append(f"WARNING: column {date_column!r} contains duplicate dates (left as is)")
+    warnings = _check_text_columns(df, steps)
+    steps += [f"WARNING: {w}" for w in warnings]
     n_missing = int(df.isna().sum().sum())
     steps.append(f"missing cells left missing: {n_missing}")
     prov = UploadProvenance(
@@ -241,4 +397,4 @@ def parse_upload(
         cols=int(df.shape[1]),
         transformations=tuple(steps),
     )
-    return UploadedDataset(df, prov)
+    return UploadedDataset(df, prov, tuple(warnings))

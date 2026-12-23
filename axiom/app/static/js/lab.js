@@ -1,8 +1,8 @@
 import { getJSON, sendJSON } from "./api.js";
 import { store } from "./store.js";
-import { el, clear, errorBox, errorHint, emptyState, field, uid, provenanceBlock, provBadge } from "./ui.js";
+import { el, clear, errorBox, errorHint, emptyState, field, uid, provenanceBlock, provBadge, dsLabel, focusResult } from "./ui.js";
 import { paramFields } from "./forms.js";
-import { datasetInfo, pickPriceColumn, isOhlcv, low } from "./columns.js";
+import { datasetInfo, pickPriceColumn, isOhlcv, low, adjNote, NO_NUMERIC } from "./columns.js";
 import { SLOW } from "./meta.js";
 import { runWithProgress } from "./run.js";
 import { renderResult } from "./results.js";
@@ -145,7 +145,7 @@ async function renderLab(root) {
     const seed = el("input", { id: seedId, type: "number", step: "1", value: "0", required: true });
     const dsId = uid("simds");
     const wantDs = new URLSearchParams(location.hash.split("?")[1] || "").get("ds") || store.activeDatasetId || "";
-    const dsSel = real ? el("select", { id: dsId }, store.datasets.map((d) => el("option", { value: d.id, selected: d.id === wantDs }, d.label + " (" + d.id + ")"))) : null;
+    const dsSel = real ? el("select", { id: dsId }, store.datasets.map((d) => el("option", { value: d.id, selected: d.id === wantDs }, dsLabel(d)))) : null;
     const colId = uid("simcol");
     const colSel = real ? el("select", { id: colId, "data-testid": "sim-column" }) : null;
     const colB = real ? el("select", { id: colId + "b", "data-testid": "sim-column-x" }) : null;
@@ -158,12 +158,17 @@ async function renderLab(root) {
     const runBtn = el("button", { class: "btn primary", type: "submit", "data-testid": "run-sim" }, real ? "Run simulation on this data" : "Run simulation");
     const isPairs = () => simSel.value === "pairs_tester";
     let colsReady = !real;
+    let numericCols = [];
+    const adj = el("p", { class: "hint muted", "data-testid": "adj-note" });
+    // Which "simulation on real data" parameters each paper-trading rule reads.
+    const RULE_PARAMS = { fast: ["sma_cross"], slow: ["sma_cross"], lookback: ["momentum", "mean_reversion"], z_entry: ["mean_reversion"] };
     let busy = false;
     function refreshState() {
       let b = "";
       if (real && !colsReady) b = "Loading columns...";
       else if (real && isPairs() && !(colSel.value && colB.value && colSel.value !== colB.value)) b = "Choose two different columns (Y and X legs).";
-      else if (real && !isPairs() && !colSel.value) b = "Choose a column.";
+      else if (real && !isPairs() && !colSel.value) b = numericCols.length ? "Choose a column." : NO_NUMERIC;
+      adj.textContent = real && colSel.value ? adjNote(numericCols, colSel.value) : "";
       why.textContent = b;
       if (!busy) runBtn.disabled = !!b;
     }
@@ -184,6 +189,7 @@ async function renderLab(root) {
       colField.querySelector("label").textContent = isPairs() ? "Y leg column" : "Column";
       datasetInfo(dsSel.value).then(({ numeric }) => {
         if (mine !== colReq) return;
+        numericCols = numeric;
         const opt = (sel, pre) => sel.replaceChildren(
           ...(pre ? [] : [el("option", { value: "" }, "Choose a column...")]),
           ...numeric.map((c) => el("option", { value: c, selected: c === pre }, c)));
@@ -202,8 +208,21 @@ async function renderLab(root) {
       clear(out);
       const s = list.find((x) => x.id === simSel.value);
       // "seed" has its own field above; y / x are chosen as the leg columns for the pairs tester.
-      pf = paramFields((s.params || []).filter((p) => p.name !== "seed" && !(s.id === "pairs_tester" && (p.name === "y" || p.name === "x"))));
+      // Without a dataset, the settings that only describe how to read one are left out (server defaults apply).
+      const datasetOnly = (p) => !real && (p.name === "input_kind" || (p.name === "periods_per_year" && (s.params || []).some((x) => x.name === "input_kind")));
+      pf = paramFields((s.params || []).filter((p) => p.name !== "seed" && !datasetOnly(p) && !(s.id === "pairs_tester" && (p.name === "y" || p.name === "x"))));
       paramsHost.append(...pf.nodes);
+      const rule = pf.control("rule");
+      if (rule && rule.p.choices && rule.p.choices.includes("mean_reversion")) {
+        const syncRule = () => {
+          for (const [name, rules] of Object.entries(RULE_PARAMS)) {
+            const c = pf.control(name);
+            if (c) c.node.hidden = !rules.includes(rule.input.value);
+          }
+        };
+        rule.input.addEventListener("change", syncRule);
+        syncRule();
+      }
     }
     simSel.addEventListener("change", () => { drawParams(); drawPanel(); });
     if (dsSel) dsSel.addEventListener("change", drawPanel);
@@ -236,6 +255,7 @@ async function renderLab(root) {
         out.append(saveControl({ kind: "simulation", request: body, response: r }));
         renderResult(out, r.result, { watermark: marks });
         out.append(provenanceBlock(r.provenance));
+        focusResult(out.querySelector("[data-testid=result-banner]"), runBtn);
       } catch (err) {
         clear(out);
         out.append(errorBox(err), errorHint(err) || "");
@@ -245,7 +265,7 @@ async function renderLab(root) {
       }
     } },
       el("div", { class: "row" }, field("Simulator", simSel, "sim-select"), field("Seed", seed, seedId), dsSel ? field("Dataset", dsSel, dsId) : null, colField, colBField),
-      dataPanel, paramsHost, el("div", { class: "row run-row" }, runBtn, why));
+      dataPanel, adj, paramsHost, el("div", { class: "row run-row" }, runBtn, why));
     form.addEventListener("change", refreshState);
     card.append(form);
   }

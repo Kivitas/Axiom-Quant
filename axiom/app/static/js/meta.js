@@ -13,7 +13,7 @@ export const familyOf = (id) => FAMILIES.find(([, f]) => f(id))[0];
 
 const LABELS = {
   input_kind: "Column holds", periods_per_year: "Periods per year", acf_lags: "ACF lags", lam: "EWMA decay (lambda)", dist: "Innovation distribution",
-  horizon: "Horizon (bars)", seed: "Random seed", n_regimes: "Regimes", n_starts: "EM starts", p: "Tail probability", method: "Method",
+  seed: "Random seed", n_regimes: "Regimes", n_starts: "EM starts", p: "Tail probability", method: "Method",
   window: "Window (bars)", step: "Refit every (bars)", threshold_quantile: "Threshold quantile", tail: "Tail", holdout: "Hold-out (bars)",
   log: "Use log values", train_fraction: "Training fraction", cov: "Covariance estimator", cov_method: "Covariance estimator", rf: "Risk-free rate (annual)",
   n_points: "Frontier points", weights: "Weights (JSON)", market_weights: "Market weights (JSON)", views: "Views (JSON)", shocks: "Shocks (JSON)",
@@ -31,7 +31,12 @@ const LABELS = {
   mom_lookback: "Momentum lookback", vol_target: "Volatility target (annual)", vol_window: "Volatility window", max_leverage: "Max leverage",
   rebalance_band: "Rebalance band", n_paths: "Paths", n_steps: "Time steps", sigma: "Volatility sigma", mu: "Drift / rate mu", T: "Horizon T (years)",
 };
-export function labelFor(name) {
+export function labelFor(name, description = "") {
+  // "horizon" means years, periods or bars depending on the tool; the server's description says which.
+  if (name === "horizon") {
+    const unit = /year/i.test(description) ? "years" : /period/i.test(description) ? "periods" : "bars";
+    return "Horizon (" + unit + ")";
+  }
   if (LABELS[name]) return LABELS[name];
   const s = String(name).replace(/_/g, " ");
   return s.length <= 2 ? s : s.charAt(0).toUpperCase() + s.slice(1);
@@ -68,6 +73,9 @@ export function rulesFor(p) {
 const NAMES = {
   sma: "SMA", ema: "EMA", wma: "WMA", rsi: "RSI", macd: "MACD", bollinger: "Bollinger bands", atr: "ATR", stochastic: "Stochastic", adx: "ADX",
   donchian: "Donchian channel", vwap: "VWAP", obv: "On-balance volume", rolling_vol: "Rolling volatility",
+  buy_hold: "Buy and hold", sma_cross: "SMA crossover", ema_cross: "EMA crossover", macd_cross: "MACD signal-line cross",
+  rsi_reversion: "RSI mean reversion", bollinger_reversion: "Bollinger mean reversion", donchian_breakout: "Donchian channel breakout",
+  momentum: "Momentum", mean_reversion: "Mean reversion", vol_target: "Volatility targeting",
   full_stock: "Full stock", quick: "Quick", risk_focus: "Risk focus",
 };
 export const niceName = (id) => NAMES[id] || labelFor(id);

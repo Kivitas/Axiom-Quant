@@ -1,8 +1,9 @@
 import { api, getJSON, sendJSON } from "./api.js";
 import { store, refresh } from "./store.js";
-import { el, clear, errorBox, provBadge, provDetail, field, uid, fmtNum, emptyState } from "./ui.js";
+import { el, clear, errorBox, focusData, shortTime, provBadge, provDetail, field, uid, fmtNum, emptyState } from "./ui.js";
 import { watchlistCard } from "./watchlists.js";
 import { forgetColumns } from "./forms.js";
+import { datasetInfo, adjNote, pickPriceColumn, NO_NUMERIC } from "./columns.js";
 import { confirmAction } from "./save.js";
 
 const PAGE = 25;
@@ -234,6 +235,7 @@ function providerCard(p, rerender) {
         rerender();
       } catch (err) {
         result.append(errorBox(err));
+        if (err.type === "MissingApiKeyError" && !p.key_present) result.append(el("div", { class: "hint muted", "data-testid": "key-hint" }, "Paste your key into the API key field on this card, save it, then fetch again."));
       } finally {
         applyCaps();
       }
@@ -381,10 +383,28 @@ function tradingViewCard() {
   return host;
 }
 
+// What was detected in an upload: column types, and anything that would make later steps fail or mislead.
+function uploadSummary({ all, numeric, bad, dated }, warnings) {
+  const lines = [el("div", null, "Numeric columns: " + (numeric.join(", ") || "none") + ". Other (dates or text): " + (all.filter((c) => !numeric.includes(c)).join(", ") || "none") + ".")];
+  const warn = (t) => lines.push(el("div", { class: "warn" }, t));
+  // The server's warnings are authoritative; the client-side detection covers servers that send none.
+  if (Array.isArray(warnings)) warnings.forEach(warn);
+  else {
+    if (!numeric.length) warn(NO_NUMERIC);
+    if (!dated) warn("No date or time column was recognised: rows are used in file order.");
+    for (const b of bad) warn("Column '" + b.name + "' is read as text because of cells such as " + b.hits.map((h) => "'" + h.value + "' (row " + h.row + ")").join(", ") + "." + (b.separators ? " Remove thousands separators and upload again." : ""));
+  }
+  const adj = adjNote(numeric, pickPriceColumn(numeric));
+  if (adj) warn(adj + " Choose the adjusted column in the Column control.");
+  return el("div", { "data-testid": "upload-summary" }, lines);
+}
+
 function uploadCard(rerender) {
-  const input = el("input", { type: "file", accept: ".csv,.parquet,.xlsx,.xls", class: "sr-only", id: "file-input", "data-testid": "file-input", tabindex: "-1", "aria-label": "Choose a data file" });
+  const input = el("input", { type: "file", accept: ".csv,.parquet,.xlsx", class: "sr-only", id: "file-input", "data-testid": "file-input", tabindex: "-1", "aria-label": "Choose a data file" });
   const sheet = el("input", { type: "text", id: "sheet-input", placeholder: "Excel sheet name (optional)", autocomplete: "off" });
   const out = el("div", { "aria-live": "polite" });
+  const order = el("select", { id: "date-order", "data-testid": "date-order" },
+    [["", "Auto"], ["dmy", "Day first"], ["mdy", "Month first"]].map(([v, l]) => el("option", { value: v }, l)));
   const zone = el(
     "div",
     { class: "dropzone", tabindex: 0, role: "button", "data-testid": "dropzone", "aria-label": "Upload a file: drop a CSV, Parquet or Excel file here, or press Enter to choose" },
@@ -396,22 +416,38 @@ function uploadCard(rerender) {
     const fd = new FormData();
     fd.append("file", file);
     if (sheet.value.trim()) fd.append("sheet", sheet.value.trim());
+    if (order.value) fd.append("date_order", order.value);
     out.append(el("div", { class: "notice" }, "Uploading " + file.name + "..."));
     try {
       const r = await api("/api/uploads", { method: "POST", body: fd });
       clear(out);
       const prov0 = Array.isArray(r.provenance) ? r.provenance[0] : r.provenance;
-      const tr = (prov0 && prov0.transformations) || [];
-      flash = el("div", { class: "notice", role: "status", "data-testid": "flash" },
+      // Warnings are listed separately below, so not repeated here.
+      const tr = ((prov0 && prov0.transformations) || []).filter((t) => !(Array.isArray(r.warnings) && t.startsWith("WARNING:")));
+      const same = store.datasets.filter((d) => d.id !== r.dataset_id && [].concat(d.provenance)[0]?.sha256 === prov0?.sha256);
+      let summary = null;
+      try {
+        summary = uploadSummary(await datasetInfo(r.dataset_id), r.warnings);
+      } catch (_) {}
+      flash = el("div", { class: "notice", role: "status", tabindex: "-1", "data-testid": "flash" },
         "Uploaded " + file.name + " as dataset " + r.dataset_id + ". ", provBadge(prov0),
         " ", el("a", { href: "#/chart?ds=" + encodeURIComponent(r.dataset_id) }, "Open in Chart"),
         " | ", el("a", { href: "#/analyses?ds=" + encodeURIComponent(r.dataset_id) + "&bundle=1" }, "Full Tearsheet"),
-        el("div", { class: "muted" }, tr.length ? "Transformations applied: " + tr.join("; ") : "No transformations applied."));
+        el("div", { class: "muted" }, tr.length ? "Transformations applied: " + tr.join("; ") : "No transformations applied."),
+        summary,
+        same.length ? el("div", { class: "warn", "data-testid": "duplicate-upload" }, "The identical file was already loaded as " + same.map((d) => d.id).join(", ") + ". Delete one if this was not intended.") : null);
+      const done = flash;
       await refresh();
-      rerender();
+      await rerender();
+      done.focus();
     } catch (err) {
       clear(out);
       out.append(errorBox(err));
+      if (/date_order|date order/i.test(err.message)) {
+        out.append(el("div", { class: "hint", "data-testid": "date-order-hint" }, "Set \"Date order\" above to Day first or Month first, then retry. "),
+          el("button", { class: "btn small", type: "button", "data-testid": "retry-upload", onclick: () => send(file) }, "Retry " + file.name));
+        order.focus();
+      }
     }
   }
   zone.addEventListener("click", () => input.click());
@@ -438,7 +474,8 @@ function uploadCard(rerender) {
   });
   return el("section", { class: "card", "aria-label": "Upload" },
     el("h2", null, "Upload a file"), el("div", { style: "height:10px" }), zone, input,
-    el("div", { style: "height:10px" }), field("Sheet (Excel only)", sheet, "sheet-input"), out);
+    el("div", { style: "height:10px" }), el("div", { class: "row" }, field("Date order", order, "date-order"), field("Sheet (Excel only)", sheet, "sheet-input")),
+    el("p", { class: "muted hint" }, "Auto reads ISO and unambiguous dates. Set the order for dates like 03/04/2021."), out);
 }
 
 async function viewRaw(host, ds, offset = 0) {
@@ -486,8 +523,14 @@ function datasetTable(rerender) {
   const tb = el("tbody");
   for (const d of store.datasets) {
     const p = (d.provenance && (Array.isArray(d.provenance) ? d.provenance[0] : d.provenance)) || null;
+    const flags = el("div");
+    datasetInfo(d.id).then(({ numeric }) => {
+      if (!numeric.length) flags.append(el("span", { class: "badge off", "data-testid": "no-numeric", title: NO_NUMERIC }, "no numeric column"));
+      else if (adjNote(numeric, pickPriceColumn(numeric))) flags.append(el("span", { class: "badge off", title: adjNote(numeric, "close") }, "has adjusted close"));
+    }).catch(() => {});
     tb.append(el("tr", { "data-dataset": d.id },
-      el("td", { "data-label": "Dataset" }, el("strong", null, d.label), el("div", { class: "muted mono", style: "font-size:12px" }, d.id)),
+      el("td", { "data-label": "Dataset" }, el("strong", null, d.label), el("div", { class: "muted mono", style: "font-size:12px" }, d.id),
+        d.first_bar ? el("div", { class: "muted", style: "font-size:12px" }, shortTime(d.first_bar).slice(0, 10) + " to " + shortTime(d.last_bar).slice(0, 10)) : null, flags),
       el("td", { "data-label": "Kind" }, d.kind),
       el("td", { "data-label": "Shape", class: "mono" }, d.rows + " x " + d.cols),
       el("td", { "data-label": "Provenance" }, provBadge(p), el("details", { class: "prov" }, el("summary", null, "details"), p ? provDetail(p) : null)),
@@ -522,7 +565,8 @@ export async function render(root) {
   async function paint() {
     clear(root);
     root.append(el("div", { class: "page-head" }, el("div", null, el("h1", null, "Data"),
-      el("p", null, "Data enters only from a provider using your own API key, or from a file you upload."))));
+      el("p", null, "Data enters only from a provider using your own API key, or from a file you upload. Datasets are held in memory: restarting the server clears them.")),
+      store.datasets.length ? el("button", { class: "btn", type: "button", "data-testid": "jump-upload", onclick: () => focusData("upload") }, "Upload a file") : null));
     if (store.error) root.append(errorBox(store.error));
     if (flash) { root.append(flash); flash = null; }
     const ordered = [...store.providers].sort((a, b) => Number(!!b.key_present) - Number(!!a.key_present));

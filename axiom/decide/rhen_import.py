@@ -26,7 +26,7 @@ class RhenNotAvailableError(ImportError):
 def rhen_path():
     if not (RHEN_ROOT / "rhen").is_dir():
         raise RhenNotAvailableError(
-            f"RHEN submodule not found at {RHEN_ROOT}; run `git submodule update --init third_party/rhen`"
+            f"RHEN submodule not found at {RHEN_ROOT}; in a source checkout (not available from an installed package) run `git submodule update --init third_party/rhen`"
         )
     sys.path.insert(0, str(RHEN_ROOT))
     try:

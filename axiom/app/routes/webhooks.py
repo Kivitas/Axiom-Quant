@@ -39,7 +39,7 @@ def router(state: AppState) -> APIRouter:
     @r.post("/api/webhooks/tradingview/token")
     def set_tv_webhook_token(body: dict[str, Any] = BODY):
         tok = body.get("token")
-        if not isinstance(tok, str) or len(tok.strip()) < 16 or not KEY_OK.match(tok.strip()):
+        if not isinstance(tok, str) or len(tok.strip()) < 16 or not KEY_OK.fullmatch(tok.strip()):
             raise ApiError(422, "InvalidInput", "token must be 16-512 printable non-space characters")
         state.keys.set(TV_WEBHOOK_KEY, tok.strip())
         return json_reply(200, {"enabled": True})

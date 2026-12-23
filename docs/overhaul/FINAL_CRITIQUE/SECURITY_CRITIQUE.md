@@ -71,3 +71,18 @@ This is a bounded review, not a statement that the app is secure. No code was ch
 - CPU cost of each analysis, simulator, replay and report at its limits; disk growth from many saves or reports.
 - XML expansion inside xlsx; the Rust engine; code outside the app and provider layers.
 - Hand-edited save or report files (report section `index` is written to HTML unescaped; the export CSP blocks scripts when honoured).
+
+## Resolution (2026-12-23, server side)
+
+Tests: `tests/test_overhaul_critique_server.py`.
+
+- CS-01 fixed: xlsx text is counted per cell (shared strings repeat) and capped at 50 MB before pandas reads the file; the dataset budget is checked before hashing; the hash is streamed; long preview cells are cut and say so. openpyxl still loads the unique shared-string table itself (capped at 100 MB unzipped).
+- CS-02 fixed: nested columns, oversized fixed-width binary and `DELTA_BYTE_ARRAY` encoding are refused from the footer, before decoding.
+- CS-03 fixed: uploads take one of 2 slots; indicators, resample, compare, replay start and saves share the 3 compute slots.
+- CS-04 fixed as a safeguard, not as authentication: proxy headers with a loopback `Host` get 403 except on the webhook path (`AXIOM_ALLOW_FORWARDED=1` opts out). A raw TCP forward adds no headers and is still not detected.
+- CS-05 fixed: `Bearer` / `Basic` / `Token` values are redacted.
+- CS-06 fixed: every position of every column is searched.
+- CS-07 partly fixed: a `pip-audit` CI job was added (not run here). Actions are NOT pinned to SHAs (they could not be looked up and verified offline) and there is NO constraints file (the local environment's versions do not all install on the 3.10 matrix entry).
+- CS-08 fixed: `openpyxl>=3.1` and `defusedxml>=0.7` declared (defusedxml is not installed in the local environment), `.xls` dropped on the server; `static/js/data.js` still lists `.xls` in its file picker (UI).
+- CS-09 fixed: the whole request body must arrive within 60 s (408); at most 16 requests wait for a slot, without holding threads.
+- CS-10 fixed: duplicate `Origin` / `Sec-Fetch-Site` refused; id patterns use `fullmatch`.

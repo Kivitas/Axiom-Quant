@@ -26,7 +26,7 @@ import numpy as np
 import pandas as pd
 
 import axiom
-from axiom.app import branding, indicators, saves
+from axiom.app import branding, indicators, limits, saves
 from axiom.app.kernel import CODE_VERSION, clean, dataset_provenance, date_index, series_block, table_block
 from axiom.app.saves import SAVE_MARKER, _atomic_write, axiom_home, esc, md_block, md_text, safe_result
 from axiom.app.serialization import preview_rows
@@ -105,7 +105,7 @@ def annotations_dir() -> Any:
 
 
 def _ann_path(sha: Any) -> Any:
-    if not isinstance(sha, str) or not SHA_RE.match(sha):
+    if not isinstance(sha, str) or not SHA_RE.fullmatch(sha):
         raise InvalidInputError("sha256 must be 64 lowercase hex characters (the dataset's provenance sha256)")
     root = annotations_dir().resolve()
     p = (root / f"{sha}.json").resolve()
@@ -128,7 +128,7 @@ def validate_annotations(items: Any) -> list[dict[str, Any]]:
         if extra:
             raise InvalidInputError(f"{where}: unknown field(s) {', '.join(map(str, extra))}")
         aid, typ = a.get("id"), a.get("type")
-        if not isinstance(aid, str) or not ANN_ID_RE.match(aid):
+        if not isinstance(aid, str) or not ANN_ID_RE.fullmatch(aid):
             raise InvalidInputError(f"{where}: id must match [A-Za-z0-9_-]{{1,40}}")
         if aid in seen:
             raise InvalidInputError(f"{where}: duplicate id {aid!r}")
@@ -143,7 +143,7 @@ def validate_annotations(items: Any) -> list[dict[str, Any]]:
             if not isinstance(q, dict) or set(q) != {"t", "p"}:
                 raise InvalidInputError(f"{where}: each point is {{t, p}}")
             t, p = q["t"], q["p"]
-            if not isinstance(t, str) or not ANN_T_RE.match(t):
+            if not isinstance(t, str) or not ANN_T_RE.fullmatch(t):
                 raise InvalidInputError(f"{where}: point t must be a date/time label (letters, digits, - : . + space; max 40)")
             if isinstance(p, bool) or not isinstance(p, (int, float)) or not math.isfinite(float(p)) or abs(float(p)) > 1e15:
                 raise InvalidInputError(f"{where}: point p must be a finite number")
@@ -185,9 +185,10 @@ def put_annotations(sha: str, items: Any) -> dict[str, Any]:
 
 def delete_annotations(sha: str) -> dict[str, Any]:
     p = _ann_path(sha)
-    existed = p.exists()
-    if existed:
-        p.unlink()
+    with _STORE_LOCK:
+        existed = p.exists()
+        if existed:
+            p.unlink()
     return {"deleted": sha, "existed": existed}
 
 
@@ -205,7 +206,7 @@ def watchlists_dir() -> Any:
 
 
 def _wl_path(wid: Any) -> Any:
-    if not isinstance(wid, str) or not WL_ID_RE.match(wid):
+    if not isinstance(wid, str) or not WL_ID_RE.fullmatch(wid):
         raise InvalidInputError("invalid watchlist id")
     root = watchlists_dir().resolve()
     p = (root / f"{wid}.json").resolve()
@@ -229,7 +230,7 @@ def validate_items(items: Any) -> list[dict[str, Any]]:
         prov, sym, ac = it.get("provider"), it.get("symbol"), it.get("asset_class")
         if not isinstance(prov, str) or prov not in PROVIDERS:
             raise InvalidInputError(f"{where}: provider must be one of {sorted(PROVIDERS)}")
-        if not isinstance(sym, str) or not WL_SYMBOL_RE.match(sym.strip()):
+        if not isinstance(sym, str) or not WL_SYMBOL_RE.fullmatch(sym.strip()):
             raise InvalidInputError(f"{where}: symbol must be 1-64 characters of letters, digits and . _ ^ : / = + - space")
         if ac is not None and not isinstance(ac, str):
             raise InvalidInputError(f"{where}: asset_class must be one of {list(WL_CLASSES)} or empty")
@@ -250,7 +251,7 @@ def list_watchlists() -> list[dict[str, Any]]:
     out = []
     if d.is_dir():
         for p in d.glob("*.json"):
-            if not WL_ID_RE.match(p.stem):
+            if not WL_ID_RE.fullmatch(p.stem):
                 continue
             try:
                 w = json.loads(p.read_text(encoding="utf-8"))
@@ -301,9 +302,10 @@ def update_watchlist(wid: str, body: Any) -> dict[str, Any]:
 
 def delete_watchlist(wid: str) -> dict[str, Any]:
     p = _wl_path(wid)
-    if not p.exists():
-        raise NotFoundError(wid)
-    p.unlink()
+    with _STORE_LOCK:
+        if not p.exists():
+            raise NotFoundError(wid)
+        p.unlink()
     return {"deleted": wid}
 
 
@@ -427,6 +429,7 @@ def compare(state: AppState, body: Any) -> dict[str, Any]:
         if not isinstance(it, dict) or not isinstance(it.get("dataset_id"), str):
             raise InvalidInputError("each item needs a dataset_id")
         res = indicators.load_bars(state, {"dataset_id": it["dataset_id"], "column": it.get("column")})
+        limits.check_size("compare", len(res.frame), 1, {}, False)
         if not res.has_dates:
             raise InvalidInputError(f"dataset {it['dataset_id']} has no dates: comparing needs dated data (rows are matched by timestamp)")
         key = (it["dataset_id"], res.names[0])
@@ -507,12 +510,15 @@ MAX_REPORT_BYTES = 30 * 1024 * 1024
 RP_FORMATS = {"json": "application/json", "md": "text/markdown; charset=utf-8", "html": "text/html; charset=utf-8"}
 
 
+MAX_REPORTS = 200
+
+
 def reports_dir() -> Any:
     return axiom_home() / "reports"
 
 
 def _rp_path(rid: Any) -> Any:
-    if not isinstance(rid, str) or not RP_ID_RE.match(rid):
+    if not isinstance(rid, str) or not RP_ID_RE.fullmatch(rid):
         raise InvalidInputError("invalid report id")
     root = reports_dir().resolve()
     p = (root / f"{rid}.json").resolve()
@@ -571,7 +577,11 @@ def create_report(body: Any) -> dict[str, Any]:
            "simulation_sections": sims,
            "raw_data": "No raw provider rows are included: each section carries derived results only.",
            "not_a_dataset": "A report is never data and can never be loaded as a dataset."}
-    _write_json(_rp_path(rid), rep, MAX_REPORT_BYTES)
+    with _STORE_LOCK:
+        d = reports_dir()
+        if d.is_dir() and sum(1 for _ in d.glob("*.json")) >= MAX_REPORTS:
+            raise InvalidInputError(f"too many reports (max {MAX_REPORTS}); delete some first")
+        _write_json(_rp_path(rid), rep, MAX_REPORT_BYTES)
     return {"report_id": rid, "created_at": rep["created_at"], "sections": len(sections)}
 
 
@@ -588,7 +598,7 @@ def list_reports() -> list[dict[str, Any]]:
     out = []
     if d.is_dir():
         for p in d.glob("*.json"):
-            if not RP_ID_RE.match(p.stem):
+            if not RP_ID_RE.fullmatch(p.stem):
                 continue
             try:
                 r = json.loads(p.read_text(encoding="utf-8"))

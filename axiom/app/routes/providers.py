@@ -65,11 +65,11 @@ def router(state: AppState) -> APIRouter:
         key_clean = key.strip() if isinstance(key, str) else None
         sec_clean = sec.strip() if isinstance(sec, str) else None
         if key_clean is not None and key_clean != "":
-            if not KEY_OK.match(key_clean):
+            if not KEY_OK.fullmatch(key_clean):
                 raise ApiError(422, "InvalidInput", "key must be a non-empty string of printable characters without spaces (max 512)")
         elif not (has_sec and state.keys.get(name) or (has_sec and getattr(PROVIDERS[name], "env_var_secondary", None))):
             raise ApiError(422, "InvalidInput", "key must be a non-empty string of printable characters without spaces (max 512)")
-        if has_sec and (sec_clean is None or not KEY_OK.match(sec_clean)):
+        if has_sec and (sec_clean is None or not KEY_OK.fullmatch(sec_clean)):
             raise ApiError(422, "InvalidInput", "secret must be a non-empty string of printable characters without spaces (max 512)")
         if key_clean:
             state.keys.set(name, key_clean)
@@ -102,7 +102,7 @@ def router(state: AppState) -> APIRouter:
         for k, v in extra.items():
             if k in _RESERVED_PARAMS:
                 raise ApiError(422, "InvalidInput", f"parameter name {k!r} is reserved; give it at the top level")
-            if not isinstance(k, str) or not _PARAM_NAME.match(k) or _SECRETISH.search(k):
+            if not isinstance(k, str) or not _PARAM_NAME.fullmatch(k) or _SECRETISH.search(k):
                 raise ApiError(422, "InvalidInput", f"parameter name {k!r} is not allowed (keys are never sent as parameters)")
             if not isinstance(v, (str, int, float, bool)) or (isinstance(v, str) and len(v) > 200):
                 raise ApiError(422, "InvalidInput", f"parameter {k!r} must be a short string, number or boolean")
@@ -113,7 +113,7 @@ def router(state: AppState) -> APIRouter:
             v = body.get(k)
             if v is None or v == "":
                 continue
-            if not isinstance(v, str) or not _TOKEN.match(v):
+            if not isinstance(v, str) or not _TOKEN.fullmatch(v):
                 raise ApiError(422, "InvalidInput", f"{k} must be a short string")
             if k in extra:
                 raise ApiError(422, "InvalidInput", f"give {k} at the top level, not inside params")
@@ -211,7 +211,7 @@ def router(state: AppState) -> APIRouter:
         _provider_name(name)
         if not q.strip():
             raise ApiError(422, "InvalidInput", "q (search text) is required")
-        if asset_class is not None and not _TOKEN.match(asset_class):
+        if asset_class is not None and not _TOKEN.fullmatch(asset_class):
             raise ApiError(422, "InvalidInput", "asset_class must be a short string")
         with provider_slot():
             rows, pv = state.provider(name).search_result(q.strip(), asset_class or None)  # provider's own endpoint only

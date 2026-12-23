@@ -57,6 +57,7 @@ export function shortHash(h) {
 
 const HINTS = [
   [/column .* is not numeric/i, "Pick a numeric column."],
+  [/numeric columns: \[\]/i, "This dataset has no numeric column. Remove thousands separators or text from the price cells and load it again."],
   [/at least two column/i, "Select two or more columns above."],
   [/choose a column/i, "Select a column above."],
   [/no dataset|not found/i, "Datasets are kept in memory and ids reset when the server restarts. Load the file or series again."],
@@ -110,7 +111,7 @@ export function provBadge(p) {
     return el(
       "span",
       { class: "badge provider", title: "provider data" },
-      [p.provider, p.endpoint, p.retrieved_at, "sha " + shortHash(p.sha256)].filter(Boolean).join(" | "),
+      [p.provider, p.endpoint, shortTime(p.retrieved_at), "sha " + shortHash(p.sha256)].filter(Boolean).join(" | "),
     );
   }
   if (p.kind === "upload") {
@@ -118,7 +119,7 @@ export function provBadge(p) {
     return el(
       "span",
       { class: "badge upload", title: "uploaded file" },
-      [p.filename, "sha " + shortHash(p.sha256), p.uploaded_at, tr + " transformation(s)"].join(" | "),
+      [p.filename, "sha " + shortHash(p.sha256), shortTime(p.uploaded_at), tr + " transformation(s)"].join(" | "),
     );
   }
   if (p.kind === "derived") {
@@ -162,4 +163,39 @@ let seq = 0;
 export function uid(prefix) {
   seq += 1;
   return prefix + "-" + seq;
+}
+
+// "2024-01-02T10:11:12.123456+00:00" -> "2024-01-02 10:11 UTC". The full value stays in titles and Details.
+export function shortTime(t) {
+  const s = String(t || "");
+  const m = s.match(/^(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d)(?::\d\d(?:\.\d+)?)?(Z|\+00:00)?$/);
+  return m ? m[1] + " " + m[2] + (m[3] ? " UTC" : "") : s;
+}
+
+// Selector text for a dataset: enough to tell two uploads of the same file apart.
+export function dsLabel(d) {
+  const day = (t) => String(t).slice(0, 10);
+  return d.label + " (" + d.id + ") | " + d.rows + " rows" + (d.first_bar ? ", " + day(d.first_bar) + " to " + day(d.last_bar) : "");
+}
+
+// After a run disables the focused button, focus would fall back to <body>: move it to the result instead.
+export function focusResult(node, button) {
+  const a = document.activeElement;
+  if (!node || (a && a !== document.body && a !== button)) return;
+  node.tabIndex = -1;
+  node.focus({ preventScroll: true });
+  node.scrollIntoView({ block: "nearest" });
+}
+
+// Jump buttons for long stacked results. Buttons, not fragment links: the URL hash belongs to the router.
+export function sectionIndex(items) {
+  if (items.length < 2) return null;
+  return el("nav", { class: "row section-index", "aria-label": "Sections", "data-testid": "section-index" },
+    el("span", { class: "muted" }, "Jump to:"),
+    items.map(([title, node]) => el("button", { class: "btn small", type: "button", onclick: () => {
+      node.open = true;
+      node.scrollIntoView({ block: "start" });
+      const s = node.querySelector("summary");
+      if (s) s.focus({ preventScroll: true });
+    } }, title)));
 }

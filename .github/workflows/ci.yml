@@ -32,7 +32,7 @@ jobs:
       - name: Run non-browser tests
         env:
           OMP_NUM_THREADS: "1"
-        run: pytest -n auto -m "not slow" --ignore-glob='tests/test_app_e2e*' --ignore-glob='tests/test_app_frontend*' --ignore=tests/test_overhaul_backend_browser.py
+        run: pytest -n auto --timeout=300 -m "not slow" --ignore-glob='tests/test_app_e2e*' --ignore-glob='tests/test_app_frontend*' --ignore=tests/test_overhaul_backend_browser.py
       - name: Verify papers build (no LaTeX compile)
         if: matrix.python == '3.12'
         run: PYTHONPATH=. python scripts/build_papers.py --no-compile
@@ -56,7 +56,7 @@ jobs:
       - name: Run browser tests (a missing browser fails, it does not skip)
         env:
           AXIOM_REQUIRE_BROWSER: "1"
-        run: pytest tests/test_app_e2e*.py tests/test_app_frontend*.py tests/test_overhaul_backend_browser.py
+        run: pytest --timeout=300 tests/test_app_e2e*.py tests/test_app_frontend*.py tests/test_overhaul_backend_browser.py
 
   slow:
     runs-on: ubuntu-latest
@@ -73,12 +73,29 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: pip install -e ".[dev,verify,app,quantum]"
       - name: Run slow tests
-        run: pytest -m slow
+        run: pytest --timeout=1800 -m slow
       - name: Loom model checking
         working-directory: engine
         env:
           RUSTFLAGS: "--cfg loom"
         run: cargo test --release --test loom_queues
+
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check installed dependencies for known vulnerabilities
+        run: |
+          python -m venv /tmp/audit
+          /tmp/audit/bin/pip install --upgrade pip
+          /tmp/audit/bin/pip install ".[app]" pip-audit
+          /tmp/audit/bin/pip-audit --skip-editable
 
   wheel:
     runs-on: ubuntu-latest
@@ -128,7 +145,7 @@ jobs:
           OMP_NUM_THREADS: "1"
           HF_HUB_OFFLINE: "1"
         run: |
-          pytest tests/test_arlo_head.py tests/test_audit_fixes_econ.py tests/test_bayes_dsge.py \
+          pytest --timeout=600 tests/test_arlo_head.py tests/test_audit_fixes_app.py tests/test_audit_fixes_econ.py tests/test_bayes_dsge.py \
             tests/test_decide_data.py tests/test_decision_pipeline.py tests/test_fisher_geometry.py \
             tests/test_rhen_engine.py tests/test_rhen_import.py tests/test_tda.py \
             tests/test_wasserstein.py tests/test_signatures.py

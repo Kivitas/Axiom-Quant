@@ -1,5 +1,6 @@
 import { sendJSON } from "./api.js";
 import { el, errorBox, field, uid } from "./ui.js";
+import { store } from "./store.js";
 
 // Modal dialog helper (blocks the shell, traps focus, Escape closes, focus returns to the opener).
 export function openDialog({ title, body, actions, labelId = "dlg-title" }) {
@@ -52,13 +53,15 @@ export function confirmAction({ title, message, confirmLabel = "Delete", onConfi
 }
 
 // A "Save" control for any analysis / simulation result. kind: analysis | simulation | strategy_test.
-export function saveControl({ kind, request, response }) {
+export function saveControl({ kind, request, response, name = "", onSaved = null }) {
   const status = el("span", { class: "muted", role: "status", "data-testid": "save-status" });
   const btn = el("button", { class: "btn", type: "button", "data-testid": "save-btn" }, "Save");
   btn.addEventListener("click", () => {
     const tId = uid("save-title");
     const nId = uid("save-notes");
     const titleIn = el("input", { id: tId, type: "text", required: true, maxlength: "200", autocomplete: "off", "data-testid": "save-title" });
+    const ds = store.datasets.find((d) => d.id === (request.dataset_id || (request.datasets && request.datasets[0] && request.datasets[0].dataset_id)));
+    titleIn.value = [name || request.analysis || request.simulator || (request.preset ? "tearsheet " + request.preset : kind.replace("_", " ")), ds && ds.label, new Date().toISOString().slice(0, 10)].filter(Boolean).join(" - ").slice(0, 200);
     const notes = el("textarea", { id: nId, rows: "4", "data-testid": "save-notes" });
     const err = el("div", { "aria-live": "polite" });
     const cancel = el("button", { class: "btn", type: "button" }, "Cancel");
@@ -70,6 +73,7 @@ export function saveControl({ kind, request, response }) {
       el("div", { class: "row end", style: "margin-top:12px" }, cancel, ok));
     const dlg = openDialog({ title: "Save this result", body: form, actions: null, labelId: "save-dlg-title" });
     titleIn.focus();
+    titleIn.select();
     cancel.addEventListener("click", dlg.close);
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -82,6 +86,7 @@ export function saveControl({ kind, request, response }) {
         if (notes.value.trim()) body.notes = notes.value.trim();
         const r = await sendJSON("/api/saves", "POST", body);
         dlg.close();
+        if (onSaved) onSaved();
         status.replaceChildren("Saved as " + r.save_id + ". ", el("a", { href: "#/saved?id=" + encodeURIComponent(r.save_id) }, "Open in Saved"));
       } catch (e2) {
         err.replaceChildren(errorBox(e2));

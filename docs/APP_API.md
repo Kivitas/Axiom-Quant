@@ -110,3 +110,22 @@ when `result.tables/series/text` are malformed.
 `dataset_id, label, columns, rows`; `GET /api/datasets/{id}` also returns `total_rows, offset, limit, dataset`; key `DELETE` returns
 `{key_present, session_key_cleared}` (`key_present` may stay true via environment or keyring); `/api/health` also returns
 `code_version`; an unknown replay session is 422 on `GET` and 200 on `DELETE`.
+
+## Addendum (2026-12-23, after the first critique cycle)
+
+### `POST /api/uploads`
+* Optional form field `date_order` = `dmy` or `mdy` (anything else: 422 `UploadError`). Without it, ISO dates and columns that
+  can only be read one way are parsed automatically; a column that can be read both ways with different results is refused with
+  a 422 `UploadError` whose message names `date_order`. A `date_order` that the data contradicts is refused.
+* The response adds `column_types` (`{name: "numeric"|"date"|"text"|"boolean"|"empty"}`) and `warnings` (strings; also listed
+  in `provenance.transformations` with the prefix `WARNING:`). Thousands separators are removed only when unambiguous, and said.
+* Preview cells over 1000 characters are cut and say so. Parquet nested columns, `DELTA_BYTE_ARRAY` encoding and files with
+  more than 50 MB of expanded text are refused. `.xls` is not supported.
+
+### Limits and refusals
+* Uploads (2 at a time), analyses, bundles, simulations, indicators, resample, compare, replay start and saves (3 at a time)
+  queue for a slot; 503 `Busy` after 30 s or when 16 are already waiting.
+* 422 `DataTooLarge`: simulators, compare and replay use the row caps of analyses; indicators return at most 2,000,000 values;
+  `var_es` with `garch_n` / `fhs` is limited in the number of GARCH refits (raise `step`).
+* 422 `InvalidInput`: at most 500 saved items, 200 reports and 50,000 numeric lists per save.
+* 403 `Forwarded`: proxy headers with a loopback `Host` (see SECURITY.md). 408 `RequestTimeout`: the body took over 60 s.

@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 
 PREVIEW_ROWS = 20
+PREVIEW_CELL_CHARS = 1000
 
 
 def cell(v: Any) -> Any:
@@ -51,4 +52,12 @@ def to_series(df: pd.DataFrame, offset: int = 0, limit: int | None = None) -> di
 
 def preview_rows(df: pd.DataFrame) -> list[dict[str, Any]]:
     sub = df.head(PREVIEW_ROWS)
-    return [{str(c): cell(v) for c, v in row.items()} for row in sub.to_dict(orient="records")]
+    return [{str(c): _preview_cell(v) for c, v in row.items()} for row in sub.to_dict(orient="records")]
+
+
+def _preview_cell(v: Any) -> Any:
+    """A preview only: very long text is cut and marked as such (the stored dataset is unchanged)."""
+    v = cell(v)
+    if isinstance(v, str) and len(v) > PREVIEW_CELL_CHARS:
+        return f"{v[:PREVIEW_CELL_CHARS]}... [truncated for preview: {len(v)} characters]"
+    return v

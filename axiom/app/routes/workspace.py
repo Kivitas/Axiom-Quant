@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter, Query
 
-from axiom.app import extras, saves
+from axiom.app import extras, limits, saves
 from axiom.app.routes.common import BODY, ApiError, download, json_reply
 from axiom.app.state import AppState
 
@@ -16,8 +16,8 @@ def router(state: AppState) -> APIRouter:
 
     # ---- saved research (local files) ----
     @r.post("/api/saves")
-    def create_save(body: dict[str, Any] = BODY):
-        return json_reply(200, saves.create(state, body))
+    async def create_save(body: dict[str, Any] = BODY):
+        return await limits.run_bounded(lambda: json_reply(200, saves.create(state, body)))
 
     @r.get("/api/saves")
     def list_saves():
