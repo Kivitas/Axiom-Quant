@@ -533,7 +533,7 @@ def _section(index: int, sv: dict[str, Any]) -> dict[str, Any]:
     return {
         "index": index, "save_id": sv.get("save_id"), "kind": sv.get("kind"), "title": sv.get("title"), "notes": sv.get("notes", ""),
         "saved_at": sv.get("saved_at"), "code_version": sv.get("code_version"), "request": sv.get("request", {}),
-        "result": sv["response"]["result"],
+        "result": sv["response"]["result"], "sections": sv["response"]["sections"],
         "provenance": sv["provenance"], "notices": sv["notices"], "simulation": sim,
         "watermark": sv.get("watermark"), "watermark_secondary": sv.get("watermark_secondary"), "banner": sv.get("banner"),
         "omitted_raw_data": sv.get("omitted_raw_data", []),
@@ -543,7 +543,9 @@ def _section(index: int, sv: dict[str, Any]) -> dict[str, Any]:
 def _safe_report(r: dict[str, Any]) -> dict[str, Any]:
     keys = ("index", "save_id", "kind", "title", "notes", "saved_at", "code_version", "request", "watermark",
             "watermark_secondary", "banner", "simulation")
-    sections = [{**dict.fromkeys(keys), **s, "result": safe_result(s.get("result")), "provenance": saves._list(s.get("provenance")),
+    sections = [{**dict.fromkeys(keys), **s, "result": safe_result(s.get("result")),
+                 "sections": [{**x, "result": safe_result(x.get("result"))} for x in saves._list(s.get("sections")) if isinstance(x, dict)],
+                 "provenance": saves._list(s.get("provenance")),
                  "notices": saves._list(s.get("notices"))} for s in saves._list(r.get("sections")) if isinstance(s, dict)]
     head = dict.fromkeys(("title", "report_id", "created_at", "axiom_version", "code_version"), "")
     return {**head, **r, "sections": sections, "notices": saves._list(r.get("notices")),
@@ -660,6 +662,7 @@ def report_md(r: dict[str, Any]) -> bytes:
             L += ["```json", json.dumps(p, indent=2, ensure_ascii=False), "```"]
         res = s.get("result") or {}
         L += ["", "**Results:**", ""]
+        L += saves.md_sections(s["sections"])
         for t in res.get("tables", []) or []:
             L += [f"#### {md_text(t.get('title', ''))}", ""]
             cols = [saves._md_cell(c) for c in t.get("columns", [])]
@@ -728,6 +731,7 @@ def report_html(r: dict[str, Any]) -> bytes:
         h.append("<h3>Provenance</h3>" + "".join("<pre>" + esc(json.dumps(p, indent=2, ensure_ascii=False)) + "</pre>" for p in s["provenance"]))
         res = s.get("result") or {}
         h.append("<h3>Results</h3>")
+        h += saves.html_sections(s["sections"], mark)
         for t in res.get("tables", []) or []:
             h.append(f"<h4>{esc(t.get('title', ''))}</h4><table><tr>" + "".join(f"<th>{esc(c)}</th>" for c in t.get("columns", [])) + "</tr>")
             for row in t.get("rows", []):

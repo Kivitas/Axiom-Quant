@@ -311,7 +311,10 @@ def sun_abraham(
 
     X = np.hstack([D_c, D_u, D_t])
     if np.linalg.matrix_rank(X) < X.shape[1]:
-        raise ValueError("cohort x relative-time effects are not identified (collinear design, e.g. a cohort treated in every period)")
+        late = [float(g) for g in groups if g > t_a.max()]
+        hint = (f"; cohort(s) {late} start after the last period, so code those units as never treated (0)" if late
+                else ", e.g. a cohort treated in every period")
+        raise ValueError(f"cohort x relative-time effects are not identified (collinear design{hint})")
     beta, se, _ = _ols_cluster_se(X, y_a, clusters=u_idx)
 
     catt: dict[tuple[float, int], float] = {}
@@ -557,7 +560,9 @@ def mccrary_density_test(x: np.ndarray, cutoff: float = 0.0, n_bins: int | None 
     Histogram with no bin straddling the cutoff (width 2*sd/sqrt(n), or range/``n_bins``), then a triangular-kernel local
     linear fit of the bin heights on each side (empty bins enter as zeros), bandwidth by McCrary's rule of thumb, and the
     asymptotic s.e. of theta = ln f(c+) - ln f(c-).  The rule-of-thumb bandwidth does not undersmooth, so small samples can
-    be somewhat over-sized.
+    be somewhat over-sized.  Discrete running variables are refused.  Under strong skew (for example lognormal data with
+    the cutoff at the median) the rule-of-thumb bandwidth is far too wide and the test can reject almost always with no
+    manipulation: transform such a variable (e.g. take logs, and of the cutoff) first.
     """
     xc = np.asarray(x, dtype=float).ravel() - cutoff
     n = xc.size
@@ -567,6 +572,10 @@ def mccrary_density_test(x: np.ndarray, cutoff: float = 0.0, n_bins: int | None 
     if not (lo < 0 < hi):
         raise ValueError("Observations must fall strictly on both sides of the cutoff")
     bw = float(2.0 * np.std(xc, ddof=1) / np.sqrt(n)) if n_bins is None else (hi - lo) / max(int(n_bins), 8)
+    values = np.unique(xc)
+    if values.size < 0.5 * n and bw < 2.0 * float(np.median(np.diff(values))):
+        raise ValueError("The running variable is discrete at the histogram's resolution (heavy ties); the McCrary test "
+                         "assumes a continuous variable")
     edges = bw * np.arange(np.floor(lo / bw), np.floor(hi / bw) + 2)
     counts, _ = np.histogram(xc, bins=edges)
     centers = 0.5 * (edges[:-1] + edges[1:])

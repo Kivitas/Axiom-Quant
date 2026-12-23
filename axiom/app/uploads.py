@@ -212,6 +212,12 @@ def _parse_by_position(s: pd.Series, column: str, date_order: str | None) -> tup
             raise UploadError(f"column {column!r} has dates whose day/month order cannot be checked, such as {unread.strip()!r}; "
                               "use YYYY-MM-DD or DD/MM/YYYY")
     if not hits:
+        if pd.api.types.is_numeric_dtype(s) and len(present):
+            # Never let pandas read plain numbers as nanoseconds since 1970.
+            unit = "s" if present.between(1e8, 5e9).all() else "ms" if present.between(1e11, 5e12).all() else None
+            if unit is None:
+                raise UploadError(f"column {column!r} could not be parsed as dates: its numbers are not YYYYMMDD or unix time")
+            return pd.to_datetime(s, unit=unit), note + f" (read as unix {unit}, UTC)"
         try:
             return pd.to_datetime(s), note
         except (ValueError, TypeError, OverflowError):
@@ -310,6 +316,22 @@ def _is_tradingview_csv(columns: list[str]) -> bool:
     return "date" not in low and "time" in low and {"open", "high", "low", "close"}.issubset(low)
 
 
+def _secondary_date_column(df: pd.DataFrame, date_order: str | None) -> object | None:
+    """A 'datetime' or 'timestamp' column, if its values really are dates (otherwise it is left as it is)."""
+    for name in ("datetime", "timestamp"):
+        for c in df.columns:
+            if str(c).strip().lower() != name or pd.api.types.is_datetime64_any_dtype(df[c]):
+                continue
+            try:
+                _parse_dates(df[c], str(c), date_order)
+            except UploadError as exc:
+                if "date_order" in str(exc):
+                    raise
+                continue
+            return c
+    return None
+
+
 def parse_upload(
     filename: str,
     content: bytes,
@@ -347,6 +369,8 @@ def parse_upload(
             if dups:
                 raise UploadError("file has duplicate column names: " + ", ".join(dups))
             _check_shape(0, len(header))
+            if len(header) == 1 and ";" in header[0]:
+                raise UploadError("the file looks semicolon-separated; save it with ',' between columns and '.' for decimals")
             nrows = min(MAX_ROWS, MAX_CELLS // max(len(header), 1)) + 1  # read one extra row to detect excess
             df = pd.read_csv(io.BytesIO(content), nrows=nrows)  # default NA tokens only; nothing is filled
             if not isinstance(df.index, pd.RangeIndex):  # pandas took surplus leading fields as row labels
@@ -417,6 +441,8 @@ def parse_upload(
             named = sorted((c for c in df.columns if str(c).lower() == "date"), key=lambda c: c != "date")
             if named and not pd.api.types.is_datetime64_any_dtype(df[named[0]]):
                 date_column = named[0]
+            elif not named:
+                date_column = _secondary_date_column(df, date_order)
     if not tv_mode and date_column is not None:
         if date_column not in df.columns:
             raise UploadError(f"date column {date_column!r} not found; columns are {list(map(str, df.columns))}")
@@ -425,6 +451,13 @@ def parse_upload(
         if sort_by_date:
             df = df.sort_values(date_column, kind="stable").reset_index(drop=True)
             steps.append(f"sorted rows ascending by {date_column!r}")
+        dates = df[date_column].dropna()
+        if not dates.is_monotonic_increasing:
+            if dates.is_monotonic_decreasing:
+                df = df.sort_values(date_column, kind="stable").reset_index(drop=True)
+                steps.append(f"rows were newest first: sorted ascending by {date_column!r}")
+            else:
+                steps.append(f"WARNING: column {date_column!r} is not in date order: sort the file or analyses will refuse it")
         if df[date_column].duplicated().any():
             steps.append(f"WARNING: column {date_column!r} contains duplicate dates (left as is)")
     warnings = _check_text_columns(df, steps)

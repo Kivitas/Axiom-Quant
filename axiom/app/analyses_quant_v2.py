@@ -84,6 +84,15 @@ def _ret_panel(res: Resolved, kind: str, min_rows: int, max_cols: int | None = N
 
 
 # --------------------------------------------------------------------------------------------- Johansen & VECM
+_MC_NULL = {
+    "simulated_lags": "it is simulated at this sample size and lag order with no true short-run dynamics, so strong dynamics in "
+                      "small samples can still distort its size.",
+    "reinsel_ahn": "simulating the lagged null at this size would take too long, so the lag-free null is used with the "
+                   "Reinsel-Ahn (1992) small-sample correction, which is an approximation.",
+    "lag_free": "it is simulated with no lagged differences, which is adequate only for large samples.",
+}
+
+
 def _run_johansen_vecm(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     arr, names, _, notes = _raw_panel(res, 60, max_cols=5)
     n = arr.shape[1]
@@ -128,8 +137,7 @@ def _run_johansen_vecm(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
              [[r, float(mc["trace"][r]), mc["crit5_trace"][r], mc["p_trace"][r]] for r in range(n)]))
         caveats.append("Osterwald-Lenum values (constant case) are asymptotic and assume drifting data; without drift they "
                        "over-reject.  The auto-selected VECM rank and 'rank_used' come from the Monte Carlo test, which does not "
-                       "depend on drift; it is simulated at this sample size and lag order with no true short-run dynamics, so strong "
-                       "dynamics in small samples can still distort its size.")
+                       "depend on drift; " + _MC_NULL[mc["null_method"]])
     else:
         caveats.append("Rank uses asymptotic Osterwald-Lenum 5% values" + (" that assume drifting data" if det == 0 else "")
                        + "; in small samples the actual rejection rate can be well above 5%.")

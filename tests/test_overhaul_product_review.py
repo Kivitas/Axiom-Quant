@@ -1,0 +1,105 @@
+"""Regressions for the second-cycle product and mathematics review (SR-01 to SR-07)."""
+
+import time
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from axiom.app import analyses_pairs, extras, uploads
+from axiom.econometrics.causal import mccrary_density_test, sun_abraham
+
+
+def test_johansen_large_lagged_case_stays_within_budget_and_says_so():
+    Y = np.random.default_rng(0).standard_normal((5000, 5)).cumsum(0)
+    start = time.monotonic()
+    out = analyses_pairs.johansen(Y, 10, lagged_null=True)
+    assert time.monotonic() - start < 60
+    assert out["null_method"] == "reinsel_ahn"
+    # The reported critical value and statistic must give the same decision as the p-value.
+    for stat, crit, pval in zip(out["trace"], out["crit5_trace"], out["p_trace"], strict=True):
+        assert (stat > crit) == (pval < 0.05)
+
+
+def test_johansen_small_lagged_case_still_simulates_the_lagged_null():
+    Y = np.random.default_rng(1).standard_normal((200, 2)).cumsum(0)
+    assert analyses_pairs.johansen(Y, 2, lagged_null=True)["null_method"] == "simulated_lags"
+
+
+def test_report_keeps_bundle_sections():
+    section = {"id": "s", "title": "Tail risk block", "status": "ok",
+               "result": {"tables": [{"title": "VaR table", "columns": ["a"], "rows": [[1.5]]}], "series": [], "text": ["note line"]}}
+    save = {"save_id": "x", "kind": "tearsheet", "title": "T", "saved_at": "now", "code_version": "v", "request": {},
+            "response": {"result": {"tables": [], "series": [], "text": []}, "sections": [section]},
+            "provenance": [], "notices": []}
+    report = {"title": "R", "sections": [extras._section(1, save)]}
+    for body in (extras.report_md(report).decode(), extras.report_html(report).decode()):
+        assert "Tail risk block" in body and "VaR table" in body and "note line" in body
+
+
+def _csv(rows, header="date,close"):
+    return ("\n".join([header, *rows]) + "\n").encode()
+
+
+def _parse(content):
+    return uploads.parse_upload("f.csv", content, auto_date=True)
+
+
+def test_newest_first_file_is_sorted_and_reported():
+    up = _parse(_csv(["2024-01-03,3", "2024-01-02,2", "2024-01-01,1"]))
+    assert up.data["close"].tolist() == [1, 2, 3]
+    assert any("newest first" in s for s in up.provenance.transformations)
+
+
+def test_shuffled_file_is_left_alone_with_a_warning():
+    up = _parse(_csv(["2024-01-02,2", "2024-01-03,3", "2024-01-01,1"]))
+    assert up.data["close"].tolist() == [2, 3, 1]
+    assert any("WARNING" in s and "not in date order" in s for s in up.provenance.transformations)
+
+
+@pytest.mark.parametrize("values", [["1704153600", "1704240000"], ["1704153600000", "1704240000000"]])
+def test_epoch_dates_are_read_in_their_unit(values):
+    up = _parse(_csv([f"{v},{i}" for i, v in enumerate(values)]))
+    assert up.data["date"].tolist() == [pd.Timestamp("2024-01-02"), pd.Timestamp("2024-01-03")]
+
+
+def test_unrecognised_numeric_date_is_refused():
+    with pytest.raises(uploads.UploadError, match="date"):
+        _parse(_csv(["45000,1", "45001,2"]))
+
+
+@pytest.mark.parametrize("name", ["Datetime", "timestamp"])
+def test_common_date_column_names_are_parsed(name):
+    up = _parse(_csv(["2024-01-01,1", "2024-01-02,2"], f"{name},close"))
+    assert pd.api.types.is_datetime64_any_dtype(up.data[name])
+
+
+def test_timestamp_column_that_is_not_dates_stays_usable():
+    up = _parse(_csv(["0,1", "1,2"], "timestamp,close"))
+    assert up.data["timestamp"].tolist() == [0, 1]
+
+
+def test_semicolon_file_is_named_as_the_cause():
+    with pytest.raises(uploads.UploadError, match="semicolon"):
+        _parse(b"date;close\n2024-01-01;1,5\n")
+
+
+@pytest.mark.parametrize("n", [500, 5000])
+def test_mccrary_refuses_a_discrete_running_variable(n):
+    x = np.round(np.random.default_rng(0).normal(50, 10, n))
+    with pytest.raises(ValueError, match="discrete"):
+        mccrary_density_test(x, 50.0)
+
+
+def test_mccrary_still_runs_on_continuous_data():
+    x = np.random.default_rng(0).normal(0, 1, 5000)
+    assert 0 <= mccrary_density_test(x, 0.0)["p_value"] <= 1
+
+
+def test_sun_abraham_names_a_cohort_dated_after_the_panel():
+    unit = np.repeat(np.arange(6), 5)
+    t = np.tile(np.arange(5), 6)
+    cohort = np.repeat([0, 0, 2, 2, 20, 20], 5)
+    y = np.random.default_rng(0).standard_normal(30)
+    with pytest.raises(ValueError, match="after the last period"):
+        sun_abraham(y, unit, t, cohort)

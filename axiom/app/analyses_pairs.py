@@ -488,6 +488,9 @@ def _trace_batch(Y: np.ndarray, p: int = 0) -> np.ndarray:
     return -T * np.log1p(-lam).sum(1)
 
 
+LAGGED_NULL_BUDGET = 3_000_000  # n * k * (k p + 2)^2; about ten seconds of simulation
+
+
 def johansen(Y: np.ndarray, k_ar_diff: int = 1, n_sim: int = 1000, lagged_null: bool = False) -> dict[str, Any]:
     """Johansen (1988, 1991) trace and maximum-eigenvalue tests for the cointegrating rank of the k columns of ``Y`` (levels).
 
@@ -497,7 +500,9 @@ def johansen(Y: np.ndarray, k_ar_diff: int = 1, n_sim: int = 1000, lagged_null: 
     ``johansen_null``) for k - r common trends at the bucketed sample size, with no lagged differences (asymptotically
     irrelevant; in finite samples lags make the test over-reject).  Returns eigenvalues, statistics, p-values and the
     cointegrating vectors (columns of beta, normalised on the first variable).  ``lagged_null=True`` simulates the null at the
-    exact sample size with the same number of lagged differences instead."""
+    exact sample size with the same number of lagged differences instead; when that would cost more than
+    ``LAGGED_NULL_BUDGET`` the lag-free null is used and the trace statistic is scaled by (T - k p)/T (Reinsel and Ahn 1992).
+    ``null_method`` in the result says which was used."""
     n, k = Y.shape
     p = k_ar_diff
     if n < 40 + 5 * p:
@@ -518,18 +523,22 @@ def johansen(Y: np.ndarray, k_ar_diff: int = 1, n_sim: int = 1000, lagged_null: 
     lam, V = np.clip(lam[order], 1e-12, 1 - 1e-12), V[:, order]
     trace = np.array([-T * np.log1p(-lam[r:]).sum() for r in range(k)])
     maxeig = -T * np.log1p(-lam)
-    nb = n if lagged_null else _bucket(T + 1)
+    simulate_lags = lagged_null and n <= 5000 and n * k * (k * p + 2) ** 2 <= LAGGED_NULL_BUDGET
+    nb = n if simulate_lags else _bucket(T + 1)
+    scale, method = 1.0, "simulated_lags" if simulate_lags else "lag_free"
+    if lagged_null and not simulate_lags and p:
+        scale, method = (T - k * p) / T, "reinsel_ahn"
     p_trace, crit5 = [], []
     for r in range(k):
-        nl = johansen_null(nb, k - r, n_sim, lags=p if lagged_null else 0)
-        p_trace.append(float((1 + np.sum(nl >= trace[r])) / (len(nl) + 1)))
-        crit5.append(float(np.quantile(nl, 0.95)))
+        nl = johansen_null(nb, k - r, n_sim, lags=p if simulate_lags else 0)
+        p_trace.append(float((1 + np.sum(nl >= scale * trace[r])) / (len(nl) + 1)))
+        crit5.append(float(np.quantile(nl, 0.95)) / scale)  # on the scale of the raw statistic
     rank = 0
     while rank < k and p_trace[rank] < 0.05:
         rank += 1
     B = V / V[0:1, :]
     return {"eig": lam, "trace": trace, "maxeig": maxeig, "p_trace": p_trace, "crit5_trace": crit5, "rank": rank, "beta": B, "T": T,
-            "null_n": nb}
+            "null_n": nb, "null_method": method}
 
 
 def a_cointegration(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:

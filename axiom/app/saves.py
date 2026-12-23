@@ -519,6 +519,44 @@ def _md_cell(v: Any) -> str:
     return md_text(_num(v)).replace("|", "\\|")
 
 
+def md_sections(sections: list[Any]) -> list[str]:
+    """Markdown lines for the sections of a bundle result."""
+    L: list[str] = []
+    for sec in sections:
+        if not isinstance(sec, dict):
+            continue
+        status = md_text(sec.get("status", ""))
+        sid = md_text(sec.get("title") or sec.get("id") or sec.get("analysis_id", ""))
+        L += [f"#### Section: {sid} ({status})", ""]
+        if sec.get("status") != "ok":
+            if sec.get("reason"):
+                L += [f"_Reason: {_md_cell(sec['reason'])}_", ""]
+            continue
+        sres = sec.get("result") if isinstance(sec.get("result"), dict) else {}
+        for t in (sres.get("tables") if isinstance(sres.get("tables"), list) else []):
+            if not isinstance(t, dict):
+                continue
+            L += [f"##### {md_text(t.get('title', ''))}", ""]
+            cols = [_md_cell(c) for c in t.get("columns", [])]
+            if cols:
+                L += ["| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
+                for row in (t.get("rows") if isinstance(t.get("rows"), list) else []):
+                    if isinstance(row, list):
+                        L += ["| " + " | ".join(_md_cell(v) for v in row) + " |"]
+            L += [""]
+        for ser in (sres.get("series") if isinstance(sres.get("series"), list) else []):
+            if not isinstance(ser, dict):
+                continue
+            if ser.get("omitted"):
+                L += [f"##### {md_text(ser.get('title', ''))} (omitted: {_md_cell(ser['omitted'])})", ""]
+            else:
+                L += [f"##### Series: {md_text(ser.get('title', ''))}", "", "| column | points | missing | first | last | min | max |", "|---|---|---|---|---|---|---|"]
+                L += ["| " + " | ".join(_md_cell(v) for v in r) + " |" for r in _series_stats(ser)] + [""]
+        if isinstance(sres.get("text"), list) and sres["text"]:
+            L += [f"- {md_text(tx)}" for tx in sres["text"]] + [""]
+    return L
+
+
 def export_md(s: dict[str, Any]) -> bytes:
     s = safe_doc(s)
     L: list[str] = [f"# {branding.HEADER}", "", f"<!-- {SAVE_MARKER} -->", ""]
@@ -537,40 +575,7 @@ def export_md(s: dict[str, Any]) -> bytes:
         L += ["```json", json.dumps(p, indent=2, ensure_ascii=False), "```"]
     res = _result(s)
     L += ["", "### Results", ""]
-    resp_sections = (s.get("response") or {}).get("sections") if isinstance(s.get("response"), dict) else None
-    if isinstance(resp_sections, list) and resp_sections:
-        for sec in resp_sections:
-            if not isinstance(sec, dict):
-                continue
-            status = md_text(sec.get("status", ""))
-            sid = md_text(sec.get("title") or sec.get("id") or sec.get("analysis_id", ""))
-            L += [f"#### Section: {sid} ({status})", ""]
-            if sec.get("status") != "ok":
-                if sec.get("reason"):
-                    L += [f"_Reason: {_md_cell(sec['reason'])}_", ""]
-                continue
-            sres = sec.get("result") if isinstance(sec.get("result"), dict) else {}
-            for t in (sres.get("tables") if isinstance(sres.get("tables"), list) else []):
-                if not isinstance(t, dict):
-                    continue
-                L += [f"##### {md_text(t.get('title', ''))}", ""]
-                cols = [_md_cell(c) for c in t.get("columns", [])]
-                if cols:
-                    L += ["| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
-                    for row in (t.get("rows") if isinstance(t.get("rows"), list) else []):
-                        if isinstance(row, list):
-                            L += ["| " + " | ".join(_md_cell(v) for v in row) + " |"]
-                L += [""]
-            for ser in (sres.get("series") if isinstance(sres.get("series"), list) else []):
-                if not isinstance(ser, dict):
-                    continue
-                if ser.get("omitted"):
-                    L += [f"##### {md_text(ser.get('title', ''))} (omitted: {_md_cell(ser['omitted'])})", ""]
-                else:
-                    L += [f"##### Series: {md_text(ser.get('title', ''))}", "", "| column | points | missing | first | last | min | max |", "|---|---|---|---|---|---|---|"]
-                    L += ["| " + " | ".join(_md_cell(v) for v in r) + " |" for r in _series_stats(ser)] + [""]
-            if isinstance(sres.get("text"), list) and sres["text"]:
-                L += [f"- {md_text(tx)}" for tx in sres["text"]] + [""]
+    L += md_sections((s.get("response") or {}).get("sections") or [])
     for t in res.get("tables", []) or []:
         L += [f"#### {md_text(t.get('title', ''))}", ""]
         cols = [_md_cell(c) for c in t.get("columns", [])]
@@ -657,6 +662,40 @@ def _svg(ser: dict[str, Any], watermark: str | None) -> str:
     return "".join(parts)
 
 
+def html_sections(sections: list[Any], chart_mark: str | None) -> list[str]:
+    """HTML fragments for the sections of a bundle result."""
+    h: list[str] = []
+    for sec in sections:
+        if not isinstance(sec, dict):
+            continue
+        status = str(sec.get("status", ""))
+        sid = sec.get("title") or sec.get("id") or sec.get("analysis_id", "")
+        h.append(f"<h4>Section: {esc(sid)} ({esc(status)})</h4>")
+        if status != "ok":
+            if sec.get("reason"):
+                h.append(f'<p class="small">{esc(sec["reason"])}</p>')
+            continue
+        sres = sec.get("result") if isinstance(sec.get("result"), dict) else {}
+        for t in (sres.get("tables") if isinstance(sres.get("tables"), list) else []):
+            if not isinstance(t, dict):
+                continue
+            cols = t.get("columns") if isinstance(t.get("columns"), list) else []
+            rows = t.get("rows") if isinstance(t.get("rows"), list) else []
+            h.append(f"<h5>{esc(t.get('title', ''))}</h5><table><tr>" + "".join(f"<th>{esc(c)}</th>" for c in cols) + "</tr>")
+            for row in rows:
+                if isinstance(row, list):
+                    h.append("<tr>" + "".join(f"<td>{esc(_num(v))}</td>" for v in row) + "</tr>")
+            h.append("</table>")
+        for ser in (sres.get("series") if isinstance(sres.get("series"), list) else []):
+            if not isinstance(ser, dict):
+                continue
+            h.append(f"<h5>{esc(ser.get('title', ''))}</h5>")
+            h.append(f"<p class=\"small\">{esc('omitted: ' + str(ser['omitted']))}</p>" if ser.get("omitted") else _svg(ser, chart_mark))
+        if isinstance(sres.get("text"), list) and sres["text"]:
+            h.append("<ul>" + "".join(f"<li>{esc(tx)}</li>" for tx in sres["text"]) + "</ul>")
+    return h
+
+
 def export_html(s: dict[str, Any]) -> bytes:
     s = safe_doc(s)
     wm = s.get("watermark")
@@ -686,36 +725,7 @@ def export_html(s: dict[str, Any]) -> bytes:
                                               for p in s.get("provenance", [])))
     res = _result(s)
     h.append("<h3>Results</h3>")
-    resp_sections = (s.get("response") or {}).get("sections") if isinstance(s.get("response"), dict) else None
-    if isinstance(resp_sections, list) and resp_sections:
-        for sec in resp_sections:
-            if not isinstance(sec, dict):
-                continue
-            status = str(sec.get("status", ""))
-            sid = sec.get("title") or sec.get("id") or sec.get("analysis_id", "")
-            h.append(f"<h4>Section: {esc(sid)} ({esc(status)})</h4>")
-            if status != "ok":
-                if sec.get("reason"):
-                    h.append(f'<p class="small">{esc(sec["reason"])}</p>')
-                continue
-            sres = sec.get("result") if isinstance(sec.get("result"), dict) else {}
-            for t in (sres.get("tables") if isinstance(sres.get("tables"), list) else []):
-                if not isinstance(t, dict):
-                    continue
-                cols = t.get("columns") if isinstance(t.get("columns"), list) else []
-                rows = t.get("rows") if isinstance(t.get("rows"), list) else []
-                h.append(f"<h5>{esc(t.get('title', ''))}</h5><table><tr>" + "".join(f"<th>{esc(c)}</th>" for c in cols) + "</tr>")
-                for row in rows:
-                    if isinstance(row, list):
-                        h.append("<tr>" + "".join(f"<td>{esc(_num(v))}</td>" for v in row) + "</tr>")
-                h.append("</table>")
-            for ser in (sres.get("series") if isinstance(sres.get("series"), list) else []):
-                if not isinstance(ser, dict):
-                    continue
-                h.append(f"<h5>{esc(ser.get('title', ''))}</h5>")
-                h.append(f"<p class=\"small\">{esc('omitted: ' + str(ser['omitted']))}</p>" if ser.get("omitted") else _svg(ser, chart_mark))
-            if isinstance(sres.get("text"), list) and sres["text"]:
-                h.append("<ul>" + "".join(f"<li>{esc(tx)}</li>" for tx in sres["text"]) + "</ul>")
+    h += html_sections((s.get("response") or {}).get("sections") or [], chart_mark)
     for t in res.get("tables", []) or []:
         h.append(f"<h4>{esc(t.get('title', ''))}</h4><table><tr>" + "".join(f"<th>{esc(c)}</th>" for c in t.get("columns", [])) + "</tr>")
         for row in t.get("rows", []):
