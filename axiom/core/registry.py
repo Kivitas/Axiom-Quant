@@ -17,9 +17,10 @@ from pathlib import Path
 import numpy as np
 import scipy
 
+from .paths import results_dir
 from .provenance import Provenance
 
-RESULTS_DIR = Path(__file__).resolve().parents[2] / "benchmarks" / "results"
+RESULTS_DIR = results_dir()
 
 
 def code_version() -> str:

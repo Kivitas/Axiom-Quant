@@ -7,10 +7,14 @@ duplicated math, strict provenance chaining, per-section error/skip isolation).
 from __future__ import annotations
 
 import datetime as dt
+import logging
+import time
 import uuid
 from typing import Any
 
 from axiom.app import analyses
+from axiom.app.limits import TooLargeError
+from axiom.app.security import format_redacted
 from axiom.app.state import (
     AppState,
     InsufficientDataError,
@@ -18,6 +22,9 @@ from axiom.app.state import (
     NoDataError,
     UnavailableError,
 )
+
+log = logging.getLogger("axiom.app.bundle")
+TIME_BUDGET_S = 120.0
 
 PRESETS: dict[str, list[tuple[str, dict[str, Any]]]] = {
     "quick": [
@@ -88,7 +95,9 @@ def run_bundle(state: AppState, body: dict[str, Any]) -> dict[str, Any]:
     ds = state.datasets.get(ds_id)
     cols = [str(c) for c in ds.data.columns]
     col = _pick_column(ds.data, body.get("column"))
-    preset = str(body.get("preset") or "full_stock")
+    preset = body.get("preset") or "full_stock"
+    if not isinstance(preset, str):
+        raise InvalidInputError("preset must be a string")
     if preset not in PRESETS:
         raise InvalidInputError(f"unknown preset {preset!r}; choose one of {sorted(PRESETS)}")
     overrides = body.get("params") or {}
@@ -99,6 +108,7 @@ def run_bundle(state: AppState, body: dict[str, Any]) -> dict[str, Any]:
     ok_n = skip_n = err_n = 0
     ohlc_ok = _has_ohlc(cols)
 
+    deadline = time.monotonic() + TIME_BUDGET_S
     for aid, default_params in PRESETS[preset]:
         meta = analyses.ANALYSES.get(aid)
         if meta is None:
@@ -108,6 +118,11 @@ def run_bundle(state: AppState, body: dict[str, Any]) -> dict[str, Any]:
         if raw_ov is not None and not isinstance(raw_ov, dict):
             raise InvalidInputError(f"params[{aid!r}] must be an object")
         ov = raw_ov or {}
+        if time.monotonic() > deadline:
+            skip_n += 1
+            sections.append({"id": aid, "title": title, "status": "skipped",
+                             "reason": f"the bundle's time budget of {TIME_BUDGET_S:g} s was used up; run it on its own"})
+            continue
         if aid == "rv_estimators":
             if not ohlc_ok:
                 skip_n += 1
@@ -140,12 +155,17 @@ def run_bundle(state: AppState, body: dict[str, Any]) -> dict[str, Any]:
                 "result": out.get("result"),
                 "provenance": out.get("provenance"),
             })
-        except (InsufficientDataError, UnavailableError) as exc:
+        except (InsufficientDataError, UnavailableError, TooLargeError) as exc:
             skip_n += 1
             sections.append({"id": aid, "title": title, "status": "skipped", "reason": str(exc)})
         except InvalidInputError as exc:
             err_n += 1
             sections.append({"id": aid, "title": title, "status": "error", "reason": str(exc)})
+        except Exception as exc:  # one section must not take down the bundle
+            err_n += 1
+            log.error("bundle section %s failed\n%s", aid, format_redacted(exc, state.keys.scrub))
+            sections.append({"id": aid, "title": title, "status": "error",
+                             "reason": f"{type(exc).__name__} while computing this section"})
 
     prov = [analyses.dataset_provenance(ds), {
         "kind": "research_bundle",

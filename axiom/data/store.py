@@ -10,17 +10,31 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
+import os
+import threading
 import time
 import urllib.error
 import urllib.request
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-RAW_DIR = ROOT / "data" / "raw"
-MANIFEST = ROOT / "data" / "MANIFEST.json"
+from axiom.core import paths
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover  (non-POSIX: the in-process lock still applies)
+    fcntl = None
+
+DATA_DIR = paths.data_dir()
+ROOT = DATA_DIR.parent
+RAW_DIR = DATA_DIR / "raw"
+MANIFEST = paths.manifest_path()
+MAX_DOWNLOAD_BYTES = 200 * 1024 * 1024
+_LOCK = threading.Lock()
 
 
 class DataUnavailableError(RuntimeError):
@@ -35,9 +49,34 @@ def _read_manifest() -> dict:
     return json.loads(MANIFEST.read_text()) if MANIFEST.exists() else {}
 
 
+def _atomic_write(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        tmp.write_bytes(data)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def _write_manifest(m: dict) -> None:
+    _atomic_write(MANIFEST, (json.dumps(m, indent=2, sort_keys=True) + "\n").encode("utf-8"))
+
+
+@contextlib.contextmanager
+def _manifest_lock():
+    """Serialise read-modify-write of the manifest across threads and processes."""
     MANIFEST.parent.mkdir(parents=True, exist_ok=True)
-    MANIFEST.write_text(json.dumps(m, indent=2, sort_keys=True) + "\n")
+    with _LOCK:
+        if fcntl is None:  # pragma: no cover
+            yield
+            return
+        fd = os.open(MANIFEST.parent, os.O_RDONLY)  # lock the directory: no lock file is left behind
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            yield
+        finally:
+            os.close(fd)
 
 
 def sha256_bytes(b: bytes) -> str:
@@ -52,7 +91,10 @@ def _download(url: str, retries: int = 4, timeout: int = 60, headers: dict | Non
         try:
             req = urllib.request.Request(url, headers=headers or {})
             with urllib.request.urlopen(req, timeout=timeout) as r:
-                return r.read()
+                blob = r.read(MAX_DOWNLOAD_BYTES + 1)
+                if len(blob) > MAX_DOWNLOAD_BYTES:
+                    raise DataUnavailableError(f"{url}: download is larger than {MAX_DOWNLOAD_BYTES} bytes")
+                return blob
         except urllib.error.HTTPError as e:
             if e.code in (400, 401, 403, 404):
                 raise DataUnavailableError(f"could not download {url}: {e}") from e
@@ -89,12 +131,14 @@ def fetch(
         "retrieved_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "license_note": license_note,
     }
-    if entry and entry["sha256"] != new["sha256"] and not refresh:
-        raise DataIntegrityError(f"{dataset_id}: upstream bytes differ from the pinned hash (revised data?)")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(blob)
-    m[dataset_id] = new
-    _write_manifest(m)
+    with _manifest_lock():
+        m = _read_manifest()  # re-read: another fetch may have added entries while we downloaded
+        entry = m.get(dataset_id)
+        if entry and entry["sha256"] != new["sha256"] and not refresh:
+            raise DataIntegrityError(f"{dataset_id}: upstream bytes differ from the pinned hash (revised data?)")
+        _atomic_write(path, blob)
+        m[dataset_id] = new
+        _write_manifest(m)
     return path
 
 

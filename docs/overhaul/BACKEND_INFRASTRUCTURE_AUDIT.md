@@ -258,3 +258,31 @@ should say so or saves should be built from server-side results.
 3. BE-05, BE-09, BE-08, BE-10 (one fuzz-derived test module).
 4. BE-06, BE-07, BE-11, BE-12, BE-13, BE-14.
 5. The rest.
+
+## Resolution (2026-12-23)
+
+Tests: `tests/test_overhaul_backend.py`, `tests/test_overhaul_backend_browser.py`. Final run (uncommitted tree with concurrent work
+by others): non-slow non-browser 2542 passed, 14 skipped; slow 14 passed, 8 skipped; browser 51 passed. CI itself has not run.
+
+| ID | Status | Note |
+|----|--------|------|
+| BE-01 | Fixed | Host allow-list, Origin / Sec-Fetch-Site check (`app/security.py`); webhook-only tunnel hosts. |
+| BE-02 | Fixed | `volume` (and open/high/low when `close` exists) no longer chosen by default; rv_/chain_/microstructure unaffected. |
+| BE-03 | Partly | Row/column caps, regimes restart budget, 3 job slots, bundle time budget. No per-job deadline or process isolation; caps come from single-core timings and `dcc_garch` / `regimes` at the cap can still take tens of seconds. Simulator parameter caps are unchanged. |
+| BE-04 | Fixed | Streaming body limit; Parquet/XLSX/CSV row, column, cell and expanded-size caps. Parquet is counted batch by batch, so one batch of very large strings can overshoot before rejection. |
+| BE-05 | Fixed | Numerical failures become 422; bundle records failing sections. Results on degenerate data are not otherwise validated. |
+| BE-06 | Partly | Provider ancestry followed; contiguous sub-slices stripped; unresolved provider/derived ids refused. Values that are subsampled, reordered, rescaled or placed in table rows are not detected; saves still trust the client's response. |
+| BE-07 | Fixed | Provider notice follows `parent_provenance`. |
+| BE-08 | Fixed | Shapes checked on save; renderers normalise old files. |
+| BE-09 | Fixed | See fuzz tests. |
+| BE-10 | Fixed | |
+| BE-11 | Fixed | Single-process lock; two server processes sharing one `AXIOM_HOME` can still race. |
+| BE-12 | Fixed | Count and byte budget, 409, no eviction. Usage is not reported in `/api/state`. |
+| BE-13 | Fixed | Retry, deadline, size cap, outbound semaphore, batch deadline. `Retry-After` is ignored; a client per call remains. |
+| BE-14 | Fixed | Redacted traceback and error id. |
+| BE-15 | Fixed | Atomic writes and lock (`flock` on POSIX only). |
+| BE-16 | Fixed | Confirmed; wheel now ships `static/` (built and served from a clean venv). |
+| BE-17 | Fixed | `outputsize=5000` sent, full page refused (limit taken from the adapter's own documented spec; no live call). |
+| BE-18 | Documented | Addendum in `docs/APP_API.md`; replay status codes unchanged. |
+| BE-19 | Partly | `--log-level`, host options, async health. No readiness checks, lock file or settings object. |
+| BE-20 | Partly | Empty provider responses are now 502; `nasdaqdata` key test still reports `ok:true` without a request. |

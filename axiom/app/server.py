@@ -14,22 +14,27 @@ import json
 import logging
 import pathlib
 import re
+import threading
+import time
 import uuid
+from contextlib import contextmanager
 from typing import Any
 
 import numpy as np
 import pandas as pd
-from fastapi import Body, FastAPI, File, Form, Query, Request, UploadFile
+from fastapi import Body, Depends, FastAPI, File, Form, Query, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import axiom
-from axiom.app import analyses, branding, bundle, extras, indicators, replay, saves, simlab
+from axiom.app import analyses, branding, bundle, extras, indicators, limits, replay, saves, security, simlab
+from axiom.app.serialization import preview_rows, to_series
 from axiom.app.state import (
     TV_WEBHOOK_KEY,
     AppState,
+    DatasetLimitError,
     DatasetNotFoundError,
     InsufficientDataError,
     InvalidInputError,
@@ -49,15 +54,44 @@ from axiom.data.providers import (
 
 log = logging.getLogger("axiom.app")
 STATIC_DIR = pathlib.Path(__file__).resolve().parent / "static"
-PREVIEW_ROWS = 20
 _SECRETISH = re.compile(r"(?i)(key|token|secret|password|auth)")
 _PARAM_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,40}$")
 _KEY_OK = re.compile(r"^[\x21-\x7e]{1,512}$")  # printable, no whitespace/control characters
 _TOKEN = re.compile(r"^[A-Za-z0-9_.-]{1,20}$")
 MAX_INDICATORS = 20
+MAX_JSON_DEPTH = 40
+MAX_PARALLEL_PROVIDER_CALLS = 8
+PROVIDER_WAIT_S = 10.0
+BATCH_DEADLINE_S = 90.0
+_RESERVED_PARAMS = ("self", "symbol", "start", "end")
 
 
-BODY = Body(...)
+def _check_json(obj: Any) -> None:
+    """Refuse what later code cannot handle: deep nesting, text that is not valid Unicode, absurd integers."""
+    stack = [(obj, 0)]
+    while stack:
+        v, depth = stack.pop()
+        if depth > MAX_JSON_DEPTH:
+            raise InvalidInputError(f"the request is nested more than {MAX_JSON_DEPTH} levels deep")
+        if isinstance(v, str):
+            try:
+                v.encode("utf-8")
+            except UnicodeEncodeError:
+                raise InvalidInputError("the request contains text that is not valid Unicode (lone surrogate)") from None
+        elif isinstance(v, int) and not -(2**63) <= v < 2**63:
+            raise InvalidInputError("the request contains an integer outside the 64-bit range")
+        elif isinstance(v, dict):
+            stack.extend((x, depth + 1) for kv in v.items() for x in kv)
+        elif isinstance(v, list):
+            stack.extend((x, depth + 1) for x in v)
+
+
+def _checked_body(body: dict[str, Any] = Body(...)) -> dict[str, Any]:  # noqa: B008
+    _check_json(body)
+    return body
+
+
+BODY = Depends(_checked_body)
 FILE = File(...)
 FORM_NONE = Form(None)
 FORM_FALSE = Form(False)
@@ -75,47 +109,9 @@ def _json(status: int, payload: Any) -> JSONResponse:
     return JSONResponse(analyses.clean(payload), status_code=status, headers={"Cache-Control": "no-store"})
 
 
-# ------------------------------------------------------------------------------------------------ table -> JSON series
-def _cell(v: Any) -> Any:
-    if v is None or v is pd.NaT:
-        return None
-    if isinstance(v, pd.Timestamp):
-        return v.isoformat()
-    if isinstance(v, (float, np.floating)):
-        f = float(v)
-        return f if np.isfinite(f) else None
-    if isinstance(v, (np.integer, int)) and not isinstance(v, bool):
-        return int(v)
-    if isinstance(v, (bool, np.bool_)):
-        return bool(v)
-    if isinstance(v, (str, bytes)):
-        return v.decode(errors="replace") if isinstance(v, bytes) else v
-    try:
-        if pd.isna(v):
-            return None
-    except (TypeError, ValueError):
-        pass
-    return str(v)
-
-
-def to_series(df: pd.DataFrame, offset: int = 0, limit: int | None = None) -> dict[str, Any]:
-    """``{"dates": [...], "columns": {name: [value|null]}}``; missing stays null. Without a date column dates are row numbers."""
-    sub = df.iloc[offset: None if limit is None else offset + limit]
-    dcol = next((c for c in df.columns if pd.api.types.is_datetime64_any_dtype(df[c])), None)
-    if "date" in df.columns and pd.api.types.is_datetime64_any_dtype(df["date"]):
-        dcol = "date"
-    if dcol is not None:
-        dates = [None if pd.isna(t) else pd.Timestamp(t).isoformat()[:10] if pd.Timestamp(t).time().isoformat() == "00:00:00"
-                 else pd.Timestamp(t).isoformat() for t in sub[dcol]]
-    else:
-        dates = [str(i) for i in range(offset, offset + len(sub))]
-    cols = {str(c): [_cell(v) for v in sub[c].tolist()] for c in df.columns if c != dcol}
-    return {"dates": dates, "columns": cols}
-
-
-def preview_rows(df: pd.DataFrame) -> list[dict[str, Any]]:
-    sub = df.head(PREVIEW_ROWS)
-    return [{str(c): _cell(v) for c, v in row.items()} for row in sub.to_dict(orient="records")]
+def _require_rows(res: Any, symbol: str) -> None:
+    if len(res.data) == 0:
+        raise ProviderError(f"{res.provenance.provider}: no data for {symbol!r} in this range")
 
 
 def _dataset_prov(ds: StoredDataset) -> list[dict[str, Any]]:
@@ -123,11 +119,32 @@ def _dataset_prov(ds: StoredDataset) -> list[dict[str, Any]]:
 
 
 # ------------------------------------------------------------------------------------------------ app factory
-def create_app(provider_factory: ProviderFactory | None = None, static_dir: pathlib.Path | None = None) -> FastAPI:
-    """Create a fresh app with empty state. ``provider_factory(name, cls)`` lets tests inject a mock HTTP transport."""
+def create_app(provider_factory: ProviderFactory | None = None, static_dir: pathlib.Path | None = None,
+               allowed_hosts: list[str] | None = None, webhook_hosts: list[str] | None = None) -> FastAPI:
+    """Create a fresh app with empty state. ``provider_factory(name, cls)`` lets tests inject a mock HTTP transport.
+
+    Loopback names are always accepted as ``Host``; ``allowed_hosts`` / ``AXIOM_ALLOWED_HOSTS`` add names with full access
+    and ``webhook_hosts`` / ``AXIOM_WEBHOOK_HOSTS`` add names that may only post TradingView alerts.
+    """
     app = FastAPI(title="AXIOM app", version=axiom.__version__, docs_url=None, redoc_url=None, openapi_url=None)
     state = AppState(provider_factory)
     app.state.axiom = state
+    app.add_middleware(
+        security.SecurityMiddleware,
+        allowed_hosts=[*(allowed_hosts or []), *security.env_hosts("AXIOM_ALLOWED_HOSTS")],
+        webhook_hosts=[*(webhook_hosts or []), *security.env_hosts("AXIOM_WEBHOOK_HOSTS")],
+        scrub=state.keys.scrub,
+    )
+    outbound = threading.BoundedSemaphore(MAX_PARALLEL_PROVIDER_CALLS)  # keeps slow providers from using every worker
+
+    @contextmanager
+    def provider_slot():
+        if not outbound.acquire(timeout=PROVIDER_WAIT_S):
+            raise _Err(503, "Busy", "too many provider requests are in progress; try again in a moment")
+        try:
+            yield
+        finally:
+            outbound.release()
 
     # ---- errors ----
     def err(status: int, type_: str, message: str) -> JSONResponse:
@@ -190,10 +207,19 @@ def create_app(provider_factory: ProviderFactory | None = None, static_dir: path
     async def _xnf(request: Request, exc: extras.NotFoundError):
         return err(404, "NotFound", f"not found: {exc.args[0] if exc.args else ''}")
 
-    @app.exception_handler(Exception)
-    async def _any(request: Request, exc: Exception):
-        log.error("unhandled %s on %s %s", type(exc).__name__, request.method, request.url.path)  # no message: may carry user data
-        return err(500, "InternalError", f"{type(exc).__name__} while handling the request")
+    @app.exception_handler(limits.TooLargeError)
+    async def _big(request: Request, exc: limits.TooLargeError):
+        return err(422, "DataTooLarge", str(exc))
+
+    @app.exception_handler(limits.BusyError)
+    async def _busy(request: Request, exc: limits.BusyError):
+        return err(503, "Busy", str(exc))
+
+    @app.exception_handler(DatasetLimitError)
+    async def _dslimit(request: Request, exc: DatasetLimitError):
+        return err(409, "DatasetLimit", str(exc))
+
+    # anything else is handled (and logged, redacted) by security.SecurityMiddleware
 
     def _provider_name(name: str) -> str:
         if name not in PROVIDERS:
@@ -202,7 +228,7 @@ def create_app(provider_factory: ProviderFactory | None = None, static_dir: path
 
     # ---- meta ----
     @app.get("/api/health")
-    def health():
+    async def health():  # async: answers even when every worker thread is busy
         return _json(200, {"ok": True, "version": axiom.__version__, "code_version": analyses.CODE_VERSION,
                            "app": branding.APP_NAME, "developer": branding.DEVELOPER})
 
@@ -246,13 +272,17 @@ def create_app(provider_factory: ProviderFactory | None = None, static_dir: path
                 dates[k] = None
                 continue
             try:
+                if not isinstance(v, str):
+                    raise TypeError
                 dates[k] = pd.Timestamp(v).strftime("%Y-%m-%d")
-            except (ValueError, TypeError):
+            except (ValueError, TypeError, OverflowError):
                 raise _Err(422, "InvalidInput", f"{k} is not a valid date") from None
         extra = body.get("params") or {}
         if not isinstance(extra, dict):
             raise _Err(422, "InvalidInput", "params must be an object")
         for k, v in extra.items():
+            if k in _RESERVED_PARAMS:
+                raise _Err(422, "InvalidInput", f"parameter name {k!r} is reserved; give it at the top level")
             if not isinstance(k, str) or not _PARAM_NAME.match(k) or _SECRETISH.search(k):
                 raise _Err(422, "InvalidInput", f"parameter name {k!r} is not allowed (keys are never sent as parameters)")
             if not isinstance(v, (str, int, float, bool)) or (isinstance(v, str) and len(v) > 200):
@@ -280,7 +310,9 @@ def create_app(provider_factory: ProviderFactory | None = None, static_dir: path
         dates, multi, extra = _validate_fetch_args(body)
         prov = state.provider(name)
         # asset_class/interval go to the adapter, which raises UnsupportedRequestError (HTTP 422) for what it does not serve
-        res = prov.fetch_series(symbol.strip(), dates["start"], dates["end"], **multi, **extra)  # typed errors propagate, no fallback
+        with provider_slot():
+            res = prov.fetch_series(symbol.strip(), dates["start"], dates["end"], **multi, **extra)  # typed errors, no fallback
+        _require_rows(res, symbol.strip())
         label = f"{name}:{symbol.strip()}" + (f" ({multi['interval']})" if multi.get("interval") not in (None, "1d") else "")
         ds = state.datasets.add_provider_result(label, res)
         return _json(200, {"dataset_id": ds.id, "label": ds.label, "columns": [str(c) for c in ds.data.columns],
@@ -289,7 +321,8 @@ def create_app(provider_factory: ProviderFactory | None = None, static_dir: path
     @app.post("/api/providers/{name}/test")
     def test_provider_key(name: str):
         _provider_name(name)
-        return _json(200, state.provider(name).test_key())
+        with provider_slot():
+            return _json(200, state.provider(name).test_key())
 
     @app.post("/api/providers/batch-fetch")
     def batch_fetch(body: dict[str, Any] = BODY):
@@ -323,12 +356,17 @@ def create_app(provider_factory: ProviderFactory | None = None, static_dir: path
 
         out: list[dict[str, Any]] = []
         aborted_msg: str | None = None
+        deadline = time.monotonic() + BATCH_DEADLINE_S
         for sym in cleaned:
+            if aborted_msg is None and time.monotonic() > deadline:
+                aborted_msg = f"the batch exceeded {BATCH_DEADLINE_S:g} s"
             if aborted_msg is not None:
                 out.append({"symbol": sym, "ok": False, "error": f"Skipped: {aborted_msg}"})
                 continue
             try:
-                res = prov.fetch_series(sym, dates["start"], dates["end"], **multi, **extra)
+                with provider_slot():
+                    res = prov.fetch_series(sym, dates["start"], dates["end"], **multi, **extra)
+                _require_rows(res, sym)
                 label = f"{pname}:{sym}" + (f" ({multi['interval']})" if multi.get("interval") not in (None, "1d") else "")
                 ds = state.datasets.add_provider_result(label, res)
                 out.append({"symbol": sym, "ok": True, "dataset_id": ds.id, "label": ds.label, "rows": int(ds.data.shape[0])})
@@ -358,7 +396,8 @@ def create_app(provider_factory: ProviderFactory | None = None, static_dir: path
             raise _Err(422, "InvalidInput", "q (search text) is required")
         if asset_class is not None and not _TOKEN.match(asset_class):
             raise _Err(422, "InvalidInput", "asset_class must be a short string")
-        rows, pv = state.provider(name).search_result(q.strip(), asset_class or None)  # provider's own endpoint only
+        with provider_slot():
+            rows, pv = state.provider(name).search_result(q.strip(), asset_class or None)  # provider's own endpoint only
         keys = ("symbol", "name", "asset_class", "exchange", "currency")
         prov = {"kind": "provider", "provider": pv.provider, "endpoint": pv.endpoint, "params": dict(pv.params),
                 "retrieved_at": pv.retrieved_at, "sha256": pv.response_sha256, "rows": int(pv.rows)}
@@ -472,6 +511,9 @@ def create_app(provider_factory: ProviderFactory | None = None, static_dir: path
     # ---- indicators ----
     @app.post("/api/indicators")
     def run_indicators(body: dict[str, Any] = BODY):
+        return analyses.guarded("indicators", state, _indicators, body)
+
+    def _indicators(body: dict[str, Any]):
         items = body.get("indicators")
         if not isinstance(items, list) or not 1 <= len(items) <= MAX_INDICATORS:
             raise _Err(422, "InvalidInput", f"indicators must be a list of 1 to {MAX_INDICATORS} items {{name, params}}")
@@ -530,7 +572,7 @@ def create_app(provider_factory: ProviderFactory | None = None, static_dir: path
             raise UploadError("this file is AXIOM saved research (a simulation or analysis export), never data: it cannot be loaded as a dataset")
         sh: str | int | None = None
         if sheet not in (None, ""):
-            sh = int(sheet) if sheet.isascii() and sheet.isdigit() else sheet
+            sh = int(sheet) if len(sheet) <= 4 and sheet.isascii() and sheet.isdigit() else sheet
         dc = date_column if date_column not in (None, "") else None
         up = parse_upload(name, content, date_column=dc, sheet=sh, sort_by_date=sort_by_date)
         # Only re-parse an explicit 'date' column if TradingView auto-detection did not already convert 'time' -> datetime64 'date'
@@ -561,11 +603,13 @@ def create_app(provider_factory: ProviderFactory | None = None, static_dir: path
     def run_analysis(analysis_id: str, body: dict[str, Any] = BODY):
         if analysis_id not in analyses.ANALYSES:
             raise _Err(404, "UnknownAnalysis", f"unknown analysis {analysis_id!r}; available: {sorted(analyses.ANALYSES)}")
-        return _json(200, analyses.run_analysis(state, analysis_id, body))
+        with limits.slot():
+            return _json(200, analyses.run_analysis(state, analysis_id, body))
 
     @app.post("/api/research/bundle")
     def run_research_bundle(body: dict[str, Any] = BODY):
-        return _json(200, bundle.run_bundle(state, body))
+        with limits.slot():
+            return _json(200, bundle.run_bundle(state, body))
 
     # ---- simulation lab (separate area; never touches the dataset store) ----
     @app.get("/api/simlab/simulators")
@@ -574,7 +618,8 @@ def create_app(provider_factory: ProviderFactory | None = None, static_dir: path
 
     @app.post("/api/simlab/run")
     def run_sim(body: dict[str, Any] = BODY):
-        return _json(200, simlab.run_simulation(state, body))
+        with limits.slot():
+            return _json(200, analyses.guarded("simulation", state, simlab.run_simulation, state, body))
 
     # ---- annotations (drawings), per dataset sha256, local files ----
     @app.get("/api/annotations/{sha}")
@@ -612,11 +657,11 @@ def create_app(provider_factory: ProviderFactory | None = None, static_dir: path
     # ---- resample (derived dataset) and compare ----
     @app.post("/api/resample")
     def resample(body: dict[str, Any] = BODY):
-        return _json(200, extras.resample_dataset(state, body))
+        return _json(200, analyses.guarded("resample", state, extras.resample_dataset, state, body))
 
     @app.post("/api/compare")
     def compare(body: dict[str, Any] = BODY):
-        return _json(200, extras.compare(state, body))
+        return _json(200, analyses.guarded("compare", state, extras.compare, state, body))
 
     # ---- bar replay (the client only ever receives bars up to the session cursor) ----
     rm = replay.ReplayManager()
@@ -624,15 +669,15 @@ def create_app(provider_factory: ProviderFactory | None = None, static_dir: path
 
     @app.post("/api/replay/sessions")
     def replay_start(body: dict[str, Any] = BODY):
-        return _json(200, rm.start(state, body))
+        return _json(200, analyses.guarded("replay", state, rm.start, state, body))
 
     @app.post("/api/replay/sessions/{rid}/step")
     def replay_step(rid: str, body: dict[str, Any] = BODY):
-        return _json(200, rm.step(rid, body))
+        return _json(200, analyses.guarded("replay", state, rm.step, rid, body))
 
     @app.post("/api/replay/sessions/{rid}/orders")
     def replay_order(rid: str, body: dict[str, Any] = BODY):
-        return _json(200, rm.order(rid, body))
+        return _json(200, analyses.guarded("replay", state, rm.order, rid, body))
 
     @app.get("/api/replay/sessions/{rid}")
     def replay_get(rid: str):

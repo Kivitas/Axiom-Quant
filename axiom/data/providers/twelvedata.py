@@ -37,6 +37,7 @@ _INTERVAL = {
     "1m": "1min", "5m": "5min", "15m": "15min", "30m": "30min", "1h": "1h", "4h": "4h", "1d": "1day", "1w": "1week", "1mo": "1month",
 }  # fmt: skip
 _ALL = list(_INTERVAL)
+MAX_OUTPUT = 5000
 _CLASS = {
     "common stock": "stock", "american depositary receipt": "stock", "depositary receipt": "stock", "reit": "stock",
     "preferred stock": "stock", "etf": "etf", "digital currency": "crypto", "physical currency": "fx",
@@ -57,7 +58,7 @@ class TwelveData(Provider):
         p = dict(params)
         p.update({
             "symbol": symbol, "interval": _INTERVAL[interval], "start_date": _iso(start),
-            "end_date": f"{e}T23:59:59" if (intra and e) else e, "order": "asc", "timezone": "UTC",
+            "end_date": f"{e}T23:59:59" if (intra and e) else e, "order": "asc", "timezone": "UTC", "outputsize": MAX_OUTPUT,
         })  # fmt: skip
         return RequestSpec("https://api.twelvedata.com/time_series", p, key_header="Authorization", key_prefix="apikey ")
 
@@ -69,6 +70,9 @@ class TwelveData(Provider):
 
     def parse(self, payload, symbol, start, end, asset_class="stock", interval="1d"):
         rows = need_list(need(payload, "values", "twelvedata response"), "twelvedata values")
+        if len(rows) >= MAX_OUTPUT:
+            raise ProviderRequestError(f"twelvedata: a full page of {MAX_OUTPUT} rows came back, so the history may be "
+                                       "truncated; narrow the window")
         m = {"open": "open", "high": "high", "low": "low", "close": "close"}
         df = rows_to_frame(rows, "datetime", m, "twelvedata values", opt={"volume": "volume"}, intraday=is_intraday(interval))
         return clip(df, start, end, intraday=is_intraday(interval)) if is_intraday(interval) else df

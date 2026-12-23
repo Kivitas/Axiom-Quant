@@ -76,3 +76,37 @@ Reports: `POST /api/reports {title, notes?, save_ids:[1..30]}` -> `{report_id, c
 - `POST /api/saves` adds `kind: "research_bundle"` (non-simulation; blocks simulation payloads/provenance/sections and walks `resp` for `dataset_id`s to prevent provider-data bypass); exported in JSON/MD/HTML with escaping and series summaries.
 - Analysis pack `quant_v2` (57 total analyses): `johansen_vecm`, `factor_grs_fmb`, `har_rv`, `dcc_garch`, `iv_gmm_reg`, `macro_recession_rules`, `coherent_risk_cdar`, `cdar_portfolio`.
 - Simulation Lab pack `quant_v2` (21 total simulators, pure `needs_dataset=False`): `american_exotics_pricer`, `rates_bond_lab`, `sabr_smile_lab`, `heston_qe_lab`.
+
+## Addendum (2026-12-23): request security, limits and error contract
+
+**Access.** `Host` must be `127.0.0.1`, `localhost` or `[::1]` (any port), a name from `--allowed-host` / `AXIOM_ALLOWED_HOSTS`, or,
+for `POST /api/webhooks/tradingview` only, a name from `--webhook-host` / `AXIOM_WEBHOOK_HOSTS`; otherwise 400 `BadHost`.
+`POST/PUT/PATCH/DELETE` with an `Origin` other than `http(s)://<Host>`, or `Sec-Fetch-Site: cross-site|same-site`, get 403
+`CrossOrigin` (the token-authenticated webhook is exempt). Clients that send no `Origin` are unaffected. Every response carries
+CSP `default-src 'self'; ...; frame-ancestors 'none'`, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`.
+There is **no authentication**.
+
+**Tunnels.** Run with `--webhook-host <public name>`; the tunnel must pass the public `Host` through (do not rewrite it to
+localhost, which would expose the whole API) and should forward only the webhook path.
+
+**Limits** (413/409/422/503; nothing is truncated):
+- Bodies: 2 MB JSON, 25 MB `/api/saves`, 51 MB `/api/uploads` -> 413 `PayloadTooLarge`.
+- Uploads: 2,000,000 rows, 1,000 columns, 10,000,000 cells, 500 MB decompressed -> 422 `UploadError`.
+- Datasets in memory: 100 and 1024 MB (`AXIOM_MAX_DATASETS`, `AXIOM_MAX_DATASET_MB`) -> 409 `DatasetLimit`.
+- Analyses: 100,000 rows by default, lower for expensive ones (`axiom/app/limits.py`) -> 422 `DataTooLarge`; the research bundle
+  marks such a section `skipped`, and has a 120 s budget between sections.
+- 3 concurrent analyses / bundles / simulations; 8 concurrent provider calls -> 503 `Busy`.
+- Provider calls: one retry on network errors and 502/503/504, 60 s deadline, 50 MB response cap, 90 s per batch.
+
+**Errors.** All errors are `{"error": {"type", "message"}}`; `InternalError` (500) adds `id`, which appears in the server log next
+to a redacted traceback. A computation that fails numerically on the data is 422 `InvalidInput`. Request JSON may nest at most 40
+levels; strings must be valid Unicode and integers 64-bit. Fetch `params` may not be named `self`, `symbol`, `start`, `end`.
+A provider answer with no rows is 502. Saves are refused when a referenced provider or derived dataset is no longer loaded, or
+when `result.tables/series/text` are malformed.
+
+**Panel analyses without `columns`** skip `volume` (and `open/high/low` when `close` exists); if fewer than two remain: 422.
+
+**Drift noted earlier.** Upload also accepts form fields `date_column`, `sort_by_date`; fetch/upload also return
+`dataset_id, label, columns, rows`; `GET /api/datasets/{id}` also returns `total_rows, offset, limit, dataset`; key `DELETE` returns
+`{key_present, session_key_cleared}` (`key_present` may stay true via environment or keyring); `/api/health` also returns
+`code_version`; an unknown replay session is 422 on `GET` and 200 on `DELETE`.

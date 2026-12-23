@@ -22,7 +22,17 @@ import pytest
 
 playwright_sync = pytest.importorskip("playwright.sync_api")
 _EXE = glob.glob("/opt/pw-browsers/chromium-*/chrome-linux*/chrome")
-pytestmark = pytest.mark.skipif(not _EXE, reason="no chromium available")
+
+
+def _chromium_available() -> bool:
+    if _EXE:
+        return True
+    with playwright_sync.sync_playwright() as p:  # fall back to the browser installed by `playwright install`
+        return os.path.exists(p.chromium.executable_path)
+
+
+pytestmark = pytest.mark.skipif(not os.environ.get("AXIOM_REQUIRE_BROWSER") and not _chromium_available(),
+                                reason="no chromium available")
 
 
 @pytest.fixture(scope="module")
@@ -54,7 +64,7 @@ def test_upload_analysis_and_lab_end_to_end(server, tmp_path):
     csv = tmp_path / "user_upload.csv"
     pd.DataFrame({"date": pd.bdate_range("2020-01-01", periods=n), "px": px}).to_csv(csv, index=False)
     with playwright_sync.sync_playwright() as p:
-        b = p.chromium.launch(executable_path=_EXE[0], args=["--no-sandbox"])
+        b = p.chromium.launch(executable_path=_EXE[0] if _EXE else None, args=["--no-sandbox"])
         pg = b.new_page(viewport={"width": 1280, "height": 1000})
         errors: list[str] = []
         pg.on("pageerror", lambda e: errors.append(str(e)))
@@ -98,7 +108,7 @@ def test_chart_indicators_strategy_save_end_to_end(server, tmp_path):
     pd.DataFrame({"date": pd.bdate_range("2021-01-01", periods=n), "open": o, "high": h, "low": lo, "close": c,
                   "volume": rng.integers(100000, 1000000, n)}).to_csv(csv, index=False)
     with playwright_sync.sync_playwright() as p:
-        b = p.chromium.launch(executable_path=_EXE[0], args=["--no-sandbox"])
+        b = p.chromium.launch(executable_path=_EXE[0] if _EXE else None, args=["--no-sandbox"])
         pg = b.new_page(viewport={"width": 1280, "height": 1100})
         errors: list[str] = []
         pg.on("pageerror", lambda e: errors.append(str(e)))

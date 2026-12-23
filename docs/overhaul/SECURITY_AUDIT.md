@@ -201,3 +201,27 @@ to CSV to hash it, and `copy()` at `state.py:112` duplicates it.
 4. SEC-07 (decide on the launch token), then the P3 items.
 
 Also update `SECURITY.md` once fixed: loopback binding alone does not protect against SEC-01 or SEC-02.
+
+## Resolution (2026-12-23)
+
+| ID | Status | Note |
+|----|--------|------|
+| SEC-01 | Fixed | Host allow-list. `testserver` is accepted only for Starlette's in-process test client. |
+| SEC-02 | Fixed | Origin / Sec-Fetch-Site check. No custom CSRF header was added. |
+| SEC-03 | Fixed | `fastapi>=0.132` (checked: 0.131 accepts an untyped JSON POST, 0.132 rejects it); `starlette>=1.3.1`, `python-multipart>=0.0.31`, `pyarrow>=17`. No minimum-versions CI job. |
+| SEC-04 | Fixed | See BE-04. |
+| SEC-05 | Partly | Body, upload, dataset and job limits. No cap on the number of saves/reports or on `n_paths * n_steps` (`simlab.py` not in scope). |
+| SEC-06 | Fixed | CSP needs no `unsafe-inline`; checked in Chromium across all pages with an upload (not every button). |
+| SEC-07 | Not fixed | No launch token: it changes how every client and the UI connect and needs a product decision. Documented in `SECURITY.md`. |
+| SEC-08 | Fixed | |
+| SEC-09 | Fixed | Unhandled errors are caught before uvicorn; messages and tracebacks redacted by pattern (not a guarantee). |
+| SEC-10 | Fixed | `torch>=2.10` (CVE-2025-32434 and CVE-2026-24747), `transformers>=4.53`, `pytest>=9.0.3`. Not install-tested: torch/transformers are absent here. transformers advisories fixed only in 5.x remain (`<6` allows 5.x, the floor does not require it). |
+| SEC-11 | Partly | `permissions: contents: read`, `persist-credentials: false`, timeouts. Actions not SHA-pinned; no constraints file or audit job. |
+| SEC-12 | Fixed | |
+| SEC-13 | Not fixed | pillow advisory has no fixed version listed; no lock file; Rust not audited. |
+| SEC-14 | Partly | Download and zip-member caps. TimesFM revision pin and `-no-shell-escape` are in modules outside this pass. |
+
+Architecture items handled here: ARCH-01 (wheel), ARCH-02 (`core/paths.py`, pins shipped; `lob/`, `decide/`, `paper/` still use
+checkout paths), ARCH-03 (extras), ARCH-04 (`code_version` hashes all of `axiom/**/*.py`), ARCH-07 (serialisers moved; `_PackDict`
+unchanged), ARCH-11 (dataset caps). QA: 01, 02, 05, 06, 08 (by configuration; no fresh-venv install), 14 fixed; 03 and 07 not
+fixed; 04 cause found (`portfolio/optimizers.risk_parity` line search, not changed here).

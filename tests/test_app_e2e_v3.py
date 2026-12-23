@@ -25,10 +25,21 @@ import pytest
 playwright_sync = pytest.importorskip("playwright.sync_api")
 _EXE = (sorted(glob.glob("/opt/pw-browsers/chromium_headless_shell-*/*/chrome-headless-shell"))
         or sorted(glob.glob("/opt/pw-browsers/chromium-*/chrome-linux*/chrome")))
-pytestmark = pytest.mark.skipif(not _EXE, reason="no chromium available")
+
+
+def _chromium_available() -> bool:
+    if _EXE:
+        return True
+    with playwright_sync.sync_playwright() as p:  # fall back to the browser installed by `playwright install`
+        return os.path.exists(p.chromium.executable_path)
+
+
+pytestmark = pytest.mark.skipif(not os.environ.get("AXIOM_REQUIRE_BROWSER") and not _chromium_available(),
+                                reason="no chromium available")
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 FIG = ROOT / "docs" / "figures"
 SHOTS = os.environ.get("AXIOM_SHOTS") == "1"
+# bypass_csp: wait_for_function needs eval. The CSP itself is enforced in test_overhaul_backend_browser.py.
 REAL = "SIMULATED ON REAL DATA - no real orders"
 
 
@@ -94,8 +105,8 @@ def run_flow(server, tmp_path, width, height):
     for sv in api("GET", "/api/saves"):
         api("DELETE", "/api/saves/" + sv["save_id"])
     with playwright_sync.sync_playwright() as p:
-        b = p.chromium.launch(executable_path=_EXE[-1], args=["--no-sandbox"])
-        ctx = b.new_context(viewport={"width": width, "height": height}, device_scale_factor=2, accept_downloads=True)
+        b = p.chromium.launch(executable_path=_EXE[-1] if _EXE else None, args=["--no-sandbox"])
+        ctx = b.new_context(bypass_csp=True, viewport={"width": width, "height": height}, device_scale_factor=2, accept_downloads=True)
         pg = ctx.new_page()
         errors: list[str] = []
         pg.on("pageerror", lambda e: errors.append(str(e)))

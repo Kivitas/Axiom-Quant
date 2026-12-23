@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import threading
 import uuid
 from dataclasses import dataclass
@@ -40,6 +41,19 @@ class InsufficientDataError(ValueError):
 
 class UnavailableError(RuntimeError):
     """A capability that cannot run here (reason is stated, never faked)."""
+
+
+class DatasetLimitError(RuntimeError):
+    """The in-memory dataset budget is used up (nothing is evicted)."""
+
+
+MAX_DATASETS = 100
+MAX_DATASET_MB = 1024
+
+
+def _env_int(name: str, default: int) -> int:
+    val = os.environ.get(name, "").strip()
+    return int(val) if val.isdigit() else default
 
 
 def table_sha256(df: pd.DataFrame) -> str:
@@ -84,7 +98,16 @@ class StoredDataset:
 class DatasetStore:
     def __init__(self) -> None:
         self._items: dict[str, StoredDataset] = {}
+        self._bytes: dict[str, int] = {}
         self._lock = threading.Lock()
+        self.max_datasets = _env_int("AXIOM_MAX_DATASETS", MAX_DATASETS)
+        self.max_bytes = _env_int("AXIOM_MAX_DATASET_MB", MAX_DATASET_MB) * 1024 * 1024
+
+    def _check_budget(self, size: int) -> None:
+        if len(self._items) >= self.max_datasets or sum(self._bytes.values()) + size > self.max_bytes:
+            raise DatasetLimitError(
+                f"dataset memory budget reached ({len(self._items)} of {self.max_datasets} datasets, "
+                f"{sum(self._bytes.values()) / 1e6:.1f} of {self.max_bytes / 1e6:.1f} MB); delete datasets you no longer need")
 
     def add_provider_result(self, label: str, res: ProviderResult) -> StoredDataset:
         pv = res.provenance
@@ -118,8 +141,11 @@ class DatasetStore:
 
     def _add(self, label: str, kind: str, df: pd.DataFrame, prov: dict[str, Any]) -> StoredDataset:
         ds = StoredDataset("ds_" + uuid.uuid4().hex[:12], label, kind, df, prov, table_sha256(df))
+        size = int(df.memory_usage(index=True, deep=True).sum())
         with self._lock:
+            self._check_budget(size)
             self._items[ds.id] = ds
+            self._bytes[ds.id] = size
         return ds
 
     def get(self, dataset_id: str) -> StoredDataset:
@@ -134,6 +160,7 @@ class DatasetStore:
             if dataset_id not in self._items:
                 raise DatasetNotFoundError(f"no dataset with id {dataset_id!r}")
             del self._items[dataset_id]
+            self._bytes.pop(dataset_id, None)
 
     def list(self) -> list[StoredDataset]:
         with self._lock:

@@ -30,8 +30,10 @@ import numpy as np
 import axiom
 from axiom.app import branding
 from axiom.app.analyses import CODE_VERSION, clean, dataset_provenance
+from axiom.app.serialization import to_series
 from axiom.app.simlab import BANNER_PURE, BANNER_REAL, WATERMARK, WATERMARK_REAL
 from axiom.app.state import AppState, InvalidInputError
+from axiom.core.paths import axiom_home
 
 log = logging.getLogger("axiom.app.saves")
 
@@ -56,11 +58,6 @@ class SaveTooLargeError(ValueError):
 
 
 # ------------------------------------------------------------------------------------------------ paths and files
-def axiom_home() -> pathlib.Path:
-    env = os.environ.get("AXIOM_HOME", "").strip()
-    return pathlib.Path(env).expanduser() if env else pathlib.Path.home() / ".axiom"
-
-
 def saves_dir() -> pathlib.Path:
     return axiom_home() / "saves"
 
@@ -103,6 +100,7 @@ def _walk_ids(o: Any, out: set[str]) -> None:
                 out.add(v)
             elif k in ("dataset_ids", "datasets") and isinstance(v, list):
                 out.update(x for x in v if isinstance(x, str))
+                _walk_ids(v, out)
             else:
                 _walk_ids(v, out)
     elif isinstance(o, list):
@@ -145,15 +143,53 @@ def strip_raw(o: Any, raw_cols: list[np.ndarray], omitted: list[str], path: str 
         return out
     if isinstance(o, list):
         arr = _numlist(o)
-        if arr is not None and any(len(arr) == len(c) and np.array_equal(arr, c, equal_nan=True) for c in raw_cols):
-            omitted.append(f"{path}: list equal to a raw dataset column")
+        if arr is not None and any(_is_slice(arr, c) for c in raw_cols):
+            omitted.append(f"{path}: list equal to (part of) a raw dataset column")
             return {"omitted": "raw data (not saved by default)", "length": len(o)}
         return [strip_raw(v, raw_cols, omitted, f"{path}[]") for v in o]
     return o
 
 
-def _provider_names(prov: list[Any]) -> list[str]:
-    return sorted({str(p.get("provider")) for p in prov if isinstance(p, dict) and p.get("kind") == "provider" and p.get("provider")})
+def _provider_names(prov: Any) -> list[str]:
+    """Provider names named anywhere in ``prov``, following the parent chain of derived datasets."""
+    found: set[str] = set()
+    todo = list(prov) if isinstance(prov, list) else [prov]
+    while todo:
+        p = todo.pop()
+        if not isinstance(p, dict):
+            continue
+        if p.get("kind") == "provider" and p.get("provider"):
+            found.add(str(p["provider"]))
+        todo.append(p.get("parent_provenance"))
+    return sorted(found)
+
+
+def _is_slice(arr: np.ndarray, col: np.ndarray) -> bool:
+    """True if ``arr`` is a contiguous run of ``col`` (NaN matches NaN)."""
+    m = len(arr)
+    if m > len(col):
+        return False
+    first = arr[0]
+    head = col[: len(col) - m + 1]
+    starts = np.flatnonzero(np.isnan(head) if np.isnan(first) else head == first)
+    return any(np.array_equal(arr, col[i : i + m], equal_nan=True) for i in starts[:1000])
+
+
+def _check_result_shape(r: Any, where: str) -> None:
+    """``tables`` / ``series`` / ``text`` must be the lists the exporters expect."""
+    if not isinstance(r, dict):
+        return
+    ok = True
+    for key in ("tables", "series", "text"):
+        ok &= r.get(key) is None or isinstance(r[key], list)
+    if ok:
+        for t in r.get("tables") or []:
+            ok &= isinstance(t, dict) and isinstance(t.get("columns", []), list) and isinstance(t.get("rows", []), list)
+            ok = ok and all(isinstance(row, list) for row in t.get("rows", []))
+        for ser in r.get("series") or []:
+            ok &= isinstance(ser, dict) and isinstance(ser.get("columns") or {}, dict)
+    if not ok:
+        raise InvalidInputError(f"{where} is malformed: tables, series and text must have the shapes an analysis returns")
 
 
 def build_save(state: AppState, body: Any) -> dict[str, Any]:
@@ -179,6 +215,10 @@ def build_save(state: AppState, body: Any) -> dict[str, Any]:
     include_data = body.get("include_data", False)
     if not isinstance(include_data, bool):
         raise InvalidInputError("include_data must be true or false")
+    _check_result_shape(resp.get("result"), "response.result")
+    for sec in resp.get("sections") if isinstance(resp.get("sections"), list) else []:
+        if isinstance(sec, dict):
+            _check_result_shape(sec.get("result"), "response.sections[].result")
     result_obj = resp.get("result") if isinstance(resp.get("result"), dict) else {}
     raw_sections = resp.get("sections") if isinstance(resp.get("sections"), list) else []
     prov: list[Any] = list(resp.get("provenance")) if isinstance(resp.get("provenance"), list) else []
@@ -206,12 +246,19 @@ def build_save(state: AppState, body: Any) -> dict[str, Any]:
             known[did] = state.datasets.get(did)
         except KeyError:
             continue
-    have = {p.get("dataset_id") for p in prov if isinstance(p, dict)}
+    own_uploads = {p["dataset_id"] for p in prov if isinstance(p, dict) and p.get("kind") == "upload"
+                   and isinstance(p.get("dataset_id"), str)}
+    unresolved = ids - set(known) - own_uploads  # raw rows of the user's own (unloaded) upload may be referred to
+    if unresolved:
+        missing = ", ".join(sorted(unresolved)[:5])
+        raise InvalidInputError(f"dataset(s) {missing} are no longer loaded, so raw data cannot be told apart from derived "
+                                "results; load the data again before saving")
+    have = {p.get("dataset_id") for p in prov if isinstance(p, dict) and isinstance(p.get("dataset_id"), str)}
     for did, ds in known.items():
         if did not in have:
             prov.append(dataset_provenance(ds))
     prov_kinds = [p.get("kind") for p in prov if isinstance(p, dict)]
-    provider_ds = [d for d in known.values() if d.kind == "provider"]
+    provider_ds = [d for d in known.values() if d.kind == "provider" or _provider_names(d.provenance)]
     if include_data:
         if provider_ds or "provider" in prov_kinds:
             raise InvalidInputError("include_data is allowed only for your own uploads, not for provider data "
@@ -233,7 +280,7 @@ def build_save(state: AppState, body: Any) -> dict[str, Any]:
     save_id = f"sv_{dt.datetime.now(dt.timezone.utc):%Y%m%dT%H%M%S}_{uuid.uuid4().hex[:8]}"
     saved_at = dt.datetime.now(dt.timezone.utc).isoformat()
     notices: list[str] = []
-    providers = _provider_names(prov)
+    providers = _provider_names(prov + [d.provenance for d in known.values()])
     if providers:
         notices.append(PROVIDER_NOTICE.format(providers=", ".join(providers)))
     if omitted:
@@ -253,8 +300,6 @@ def build_save(state: AppState, body: Any) -> dict[str, Any]:
         save["banner"] = BANNER_REAL if on_real else BANNER_PURE
         save["not_a_dataset"] = "A saved simulation is never data and can never be loaded as a dataset."
     if include_data:
-        from axiom.app.server import to_series  # local import: server imports this module
-
         save["data"] = [{"dataset_id": d.id, "label": d.label, "provenance": d.provenance, "series": to_series(d.data)}
                         for d in known.values() if d.kind == "upload"]
         save["notices"].append("Includes your uploaded data: " + ", ".join(str(d.label) for d in known.values()) + ".")
@@ -274,11 +319,14 @@ def create(state: AppState, body: Any) -> dict[str, Any]:
 def load(save_id: str) -> dict[str, Any]:
     p = _path(save_id)
     try:
-        return json.loads(p.read_text(encoding="utf-8"))
+        d = json.loads(p.read_text(encoding="utf-8"))
     except FileNotFoundError:
         raise SaveNotFoundError(f"no saved research with id {save_id!r}") from None
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         raise SaveNotFoundError(f"saved research {save_id!r} is unreadable") from None
+    if not isinstance(d, dict):
+        raise SaveNotFoundError(f"saved research {save_id!r} is unreadable")
+    return d
 
 
 def list_saves() -> list[dict[str, Any]]:
@@ -291,10 +339,12 @@ def list_saves() -> list[dict[str, Any]]:
             try:
                 s = json.loads(p.read_text(encoding="utf-8"))
                 row = {"save_id": s["save_id"], "kind": s["kind"], "title": s["title"], "saved_at": s["saved_at"]}
+                if not all(isinstance(v, str) for v in row.values()):
+                    raise ValueError("wrong field types")
                 if s.get("watermark"):
                     row["watermark"] = s["watermark"]
                 out.append(row)
-            except (OSError, ValueError, KeyError):
+            except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
                 log.warning("skipping unreadable save file %s", p.name)
     return sorted(out, key=lambda r: r["saved_at"], reverse=True)
 
@@ -318,9 +368,31 @@ def _num(v: Any) -> str:
     return str(v)
 
 
+def _list(v: Any) -> list[Any]:
+    return v if isinstance(v, list) else []
+
+
+def safe_result(r: Any) -> dict[str, Any]:
+    """Only the well-typed parts of a stored result (files written by hand or by older versions must still export)."""
+    r = r if isinstance(r, dict) else {}
+    tables = [{**t, "columns": _list(t.get("columns")), "rows": [x for x in _list(t.get("rows")) if isinstance(x, list)]}
+              for t in _list(r.get("tables")) if isinstance(t, dict)]
+    series = [{**s, "columns": s["columns"] if isinstance(s.get("columns"), dict) else {}, "dates": _list(s.get("dates")),
+               "x": _list(s.get("x")), "markers": _list(s.get("markers"))}
+              for s in _list(r.get("series")) if isinstance(s, dict)]
+    return {"tables": tables, "series": series, "text": _list(r.get("text"))}
+
+
+def safe_doc(s: dict[str, Any]) -> dict[str, Any]:
+    """A stored save with response, provenance and notices forced to their expected types."""
+    resp = s.get("response") if isinstance(s.get("response"), dict) else {}
+    sections = [{**x, "result": safe_result(x.get("result"))} for x in _list(resp.get("sections")) if isinstance(x, dict)]
+    return {**s, "provenance": _list(s.get("provenance")), "notices": _list(s.get("notices")),
+            "response": {**resp, "result": safe_result(resp.get("result")), "sections": sections}}
+
+
 def _result(save: dict[str, Any]) -> dict[str, Any]:
-    r = save.get("response", {}).get("result")
-    return r if isinstance(r, dict) else {}
+    return save["response"]["result"]
 
 
 def _header_lines(s: dict[str, Any]) -> list[tuple[str, str]]:
@@ -357,21 +429,40 @@ def export_json(s: dict[str, Any]) -> bytes:
     return (json.dumps(clean(s), ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode("utf-8")
 
 
+def md_text(v: Any) -> str:
+    """User or provider text as inert Markdown: no raw HTML, no links or images, no new block structure."""
+    t = str(v).replace("\r", " ").replace("\n", " ")
+    t = t.replace("\\", "\\\\").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return t.replace("](", "]\\(").replace("][", "]\\[").replace("]:", "]\\:")
+
+
+def md_block(v: Any) -> list[str]:
+    """Multi-line free text, escaped line by line; leading fence or heading characters are neutralised."""
+    out = []
+    for line in str(v).splitlines():
+        esc_line = md_text(line)
+        if esc_line.lstrip().startswith(("```", "~~~", "#")):
+            esc_line = "\\" + esc_line.lstrip()
+        out.append(esc_line)
+    return out
+
+
 def _md_cell(v: Any) -> str:
-    return _num(v).replace("|", "\\|").replace("\n", " ").replace("\r", " ")
+    return md_text(_num(v)).replace("|", "\\|")
 
 
 def export_md(s: dict[str, Any]) -> bytes:
+    s = safe_doc(s)
     L: list[str] = [f"# {branding.HEADER}", "", f"<!-- {SAVE_MARKER} -->", ""]
     if s.get("watermark"):
-        L += [f"> **{s['watermark']}**" + (f" / **{s['watermark_secondary']}**" if s.get("watermark_secondary") else ""), ">",
-              f"> {s.get('banner', '')}", ""]
-    L += [f"## {s.get('title', '')}", ""]
-    L += [f"- **{k}:** {v}" for k, v in _header_lines(s)] + [""]
+        L += [f"> **{md_text(s['watermark'])}**" + (f" / **{md_text(s['watermark_secondary'])}**" if s.get("watermark_secondary") else ""), ">",
+              f"> {md_text(s.get('banner', ''))}", ""]
+    L += [f"## {md_text(s.get('title', ''))}", ""]
+    L += [f"- **{k}:** {md_text(v)}" for k, v in _header_lines(s)] + [""]
     if s.get("notes"):
-        L += ["### Notes", "", str(s["notes"]), ""]
+        L += ["### Notes", "", *md_block(s["notes"]), ""]
     for n in s.get("notices", []):
-        L += [f"> Notice: {n}", ""]
+        L += [f"> Notice: {md_text(n)}", ""]
     L += ["### Parameters (request)", "", "```json", json.dumps(s.get("request", {}), indent=2, ensure_ascii=False), "```", ""]
     L += ["### Provenance", ""]
     for p in s.get("provenance", []):
@@ -383,10 +474,10 @@ def export_md(s: dict[str, Any]) -> bytes:
         for sec in resp_sections:
             if not isinstance(sec, dict):
                 continue
-            status = str(sec.get("status", "")).replace("\n", " ").replace("\r", " ")
-            sid = str(sec.get("title") or sec.get("id") or sec.get("analysis_id", "")).replace("\n", " ").replace("\r", " ")
+            status = md_text(sec.get("status", ""))
+            sid = md_text(sec.get("title") or sec.get("id") or sec.get("analysis_id", ""))
             L += [f"#### Section: {sid} ({status})", ""]
-            if status != "ok":
+            if sec.get("status") != "ok":
                 if sec.get("reason"):
                     L += [f"_Reason: {_md_cell(sec['reason'])}_", ""]
                 continue
@@ -394,8 +485,8 @@ def export_md(s: dict[str, Any]) -> bytes:
             for t in (sres.get("tables") if isinstance(sres.get("tables"), list) else []):
                 if not isinstance(t, dict):
                     continue
-                L += [f"##### {str(t.get('title', '')).replace(chr(10), ' ').replace(chr(13), ' ')}", ""]
-                cols = [str(c).replace("\n", " ").replace("\r", " ").replace("|", "\\|") for c in (t.get("columns") if isinstance(t.get("columns"), list) else [])]
+                L += [f"##### {md_text(t.get('title', ''))}", ""]
+                cols = [_md_cell(c) for c in t.get("columns", [])]
                 if cols:
                     L += ["| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
                     for row in (t.get("rows") if isinstance(t.get("rows"), list) else []):
@@ -406,31 +497,31 @@ def export_md(s: dict[str, Any]) -> bytes:
                 if not isinstance(ser, dict):
                     continue
                 if ser.get("omitted"):
-                    L += [f"##### {str(ser.get('title', '')).replace(chr(10), ' ')} (omitted: {_md_cell(ser['omitted'])})", ""]
+                    L += [f"##### {md_text(ser.get('title', ''))} (omitted: {_md_cell(ser['omitted'])})", ""]
                 else:
-                    L += [f"##### Series: {str(ser.get('title', '')).replace(chr(10), ' ')}", "", "| column | points | missing | first | last | min | max |", "|---|---|---|---|---|---|---|"]
+                    L += [f"##### Series: {md_text(ser.get('title', ''))}", "", "| column | points | missing | first | last | min | max |", "|---|---|---|---|---|---|---|"]
                     L += ["| " + " | ".join(_md_cell(v) for v in r) + " |" for r in _series_stats(ser)] + [""]
             if isinstance(sres.get("text"), list) and sres["text"]:
-                L += [f"- {str(tx).replace(chr(10), ' ').replace(chr(13), ' ')}" for tx in sres["text"]] + [""]
+                L += [f"- {md_text(tx)}" for tx in sres["text"]] + [""]
     for t in res.get("tables", []) or []:
-        L += [f"#### {t.get('title', '')}", ""]
-        cols = [str(c) for c in t.get("columns", [])]
-        L += ["| " + " | ".join(c.replace("|", "\\|") for c in cols) + " |", "|" + "---|" * len(cols)]
+        L += [f"#### {md_text(t.get('title', ''))}", ""]
+        cols = [_md_cell(c) for c in t.get("columns", [])]
+        L += ["| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
         L += ["| " + " | ".join(_md_cell(v) for v in row) + " |" for row in t.get("rows", [])]
         if t.get("note"):
-            L += ["", f"_{t['note']}_"]
+            L += ["", f"_{md_text(t['note'])}_"]
         L += [""]
     for ser in res.get("series", []) or []:
         if ser.get("omitted"):
-            L += [f"#### {ser.get('title', '')} (omitted: {ser['omitted']})", ""]
+            L += [f"#### {md_text(ser.get('title', ''))} (omitted: {md_text(ser['omitted'])})", ""]
             continue
-        L += [f"#### Series: {ser.get('title', '')}", "", "| column | points | missing | first | last | min | max |", "|---|---|---|---|---|---|---|"]
+        L += [f"#### Series: {md_text(ser.get('title', ''))}", "", "| column | points | missing | first | last | min | max |", "|---|---|---|---|---|---|---|"]
         L += ["| " + " | ".join(_md_cell(v) for v in r) + " |" for r in _series_stats(ser)]
         L += ["", "_Summary only; the full series is in the JSON export._", ""]
     if res.get("text"):
-        L += ["### Notes from the run", ""] + [f"- {t}" for t in res["text"]] + [""]
+        L += ["### Notes from the run", ""] + [f"- {md_text(t)}" for t in res["text"]] + [""]
     if s.get("watermark"):
-        L += ["---", f"**{s['watermark']}** - {s.get('banner', '')}", ""]
+        L += ["---", f"**{md_text(s['watermark'])}** - {md_text(s.get('banner', ''))}", ""]
     L += ["---", f"{branding.HEADER} - saved research kept on this computer."]
     return ("\n".join(L) + "\n").encode("utf-8")
 
@@ -499,6 +590,7 @@ def _svg(ser: dict[str, Any], watermark: str | None) -> str:
 
 
 def export_html(s: dict[str, Any]) -> bytes:
+    s = safe_doc(s)
     wm = s.get("watermark")
     wm2 = s.get("watermark_secondary")
     chart_mark = (f"{wm} / {wm2}" if wm2 else wm) if wm else None

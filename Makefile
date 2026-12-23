@@ -1,9 +1,9 @@
 PY ?= .venv/bin/python
 
-.PHONY: install install-all test test-fast lint engine papers docs app bench reproduce data ci
+.PHONY: install install-all test test-fast test-browser lint engine papers docs app bench reproduce data ci
 
 install:
-	python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
+	python3 -m venv .venv && .venv/bin/pip install -e ".[dev,verify,app,quantum]"
 
 install-all:
 	python3 -m venv .venv && .venv/bin/pip install -e ".[dev,verify,app,quantum]"
@@ -12,12 +12,10 @@ test:
 	$(PY) -m pytest
 
 test-fast:
-	$(PY) -m pytest -m "not slow" \
-		--ignore=tests/test_app_e2e.py \
-		--ignore=tests/test_app_e2e_v3.py \
-		--ignore=tests/test_app_frontend.py \
-		--ignore=tests/test_app_frontend_v2.py \
-		--ignore=tests/test_app_frontend_v3.py
+	$(PY) -m pytest -m "not slow" --ignore-glob='tests/test_app_e2e*' --ignore-glob='tests/test_app_frontend*' --ignore=tests/test_overhaul_backend_browser.py
+
+test-browser:
+	$(PY) -m pytest tests/test_app_e2e*.py tests/test_app_frontend*.py tests/test_overhaul_backend_browser.py
 
 lint:
 	$(PY) -m ruff check .

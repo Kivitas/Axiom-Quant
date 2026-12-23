@@ -18,26 +18,31 @@ Repository = "https://github.com/Kivitas/Axiom-Quant"
 Issues = "https://github.com/Kivitas/Axiom-Quant/issues"
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "scikit-learn>=1.4", "ruff>=0.5", "statsmodels>=0.14", "arch>=7.0", "threadpoolctl>=3"]
+dev = ["pytest>=9.0.3", "pytest-xdist>=3", "scikit-learn>=1.4", "ruff>=0.5", "statsmodels>=0.14", "arch>=7.0", "threadpoolctl>=3", "playwright"]
 # cross-check libraries for the econometrics modules (our own implementations are validated against these)
 econ = ["statsmodels>=0.14", "arch>=7.0", "scikit-learn>=1.4"]
 # TimesFM 3.0 forecasting. NOTE: the 3.0 weights are under Google's non-commercial licence (research use only).
-forecast = ["torch>=2.2", "timesfm[torch]>=3.0.2,<4", "huggingface_hub", "threadpoolctl>=3"]
+forecast = ["torch>=2.10", "timesfm[torch]>=3.0.2,<4", "huggingface_hub", "threadpoolctl>=3"]
 # autodiff for the NUTS/DSGE experiments
 bayes = ["jax>=0.4"]
 # RHEN decision engine (pinned as the git submodule third_party/rhen)
-decide = ["torch>=2.2", "transformers>=4.40,<6"]
+decide = ["torch>=2.10", "transformers>=4.53,<6", "scikit-learn>=1.4", "threadpoolctl>=3"]
 # property-based testing and SMT verification of the risk gate and matching engine
 verify = ["hypothesis>=6", "z3-solver>=4.12"]
-app = ["fastapi>=0.110", "uvicorn>=0.29", "python-multipart>=0.0.9", "pandas>=2", "pyarrow", "openpyxl", "httpx>=0.27", "playwright"]
+# floors carry security fixes: fastapi 0.132 rejects cross-site JSON without a content type; starlette, python-multipart, pyarrow: advisories
+app = ["fastapi>=0.132", "starlette>=1.3.1", "uvicorn>=0.29", "python-multipart>=0.0.31", "pandas>=2", "pyarrow>=17", "openpyxl", "httpx>=0.27"]
 quantum = ["sympy"]
 # optimal transport / topology / signature cross-checks (our implementations are validated against these)
-geometry = ["POT", "ripser", "gudhi"]
+geometry = ["POT", "ripser", "gudhi", "jax>=0.4"]
 # iisignature needs a C++ build: install with `pip install iisignature --no-build-isolation`
 crosscheck = ["iisignature"]
 
 [tool.setuptools.packages.find]
 include = ["axiom*"]
+
+[tool.setuptools.package-data]
+"axiom.app" = ["static/**/*"]
+"axiom.data" = ["MANIFEST.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

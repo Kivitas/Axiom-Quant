@@ -24,6 +24,7 @@ import json
 import logging
 import os
 import re
+import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any
@@ -38,6 +39,13 @@ except ModuleNotFoundError:  # pragma: no cover
 log = logging.getLogger("axiom.providers")
 
 _SECRET_QS = re.compile(r"(?i)\b(api_?key|api_?token|api_?secret|apca-api-secret-key|secret|password|token|key|apikey)=[^&\s\"']+")
+
+
+MAX_RESPONSE_BYTES = 50 * 1024 * 1024
+MAX_RETRIES = 1  # extra attempts after a network error or HTTP 502/503/504
+RETRY_BACKOFF_S = 0.5
+RETRY_STATUS = (502, 503, 504)
+TOTAL_DEADLINE_S = 60.0  # no new attempt, and no more body, after this long
 
 
 class _RedactFilter(logging.Filter):
@@ -370,7 +378,9 @@ class Provider(ABC):
         own = self._client is None
         client = self._client or httpx.Client(timeout=self._timeout)
         try:
-            resp = client.get(spec.url, params=query, headers=headers)
+            resp, raw = self._request(client, spec.url, query, headers)
+        except ProviderError:
+            raise
         except Exception as exc:  # network error, timeout: message may embed the URL with the key
             raise ProviderRequestError(
                 f"{self.name}: request failed ({type(exc).__name__}): {self._redact(str(exc), key, secret)[:200]}"
@@ -378,15 +388,14 @@ class Provider(ABC):
         finally:
             if own:
                 client.close()
-        raw = resp.content
         if resp.status_code == 429:
             raise ProviderRateLimitError(f"{self.name}: rate limit exceeded (HTTP 429)", 429)
         if resp.status_code >= 400:
-            body = self._redact(resp.text, key, secret)[:200]
+            body = self._redact(raw.decode("utf-8", errors="replace"), key, secret)[:200]
             raise ProviderRequestError(f"{self.name}: HTTP {resp.status_code}: {body}", resp.status_code)
         try:
             payload = json.loads(raw)
-        except ValueError:
+        except (ValueError, RecursionError):
             raise ProviderSchemaError(f"{self.name}: response is not valid JSON") from None
         try:
             self.check_body(payload)
@@ -394,7 +403,33 @@ class Provider(ABC):
         except ProviderError as exc:
             msg = self._redact(str(exc), key, secret)
             raise type(exc)(*([msg, exc.status] if isinstance(exc, ProviderRequestError) else [msg])) from None
+        except (TypeError, KeyError, ValueError, IndexError, AttributeError, OverflowError, RecursionError) as exc:
+            raise ProviderSchemaError(f"{self.name}: schema drift: unexpected response shape ({type(exc).__name__})") from None
         return out, raw, safe_params
+
+    def _request(self, client: Any, url: str, query: dict, headers: dict) -> tuple[Any, bytes]:
+        """One GET, streamed with a size cap; a bounded retry for transient failures (idempotent requests only)."""
+        deadline = time.monotonic() + TOTAL_DEADLINE_S
+        for attempt in range(MAX_RETRIES + 1):
+            last = attempt == MAX_RETRIES or time.monotonic() > deadline
+            try:
+                with client.stream("GET", url, params=query, headers=headers) as resp:
+                    if resp.status_code not in RETRY_STATUS or last:
+                        chunks, size = [], 0
+                        for chunk in resp.iter_bytes():
+                            size += len(chunk)
+                            if size > MAX_RESPONSE_BYTES:
+                                raise ProviderRequestError(f"{self.name}: response is larger than {MAX_RESPONSE_BYTES} "
+                                                           "bytes; narrow the window", resp.status_code)
+                            if time.monotonic() > deadline:
+                                raise ProviderRequestError(f"{self.name}: response took longer than {TOTAL_DEADLINE_S:g} s")
+                            chunks.append(chunk)
+                        return resp, b"".join(chunks)
+            except httpx.TransportError:
+                if last:
+                    raise
+            time.sleep(RETRY_BACKOFF_S * (attempt + 1))
+        raise AssertionError("unreachable")  # pragma: no cover
 
     def _provenance(self, spec: RequestSpec, params: dict[str, Any], raw: bytes, rows: int) -> ProviderProvenance:
         return ProviderProvenance(

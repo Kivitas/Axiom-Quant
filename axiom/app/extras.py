@@ -18,6 +18,7 @@ import json
 import logging
 import math
 import re
+import threading
 import uuid
 from typing import Any
 
@@ -27,11 +28,13 @@ import pandas as pd
 import axiom
 from axiom.app import branding, indicators, saves
 from axiom.app.analyses import CODE_VERSION, _date_index, _ser, _tab, clean, dataset_provenance
-from axiom.app.saves import SAVE_MARKER, _atomic_write, axiom_home, esc
+from axiom.app.saves import SAVE_MARKER, _atomic_write, axiom_home, esc, md_block, md_text, safe_result
+from axiom.app.serialization import preview_rows
 from axiom.app.state import AppState, InsufficientDataError, InvalidInputError
 from axiom.data.providers import PROVIDERS
 
 log = logging.getLogger("axiom.app.extras")
+_STORE_LOCK = threading.RLock()  # serialises read-modify-write and count-then-create on the local files
 
 
 class NotFoundError(KeyError):
@@ -44,11 +47,14 @@ def _now() -> str:
 
 def _read_json(p: Any) -> Any:
     try:
-        return json.loads(p.read_text(encoding="utf-8"))
+        d = json.loads(p.read_text(encoding="utf-8"))
     except FileNotFoundError:
         raise NotFoundError(p.stem) from None
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         raise NotFoundError(f"{p.stem} (unreadable)") from None
+    if not isinstance(d, dict):
+        raise NotFoundError(f"{p.stem} (unreadable)")
+    return d
 
 
 def _write_json(p: Any, obj: Any, limit: int) -> int:
@@ -169,10 +175,11 @@ def put_annotations(sha: str, items: Any) -> dict[str, Any]:
     p = _ann_path(sha)
     anns = validate_annotations(items)
     d = annotations_dir()
-    if not p.exists() and d.is_dir() and sum(1 for _ in d.glob("*.json")) >= MAX_ANN_FILES:
-        raise InvalidInputError(f"too many annotation files (max {MAX_ANN_FILES}); delete some drawings first")
-    doc = {"format": ANN_FORMAT, "sha256": sha, "updated_at": _now(), "annotations": anns}
-    _write_json(p, doc, MAX_ANN_BYTES)
+    with _STORE_LOCK:
+        if not p.exists() and d.is_dir() and sum(1 for _ in d.glob("*.json")) >= MAX_ANN_FILES:
+            raise InvalidInputError(f"too many annotation files (max {MAX_ANN_FILES}); delete some drawings first")
+        doc = {"format": ANN_FORMAT, "sha256": sha, "updated_at": _now(), "annotations": anns}
+        _write_json(p, doc, MAX_ANN_BYTES)
     return {"sha256": sha, "annotations": anns, "updated_at": doc["updated_at"]}
 
 
@@ -220,10 +227,12 @@ def validate_items(items: Any) -> list[dict[str, Any]]:
             raise InvalidInputError(f"{where}: unknown field(s) {', '.join(map(str, extra))}; a watchlist holds provider, symbol "
                                     "and asset_class only (never prices or other market data)")
         prov, sym, ac = it.get("provider"), it.get("symbol"), it.get("asset_class")
-        if prov not in PROVIDERS:
+        if not isinstance(prov, str) or prov not in PROVIDERS:
             raise InvalidInputError(f"{where}: provider must be one of {sorted(PROVIDERS)}")
         if not isinstance(sym, str) or not WL_SYMBOL_RE.match(sym.strip()):
             raise InvalidInputError(f"{where}: symbol must be 1-64 characters of letters, digits and . _ ^ : / = + - space")
+        if ac is not None and not isinstance(ac, str):
+            raise InvalidInputError(f"{where}: asset_class must be one of {list(WL_CLASSES)} or empty")
         if ac in ("", None):
             ac = None
         elif ac not in WL_CLASSES:
@@ -245,8 +254,11 @@ def list_watchlists() -> list[dict[str, Any]]:
                 continue
             try:
                 w = json.loads(p.read_text(encoding="utf-8"))
-                out.append({k: w[k] for k in ("id", "name", "items", "created_at", "updated_at")})
-            except (OSError, ValueError, KeyError):
+                row = {k: w[k] for k in ("id", "name", "items", "created_at", "updated_at")}
+                if not (isinstance(row["items"], list) and all(isinstance(row[k], str) for k in ("id", "name", "created_at"))):
+                    raise ValueError("wrong field types")
+                out.append(row)
+            except (OSError, ValueError, KeyError, TypeError, RecursionError):
                 log.warning("skipping unreadable watchlist file %s", p.name)
     return sorted(out, key=lambda w: (w["created_at"], w["id"]))
 
@@ -259,12 +271,13 @@ def create_watchlist(body: Any) -> dict[str, Any]:
         raise InvalidInputError(f"unknown field(s): {', '.join(map(str, extra))}")
     name = _clean_text(body.get("name"), "name", 60, required=True)
     items = validate_items(body.get("items", []))
-    if len(list_watchlists()) >= MAX_WL:
-        raise InvalidInputError(f"too many watchlists (max {MAX_WL})")
-    wid = f"wl_{dt.datetime.now(dt.timezone.utc):%Y%m%dT%H%M%S}_{uuid.uuid4().hex[:6]}"
-    now = _now()
-    w = {"id": wid, "name": name, "items": items, "created_at": now, "updated_at": now}
-    _write_json(_wl_path(wid), w, MAX_WL_BYTES)
+    with _STORE_LOCK:
+        if len(list_watchlists()) >= MAX_WL:
+            raise InvalidInputError(f"too many watchlists (max {MAX_WL})")
+        wid = f"wl_{dt.datetime.now(dt.timezone.utc):%Y%m%dT%H%M%S}_{uuid.uuid4().hex[:6]}"
+        now = _now()
+        w = {"id": wid, "name": name, "items": items, "created_at": now, "updated_at": now}
+        _write_json(_wl_path(wid), w, MAX_WL_BYTES)
     return w
 
 
@@ -275,13 +288,14 @@ def update_watchlist(wid: str, body: Any) -> dict[str, Any]:
     if extra:
         raise InvalidInputError(f"unknown field(s): {', '.join(map(str, extra))}")
     p = _wl_path(wid)
-    w = _read_json(p)
+    changes: dict[str, Any] = {}
     if "name" in body:
-        w["name"] = _clean_text(body["name"], "name", 60, required=True)
+        changes["name"] = _clean_text(body["name"], "name", 60, required=True)
     if "items" in body:
-        w["items"] = validate_items(body["items"])
-    w["updated_at"] = _now()
-    _write_json(p, w, MAX_WL_BYTES)
+        changes["items"] = validate_items(body["items"])
+    with _STORE_LOCK:
+        w = {**_read_json(p), **changes, "updated_at": _now()}
+        _write_json(p, w, MAX_WL_BYTES)
     return w
 
 
@@ -317,7 +331,7 @@ def resample_dataset(state: AppState, body: Any) -> dict[str, Any]:
     if extra:
         raise InvalidInputError(f"unknown field(s): {', '.join(map(str, extra))}")
     rule = body.get("rule")
-    if rule not in RESAMPLE_RULES:
+    if not isinstance(rule, str) or rule not in RESAMPLE_RULES:
         raise InvalidInputError(f"rule must be one of {list(RESAMPLE_RULES)}")
     did = body.get("dataset_id")
     if not isinstance(did, str):
@@ -394,8 +408,6 @@ def resample_dataset(state: AppState, body: Any) -> dict[str, Any]:
         "note": "Aggregated from the parent dataset only. No finer bars and no additional observations were created.",
     }
     new = state.datasets.add_derived(f"{ds.label} [{rule}]", out, prov)
-    from axiom.app.server import preview_rows  # local import: server imports this module
-
     return {"dataset_id": new.id, "label": new.label, "columns": [str(c) for c in new.data.columns], "rows": int(new.data.shape[0]),
             "preview_rows": preview_rows(new.data), "provenance": [dataset_provenance(new)]}
 
@@ -510,16 +522,26 @@ def _rp_path(rid: Any) -> Any:
 
 
 def _section(index: int, sv: dict[str, Any]) -> dict[str, Any]:
-    resp = sv.get("response") or {}
+    sv = saves.safe_doc(sv)
     sim = sv.get("kind") in saves.SIM_KINDS or bool(sv.get("watermark"))
     return {
         "index": index, "save_id": sv.get("save_id"), "kind": sv.get("kind"), "title": sv.get("title"), "notes": sv.get("notes", ""),
         "saved_at": sv.get("saved_at"), "code_version": sv.get("code_version"), "request": sv.get("request", {}),
-        "result": resp.get("result") if isinstance(resp.get("result"), dict) else {},
-        "provenance": sv.get("provenance", []), "notices": sv.get("notices", []), "simulation": sim,
+        "result": sv["response"]["result"],
+        "provenance": sv["provenance"], "notices": sv["notices"], "simulation": sim,
         "watermark": sv.get("watermark"), "watermark_secondary": sv.get("watermark_secondary"), "banner": sv.get("banner"),
         "omitted_raw_data": sv.get("omitted_raw_data", []),
     }
+
+
+def _safe_report(r: dict[str, Any]) -> dict[str, Any]:
+    keys = ("index", "save_id", "kind", "title", "notes", "saved_at", "code_version", "request", "watermark",
+            "watermark_secondary", "banner", "simulation")
+    sections = [{**dict.fromkeys(keys), **s, "result": safe_result(s.get("result")), "provenance": saves._list(s.get("provenance")),
+                 "notices": saves._list(s.get("notices"))} for s in saves._list(r.get("sections")) if isinstance(s, dict)]
+    head = dict.fromkeys(("title", "report_id", "created_at", "axiom_version", "code_version"), "")
+    return {**head, **r, "sections": sections, "notices": saves._list(r.get("notices")),
+            "simulation_sections": saves._list(r.get("simulation_sections"))}
 
 
 def create_report(body: Any) -> dict[str, Any]:
@@ -538,6 +560,7 @@ def create_report(body: Any) -> dict[str, Any]:
     sections = [_section(i + 1, saves.load(saves.validate_id(sid))) for i, sid in enumerate(ids)]
     notices = []
     providers = sorted({p for s in sections for p in saves._provider_names(s["provenance"])})
+
     if providers:
         notices.append(saves.PROVIDER_NOTICE.format(providers=", ".join(providers)))
     sims = [s["index"] for s in sections if s["simulation"]]
@@ -569,9 +592,12 @@ def list_reports() -> list[dict[str, Any]]:
                 continue
             try:
                 r = json.loads(p.read_text(encoding="utf-8"))
-                out.append({"report_id": r["report_id"], "title": r["title"], "created_at": r["created_at"],
-                            "sections": len(r["sections"]), "contains_simulation": bool(r.get("contains_simulation"))})
-            except (OSError, ValueError, KeyError):
+                row = {"report_id": r["report_id"], "title": r["title"], "created_at": r["created_at"],
+                       "sections": len(r["sections"]), "contains_simulation": bool(r.get("contains_simulation"))}
+                if not all(isinstance(row[k], str) for k in ("report_id", "title", "created_at")):
+                    raise ValueError("wrong field types")
+                out.append(row)
+            except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
                 log.warning("skipping unreadable report file %s", p.name)
     return sorted(out, key=lambda r: r["created_at"], reverse=True)
 
@@ -589,61 +615,66 @@ def _slug(s: str) -> str:
 
 
 def report_md(r: dict[str, Any]) -> bytes:
-    L: list[str] = [f"# {branding.HEADER}", "", f"<!-- {SAVE_MARKER} -->", "", f"## {r['title']}", "",
-                    f"- **Report id:** {r['report_id']}", f"- **Created:** {r['created_at']}", f"- **AXIOM version:** {r['axiom_version']}",
-                    f"- **Code version:** {r['code_version']}", f"- **Sections:** {len(r['sections'])}", ""]
+    r = _safe_report(r)
+    L: list[str] = [f"# {branding.HEADER}", "", f"<!-- {SAVE_MARKER} -->", "", f"## {md_text(r['title'])}", "",
+                    f"- **Report id:** {md_text(r['report_id'])}", f"- **Created:** {md_text(r['created_at'])}",
+                    f"- **AXIOM version:** {md_text(r['axiom_version'])}",
+                    f"- **Code version:** {md_text(r['code_version'])}", f"- **Sections:** {len(r['sections'])}", ""]
     if r.get("contains_simulation"):
         L += ["> **" + saves.WATERMARK + "** / **" + saves.WATERMARK_REAL + "**", ">",
               "> Sections " + ", ".join(map(str, r["simulation_sections"])) + " are simulation output. Simulations are not market data; "
               "each carries its own watermark below.", ""]
     if r.get("notes"):
-        L += ["### Notes", "", str(r["notes"]), ""]
+        L += ["### Notes", "", *md_block(r["notes"]), ""]
     L += ["### Table of contents", ""]
     for s in r["sections"]:
         h = f"{s['index']}. {s['title']}"
-        L.append(f"{s['index']}. [{s['title']}](#{_slug(h)}) - {s['kind']}" + (" (SIMULATION)" if s["simulation"] else ""))
+        L.append(f"{s['index']}. [{md_text(s['title']).replace('[', '(').replace(']', ')')}](#{_slug(h)}) - {md_text(s['kind'])}" + (" (SIMULATION)" if s["simulation"] else ""))
     L.append("")
     for n in r.get("notices", []):
-        L += [f"> Notice: {n}", ""]
+        L += [f"> Notice: {md_text(n)}", ""]
     for s in r["sections"]:
-        L += ["---", "", f"## {s['index']}. {s['title']}", ""]
+        L += ["---", "", f"## {s['index']}. {md_text(s['title'])}", ""]
         if s["simulation"]:
             wm = s.get("watermark") or saves.WATERMARK
-            L += [f"> **{wm}**" + (f" / **{s['watermark_secondary']}**" if s.get("watermark_secondary") else ""), ">", f"> {s.get('banner', '')}", ""]
-        L += [f"- **Kind:** {s['kind']}", f"- **Saved:** {s['saved_at']} (save id {s['save_id']})", f"- **Code version:** {s['code_version']}", ""]
+            L += [f"> **{md_text(wm)}**" + (f" / **{md_text(s['watermark_secondary'])}**" if s.get("watermark_secondary") else ""), ">",
+                  f"> {md_text(s.get('banner', ''))}", ""]
+        L += [f"- **Kind:** {md_text(s['kind'])}", f"- **Saved:** {md_text(s['saved_at'])} (save id {md_text(s['save_id'])})",
+              f"- **Code version:** {md_text(s['code_version'])}", ""]
         if s.get("notes"):
-            L += ["**Notes:**", "", str(s["notes"]), ""]
+            L += ["**Notes:**", "", *md_block(s["notes"]), ""]
         for n in s.get("notices", []):
-            L += [f"> Notice: {n}", ""]
+            L += [f"> Notice: {md_text(n)}", ""]
         L += ["**Parameters (request):**", "", "```json", json.dumps(s["request"], indent=2, ensure_ascii=False), "```", "", "**Provenance:**", ""]
         for p in s["provenance"]:
             L += ["```json", json.dumps(p, indent=2, ensure_ascii=False), "```"]
         res = s.get("result") or {}
         L += ["", "**Results:**", ""]
         for t in res.get("tables", []) or []:
-            L += [f"#### {t.get('title', '')}", ""]
-            cols = [str(c) for c in t.get("columns", [])]
-            L += ["| " + " | ".join(c.replace("|", "\\|") for c in cols) + " |", "|" + "---|" * len(cols)]
+            L += [f"#### {md_text(t.get('title', ''))}", ""]
+            cols = [saves._md_cell(c) for c in t.get("columns", [])]
+            L += ["| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
             L += ["| " + " | ".join(saves._md_cell(v) for v in row) + " |" for row in t.get("rows", [])]
             if t.get("note"):
-                L += ["", f"_{t['note']}_"]
+                L += ["", f"_{md_text(t['note'])}_"]
             L.append("")
         for ser in res.get("series", []) or []:
             if ser.get("omitted"):
-                L += [f"#### {ser.get('title', '')} (omitted: {ser['omitted']})", ""]
+                L += [f"#### {md_text(ser.get('title', ''))} (omitted: {md_text(ser['omitted'])})", ""]
                 continue
-            L += [f"#### Series: {ser.get('title', '')}", "", "| column | points | missing | first | last | min | max |", "|---|---|---|---|---|---|---|"]
+            L += [f"#### Series: {md_text(ser.get('title', ''))}", "", "| column | points | missing | first | last | min | max |", "|---|---|---|---|---|---|---|"]
             L += ["| " + " | ".join(saves._md_cell(v) for v in row) + " |" for row in saves._series_stats(ser)]
             L += ["", "_Summary only; the full series is in the JSON export._", ""]
         if res.get("text"):
-            L += ["**Notes from the run:**", ""] + [f"- {t}" for t in res["text"]] + [""]
+            L += ["**Notes from the run:**", ""] + [f"- {md_text(t)}" for t in res["text"]] + [""]
         if s["simulation"]:
-            L += [f"**{s.get('watermark') or saves.WATERMARK}** - {s.get('banner', '')}", ""]
-    L += ["---", f"{branding.HEADER} - report kept on this computer. {r.get('raw_data', '')}"]
+            L += [f"**{md_text(s.get('watermark') or saves.WATERMARK)}** - {md_text(s.get('banner', ''))}", ""]
+    L += ["---", f"{branding.HEADER} - report kept on this computer. {md_text(r.get('raw_data', ''))}"]
     return ("\n".join(L) + "\n").encode("utf-8")
 
 
 def report_html(r: dict[str, Any]) -> bytes:
+    r = _safe_report(r)
     h: list[str] = [
         "<!doctype html>", '<html lang="en"><head><meta charset="utf-8">',
         "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; img-src data:\">",

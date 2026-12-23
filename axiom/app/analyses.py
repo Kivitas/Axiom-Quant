@@ -15,9 +15,8 @@ Conventions
 from __future__ import annotations
 
 import datetime as dt
-import hashlib
+import logging
 import math
-import pathlib
 import threading
 from dataclasses import dataclass
 from typing import Any, Callable
@@ -27,15 +26,22 @@ import pandas as pd
 from scipy import stats
 
 import axiom
+from axiom.app import limits
+from axiom.app.security import format_redacted
 from axiom.app.state import (
     AppState,
     InsufficientDataError,
     InvalidInputError,
     NoDataError,
     StoredDataset,
+    UnavailableError,
 )
+from axiom.core.codehash import package_hash
 
-CODE_VERSION = f"axiom-{axiom.__version__}+app.{hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest()[:12]}"
+CODE_VERSION = f"axiom-{axiom.__version__}+app.{package_hash()[:12]}"
+log = logging.getLogger("axiom.app.analyses")
+NOT_ASSETS = ("open", "high", "low", "volume")  # never chosen as portfolio assets unless the user names them
+FIELD_ANALYSES = ("rv_", "chain_", "microstructure")  # ids whose columns are named fields, not assets
 PERCENTILES = "1,5,25,50,75,95,99".split(",")  # percentile levels to report (labels, not data)
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -196,7 +202,8 @@ def resolve_series(state: AppState, body: dict[str, Any]) -> Resolved:
     return Resolved([col], frame, [ds], notes, d is not None)
 
 
-def resolve_panel(state: AppState, body: dict[str, Any]) -> Resolved:
+def resolve_panel(state: AppState, body: dict[str, Any], assets: bool = True) -> Resolved:
+    """``assets=False``: the analysis reads bar / quote fields by name, so every numeric column is its input."""
     _require_any_data(state)
     notes: list[str] = []
     sel = body.get("series")
@@ -246,8 +253,16 @@ def resolve_panel(state: AppState, body: dict[str, Any]) -> Resolved:
     ds = state.datasets.get(did)
     cols = body.get("columns")
     if cols is None:
-        cols = numeric_columns(ds)
-        notes.append(f"columns not given: all numeric columns used ({len(cols)})")
+        numeric = numeric_columns(ds)
+        lower = {c.lower() for c in numeric}
+        skip = () if not assets else ("volume",) if "close" not in lower else NOT_ASSETS
+        cols = [c for c in numeric if c.lower() not in skip]
+        left_out = [c for c in numeric if c not in cols]
+        notes.append(f"columns not given: all numeric columns used ({len(cols)})"
+                     + (f"; not treated as assets: {', '.join(left_out)}" if left_out else ""))
+        if len(cols) < 2:
+            raise InvalidInputError(f"name the columns to analyse with 'columns' (at least two); numeric columns: {numeric}. "
+                                    "Volume and other bar fields are not assets, so they are not chosen automatically.")
     if not isinstance(cols, list) or len(cols) < 2 or not all(isinstance(c, str) for c in cols):
         raise InvalidInputError("columns must be a list of at least two column names")
     if len(set(cols)) != len(cols):
@@ -521,6 +536,7 @@ def a_var_es(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     z2 = acerbi_szekely_z2(losses, fc.var, fc.es, pl)
     bt = _kv(f"Back-test of rolling 1-day {p['method']} VaR/ES at tail prob. {pl}", {
         "out-of-sample days": int(len(hits)), "violations": int(hits.sum()), "expected violations": len(hits) * pl,
+        "non-converged rolling fits": fc.meta.get("n_nonconverged_fits", 0),
         "violation rate": float(hits.mean()),
         "Kupiec POF LR": cc["pof"]["lr"], "Kupiec p-value": cc["pof"]["pvalue"],
         "Christoffersen independence LR": cc["ind"]["lr"], "Christoffersen independence p-value": cc["ind"]["pvalue"],
@@ -1053,6 +1069,20 @@ def dataset_provenance(ds: StoredDataset) -> dict[str, Any]:
     return {**ds.provenance, "dataset_id": ds.id, "label": ds.label, "table_sha256": ds.table_sha256}
 
 
+def guarded(what: str, state: AppState, fn: Callable, *args: Any) -> Any:
+    """Run a computation; a failure on the user's data is a 422 (logged with a redacted traceback), never a 500."""
+    try:
+        return fn(*args)
+    except (InvalidInputError, InsufficientDataError, UnavailableError, NoDataError, KeyError):
+        raise
+    except MemoryError:
+        raise limits.TooLargeError(f"{what}: not enough memory for this input") from None
+    except (ArithmeticError, ValueError, TypeError, IndexError, RuntimeError, np.linalg.LinAlgError) as exc:
+        log.warning("%s failed on user data\n%s", what, format_redacted(exc, state.keys.scrub))
+        raise InvalidInputError(f"{what}: the computation failed on this data ({type(exc).__name__}). Check for constant, "
+                                "collinear, non-finite or extreme values, or too few distinct observations.") from None
+
+
 def run_analysis(state: AppState, analysis_id: str, body: dict[str, Any]) -> dict[str, Any]:
     a = ANALYSES.get(analysis_id)
     if a is None:
@@ -1061,8 +1091,9 @@ def run_analysis(state: AppState, analysis_id: str, body: dict[str, Any]) -> dic
         raise InvalidInputError("request body must be a JSON object")
     _require_any_data(state)
     params = validate_params(a.params, body.get("params"))
-    res = resolve_series(state, body) if a.kind == "series" else resolve_panel(state, body)
-    result = clean(a.fn(res, params))
+    res = resolve_series(state, body) if a.kind == "series" else resolve_panel(state, body, assets=not a.id.startswith(FIELD_ANALYSES))
+    limits.check_size(a.id, len(res.frame), len(res.names), params, a.kind == "panel")
+    result = clean(guarded(a.id, state, a.fn, res, params))
     prov = [dataset_provenance(d) for d in res.datasets]
     prov.append({
         "kind": "analysis", "analysis": a.id, "params": params, "columns": res.names,

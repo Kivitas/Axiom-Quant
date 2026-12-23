@@ -9,6 +9,7 @@ import pandas as pd
 
 from .store import fetch
 
+MAX_CSV_BYTES = 200 * 1024 * 1024
 BASE = "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/{name}_CSV.zip"
 
 
@@ -17,6 +18,8 @@ def _read_csv_zip(path) -> str:
         members = [n for n in z.namelist() if n.lower().endswith(".csv")]
         if not members:
             raise ValueError(f"no CSV member found in {path}")
+        if z.getinfo(members[0]).file_size > MAX_CSV_BYTES:
+            raise ValueError(f"CSV member in {path} is larger than {MAX_CSV_BYTES} bytes")
         return z.read(members[0]).decode("latin-1")
 
 

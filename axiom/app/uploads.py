@@ -12,12 +12,17 @@ import datetime as dt
 import hashlib
 import io
 import os
+import zipfile
 from dataclasses import dataclass, field
 
 import pandas as pd
 
 MAX_BYTES = 50 * 1024 * 1024
 SUPPORTED = (".csv", ".parquet", ".xlsx", ".xls")
+MAX_ROWS = 2_000_000
+MAX_COLUMNS = 1_000
+MAX_CELLS = 10_000_000
+MAX_EXPANDED_BYTES = 500 * 1024 * 1024  # decompressed size of a Parquet table or an Excel archive
 
 
 class UploadError(ValueError):
@@ -50,6 +55,70 @@ def _check_columns(df: pd.DataFrame) -> None:
         raise UploadError(
             "file has duplicate column names: " + ", ".join(sorted({n for n in names if names.count(n) > 1}))
         )
+
+
+def _check_shape(rows: int, cols: int) -> None:
+    if cols > MAX_COLUMNS:
+        raise UploadError(f"file has {cols} columns; the limit is {MAX_COLUMNS}")
+    if rows > MAX_ROWS:
+        raise UploadError(f"file has more than {MAX_ROWS} rows (the limit); nothing was loaded")
+    if rows * cols > MAX_CELLS:
+        raise UploadError(f"file has more than {MAX_CELLS} cells ({cols} columns); nothing was loaded")
+
+
+def _too_expanded() -> UploadError:
+    return UploadError(f"file expands to more than {MAX_EXPANDED_BYTES // 1_000_000} MB; nothing was loaded")
+
+
+def _read_parquet(content: bytes) -> pd.DataFrame:
+    """Check the footer first, then decode in small batches with strings kept dictionary-encoded while their size is counted."""
+    import pyarrow as pa
+    import pyarrow.compute as pc
+    import pyarrow.parquet as pq
+
+    pf = pq.ParquetFile(io.BytesIO(content))
+    md = pf.metadata
+    _check_shape(md.num_rows, md.num_columns)
+    if sum(md.row_group(i).total_byte_size for i in range(md.num_row_groups)) > MAX_EXPANDED_BYTES:
+        raise _too_expanded()
+    strings = [f.name for f in pf.schema_arrow if pa.types.is_string(f.type) or pa.types.is_binary(f.type)
+               or pa.types.is_large_string(f.type) or pa.types.is_large_binary(f.type)]
+    total = 0
+    for batch in pq.ParquetFile(io.BytesIO(content), read_dictionary=strings).iter_batches(batch_size=4096):
+        for col in batch.columns:
+            if pa.types.is_dictionary(col.type):
+                lengths = pc.binary_length(col.dictionary)
+                total += pc.sum(pc.take(lengths, col.indices)).as_py() or 0
+            else:
+                total += col.nbytes
+        if total > MAX_EXPANDED_BYTES:
+            raise _too_expanded()
+    return pd.read_parquet(io.BytesIO(content))
+
+
+def _check_xlsx(content: bytes, sheet: str | int | None) -> None:
+    """Bound the unzipped size, then count rows and columns actually present (the declared dimension is not trusted)."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(content)) as z:
+            if sum(i.file_size for i in z.infolist()) > MAX_EXPANDED_BYTES:
+                raise _too_expanded()
+    except zipfile.BadZipFile:
+        return  # the parser below reports it
+    import openpyxl
+
+    wb = openpyxl.load_workbook(io.BytesIO(content), read_only=True, data_only=True)
+    try:
+        if sheet is None and len(wb.sheetnames) != 1:
+            return  # refused below as ambiguous
+        name = sheet if isinstance(sheet, str) else wb.sheetnames[sheet or 0]
+        ws = wb[name]
+        ws.reset_dimensions()
+        width = 1
+        for n, row in enumerate(ws.iter_rows(values_only=True)):
+            width = max(width, len(row))
+            _check_shape(n, width)
+    finally:
+        wb.close()
 
 
 def _is_tradingview_csv(columns: list[str]) -> bool:
@@ -89,12 +158,16 @@ def parse_upload(
             dups = sorted({h for h in header if header.count(h) > 1})
             if dups:
                 raise UploadError("file has duplicate column names: " + ", ".join(dups))
-            df = pd.read_csv(io.BytesIO(content))  # default NA tokens only; nothing is filled
+            _check_shape(0, len(header))
+            nrows = min(MAX_ROWS, MAX_CELLS // max(len(header), 1)) + 1  # read one extra row to detect excess
+            df = pd.read_csv(io.BytesIO(content), nrows=nrows)  # default NA tokens only; nothing is filled
             steps.append("parsed CSV with pandas defaults (empty / 'NA' / 'NaN' / 'null' cells become missing)")
         elif ext == ".parquet":
-            df = pd.read_parquet(io.BytesIO(content))
+            df = _read_parquet(content)
             steps.append("parsed Parquet")
         else:
+            if ext == ".xlsx":
+                _check_xlsx(content, sheet)
             xl = pd.ExcelFile(io.BytesIO(content))
             if sheet is None:
                 if len(xl.sheet_names) != 1:
@@ -106,6 +179,7 @@ def parse_upload(
         raise
     except Exception as exc:
         raise UploadError(f"could not parse {ext} file: {type(exc).__name__}: {str(exc)[:200]}") from None
+    _check_shape(*df.shape)
     _check_columns(df)
     tv_mode = detect_tradingview and ext == ".csv" and date_column is None and _is_tradingview_csv(list(map(str, df.columns)))
     if tv_mode:
