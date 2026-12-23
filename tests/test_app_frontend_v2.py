@@ -270,11 +270,14 @@ def test_chart_5k_bars_performance(page):
 def test_chart_theme_aware(page):
     ds = make_ds(page)
     go_chart(page, ds)
+    changed = "(f) => document.querySelector('[data-chart=price] svg rect').getAttribute('fill') !== f"
+    f0 = page.get_attribute("[data-chart=price] svg rect", "fill")
     page.click("#theme-toggle")
+    page.wait_for_function(changed, arg=f0)  # read the colour only after the redraw
     first = page.evaluate("document.documentElement.getAttribute('data-theme')")
     f1 = page.get_attribute("[data-chart=price] svg rect", "fill")
     page.click("#theme-toggle")
-    page.wait_for_function("(f) => document.querySelector('[data-chart=price] svg rect').getAttribute('fill') !== f", arg=f1)
+    page.wait_for_function(changed, arg=f1)
     assert first in ("dark", "light")
 
 
@@ -415,6 +418,7 @@ def test_save_analysis_reopen_no_simulation_marks(page, tmp_path, server):
     page.wait_for_selector("[data-testid=dataset-table]")
     go(page, "analyses")
     page.wait_for_selector("[data-testid=run]")
+    page.select_option("[data-testid=analysis-column]", "alpha")
     page.click("[data-testid=run]")
     page.wait_for_selector("[data-testid=analysis-output] [data-chart]")
     save_current(page, "Rolling mean", notes="")

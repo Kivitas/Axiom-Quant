@@ -5,6 +5,8 @@ import { createPriceChart } from "./pchart.js";
 import { attachDrawing } from "./draw.js";
 import { startReplayUI } from "./replaypanel.js";
 import { saveControl } from "./save.js";
+import { pickPriceColumn } from "./columns.js";
+import { niceName, labelFor } from "./meta.js";
 
 // Coarser bar sizes offered for resampling (names of rules only; the server refuses anything that would upsample).
 const RESAMPLE = ["5m", "15m", "30m", "1h", "4h", "1d", "1w", "1mo"];
@@ -44,8 +46,10 @@ export function ohlcFrom(columns) {
   const m = {};
   for (const k of Object.keys(columns)) m[k.toLowerCase()] = columns[k];
   if (m.open && m.high && m.low && m.close) return { ohlc: { open: m.open, high: m.high, low: m.low, close: m.close, volume: m.volume || null }, values: null };
-  const v = m.close || m.value || columns[Object.keys(columns)[0]] || [];
-  return { ohlc: null, values: v, volume: m.volume || null };
+  // No close: draw the price-like column, else the first numeric one, and say which. Text columns are never drawn.
+  const numeric = Object.keys(columns).filter((k) => columns[k].some((v) => v !== null) && columns[k].every((v) => v === null || typeof v === "number"));
+  const column = pickPriceColumn(numeric) || numeric[0] || null;
+  return { ohlc: null, values: column ? columns[column] : [], volume: m.volume || null, column };
 }
 
 export async function render(root, ctx) {
@@ -67,7 +71,7 @@ export async function render(root, ctx) {
   const note = el("div", { class: "muted", "data-testid": "chart-note" });
   const provHost = el("div");
   const chartHost = el("div", { "data-testid": "chart-host" });
-  const indSel = el("select", { id: "ind-select", "data-testid": "ind-select" }, Object.keys(IND).map((k) => el("option", { value: k }, k)));
+  const indSel = el("select", { id: "ind-select", "data-testid": "ind-select" }, Object.keys(IND).map((k) => el("option", { value: k }, niceName(k))));
   const indParams = el("div", { class: "row", "data-testid": "ind-params" });
   const addBtn = el("button", { class: "btn primary", type: "button", "data-testid": "ind-add" }, "Add indicator");
   const chips = el("ul", { class: "chips", "data-testid": "ind-list", "aria-label": "Active indicators" });
@@ -131,7 +135,7 @@ export async function render(root, ctx) {
     const def = IND[indSel.value];
     for (const [k, v] of Object.entries(def)) {
       const id = uid("ip");
-      indParams.append(field(k, el("input", { id, type: "number", step: "any", value: v, "data-param": k, required: true }), id));
+      indParams.append(field(labelFor(k), el("input", { id, type: "number", step: "any", value: v, "data-param": k, required: true }), id));
     }
     if (!Object.keys(def).length) indParams.append(el("span", { class: "muted" }, "no parameters"));
   }
@@ -179,6 +183,10 @@ export async function render(root, ctx) {
     for (const inp of indParams.querySelectorAll("input[data-param]")) {
       if (inp.value === "") { errHost.append(errorBox({ type: "ValidationError", message: "parameter " + inp.dataset.param + " is empty" })); return; }
       params[inp.dataset.param] = parseFloat(inp.value);
+    }
+    if (active.some((x) => x.name === name && JSON.stringify(x.params || {}) === JSON.stringify(params))) {
+      errHost.append(el("div", { class: "notice", role: "status", "data-testid": "ind-duplicate" }, "That indicator is already on the chart."));
+      return;
     }
     addBtn.disabled = true;
     try {
@@ -262,7 +270,9 @@ export async function render(root, ctx) {
     if (!hasOhlc && (typeSel.value === "candles" || typeSel.value === "ohlc")) typeSel.value = "line";
     if (hasOhlc && typeSel.value === "line" && !typeSel.dataset.touched) typeSel.value = "candles";
     for (const o of indSel.options) o.disabled = o.value === "vwap" && !(sp.ohlc && sp.ohlc.volume);
-    note.textContent = hasOhlc ? "" : "This dataset has no open/high/low/close columns, so it is drawn as a line.";
+    note.textContent = hasOhlc ? "" : sp.column
+      ? "This dataset has no open/high/low/close columns: column '" + sp.column + "' is drawn as a line."
+      : "Nothing plottable: this dataset has no numeric column.";
     const p = ds && (Array.isArray(ds.provenance) ? ds.provenance[0] : ds.provenance);
     provHost.append(el("div", { class: "row", style: "margin:12px 0" }, el("span", { class: "muted" }, "Source:"), provBadge(p)));
     const intraday = data.dates.some((d) => String(d).length > 10 && !/[T ]00:00(:00)?/.test(String(d).slice(10, 19)));
@@ -346,6 +356,8 @@ export async function render(root, ctx) {
       const r = await sendJSON("/api/resample", "POST", { dataset_id: dsSel.value, rule: rsSel.value });
       await refresh();
       const nid = r.dataset_id;
+      const made = store.datasets.find((d) => d.id === nid);
+      if (made && ![...dsSel.options].some((o) => o.value === nid)) dsSel.append(el("option", { value: nid }, made.label + " (" + nid + ")"));
       rsOut.append(el("div", { class: "notice", role: "status", "data-testid": "resample-done" }, "Created derived dataset " + nid + " (" + r.rows + " bars). ",
         el("a", { href: "#/chart?ds=" + encodeURIComponent(nid), "data-testid": "resample-open" }, "Open it in Chart")));
     } catch (e) {

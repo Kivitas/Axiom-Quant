@@ -4,32 +4,41 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AXIOM by kivitas - Research Workstation</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
 <div class="shell" id="shell">
-  <nav class="nav" aria-label="Main">
-    <div class="brand"><b>AXIOM</b><span>by kivitas</span></div>
-    <a class="navlink" href="#/data" data-route="data">Data</a>
-    <a class="navlink" href="#/chart" data-route="chart">Chart</a>
-    <a class="navlink" href="#/compare" data-route="compare">Compare</a>
-    <a class="navlink" href="#/multi" data-route="multi">Layout</a>
-    <a class="navlink" href="#/analyses" data-route="analyses">Analyses</a>
-    <a class="navlink" href="#/lab" data-route="lab">Simulation Lab</a>
-    <a class="navlink" href="#/saved" data-route="saved">Saved</a>
-    <a class="navlink" href="#/about" data-route="about">About / Provenance</a>
-    <div class="spacer"></div>
-    <button class="btn small" id="palette-btn" type="button" aria-label="Open the command palette (Ctrl or Cmd K)" title="Command palette (Ctrl/Cmd+K)">Search</button>
-    <button class="btn small" id="help-btn" type="button" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">Keys</button>
-    <button class="btn small" id="theme-toggle" type="button" aria-label="Toggle light or dark theme">Theme</button>
+  <nav class="nav" id="nav" aria-label="Main">
+    <a class="navlink skip" id="skip" href="#main">Skip to content</a>
+    <div class="nav-top">
+      <div class="brand"><b>AXIOM</b><span>by kivitas</span></div>
+      <span class="page-name" id="page-name" aria-hidden="true"></span>
+      <button class="btn small" id="menu-btn" type="button" aria-expanded="false" aria-controls="nav-items">Menu</button>
+    </div>
+    <div class="nav-items" id="nav-items">
+      <a class="navlink" href="#/data" data-route="data">Data</a>
+      <a class="navlink" href="#/chart" data-route="chart">Chart</a>
+      <a class="navlink" href="#/compare" data-route="compare">Compare</a>
+      <a class="navlink" href="#/multi" data-route="multi">Layout</a>
+      <a class="navlink" href="#/analyses" data-route="analyses">Analyses</a>
+      <a class="navlink" href="#/lab" data-route="lab">Simulation Lab</a>
+      <a class="navlink" href="#/saved" data-route="saved">Saved</a>
+      <a class="navlink" href="#/about" data-route="about">About / Provenance</a>
+      <div class="spacer"></div>
+      <button class="btn small" id="palette-btn" type="button" aria-label="Search: open the command palette (Ctrl or Cmd K)" title="Command palette (Ctrl/Cmd+K)">Search</button>
+      <button class="btn small" id="help-btn" type="button" aria-label="Keys: keyboard shortcuts" title="Keyboard shortcuts (?)">Keys</button>
+      <button class="btn small" id="theme-toggle" type="button">Theme</button>
+    </div>
   </nav>
   <div class="content">
-    <main class="main" id="main" tabindex="-1" aria-live="polite"></main>
-    <div class="statusbar" id="statusbar" role="status" aria-label="Status bar" data-testid="statusbar"></div>
+    <main class="main" id="main" tabindex="-1"></main>
+    <div class="statusbar" id="statusbar" role="region" aria-label="Status bar" data-testid="statusbar"></div>
     <footer class="foot"><b>AXIOM</b> by kivitas <span class="muted">| research workstation, local only</span></footer>
   </div>
 </div>
 <div id="overlay"></div>
+<div id="announce" class="sr-only" role="status" aria-live="polite"></div>
 <noscript>This application needs JavaScript.</noscript>
 <script type="module" src="js/app.js"></script>
 </body>

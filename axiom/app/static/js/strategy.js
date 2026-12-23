@@ -7,6 +7,10 @@ import { drawLineChart } from "./chart.js";
 import { createPriceChart } from "./pchart.js";
 import { saveControl } from "./save.js";
 import { datasetColumns } from "./forms.js";
+import { store } from "./store.js";
+import { findCol } from "./columns.js";
+import { labelFor, rulesFor, niceName } from "./meta.js";
+import { runWithProgress } from "./run.js";
 
 const SIM_MARK = "SIMULATION - not market data";
 const REAL_MARK = "SIMULATED ON REAL DATA - no real orders";
@@ -62,7 +66,7 @@ export function renderStrategy(container, result, { watermark = null } = {}) {
 }
 
 function selectFrom(id, choices, value) {
-  return el("select", { id }, choices.map((c) => el("option", { value: c, selected: c === value }, c)));
+  return el("select", { id }, choices.map((c) => el("option", { value: c, selected: c === value }, niceName(c))));
 }
 
 export function strategyPanel(out, sim, datasets) {
@@ -73,7 +77,7 @@ export function strategyPanel(out, sim, datasets) {
   const card = el("section", { class: "card", style: "margin-top:12px", "aria-label": "Strategy tester settings", "data-testid": "strategy-form" });
 
   const dsId = uid("stds");
-  const dsSel = el("select", { id: dsId, "data-testid": "strategy-dataset" }, datasets.map((d) => el("option", { value: d.id }, d.label + " (" + d.id + ")")));
+  const dsSel = el("select", { id: dsId, "data-testid": "strategy-dataset" }, datasets.map((d) => el("option", { value: d.id, selected: d.id === store.activeDatasetId }, d.label + " (" + d.id + ")")));
   const dataPanel = el("div", { "data-testid": "data-panel" });
   function drawPanel() {
     clear(dataPanel);
@@ -100,7 +104,10 @@ export function strategyPanel(out, sim, datasets) {
       input = el("input", { id, type: "number", value: p.default ?? "", min: p.min, max: p.max, step: t.startsWith("int") ? "1" : "any", placeholder: p.default == null ? "off" : null });
     else input = el("input", { id, type: "text", value: p.default ?? "" });
     controls[p.name] = { p, t, input };
-    return { node: field(p.name, input, id), p };
+    const node = field(labelFor(p.name), input, id);
+    node.dataset.param = p.name;
+    if (p.description) node.append(el("div", { class: "help" }, p.description));
+    return { node, p };
   }
   const costBox = el("div", { class: "row" });
   const riskBox = el("div", { class: "row" });
@@ -115,7 +122,8 @@ export function strategyPanel(out, sim, datasets) {
   }
   function syncRuleParams() {
     for (const { node, p } of ruleNodes) {
-      const show = !p.rules || p.rules.includes(ruleCtl.value);
+      const rules = rulesFor(p);
+      const show = !rules || rules.includes(ruleCtl.value);
       node.hidden = !show;
       controls[p.name].off = !show;
     }
@@ -129,7 +137,7 @@ export function strategyPanel(out, sim, datasets) {
   const cmpChecks = (choices || []).map((c) => {
     const id = uid("cmp");
     const cb = el("input", { type: "checkbox", id, value: c, checked: true });
-    cmpBox.append(el("label", { for: id, class: "chk" }, cb, c));
+    cmpBox.append(el("label", { for: id, class: "chk" }, cb, niceName(c)));
     return cb;
   });
   cmpBox.append(el("p", { class: "muted", style: "margin:6px 0 0;flex-basis:100%" }, "Trying several rules and keeping the best inflates the odds that it is luck. The result reports how many rules were tried."));
@@ -153,22 +161,23 @@ export function strategyPanel(out, sim, datasets) {
       }
       if (cmpToggle.checked) params.compare_rules = cmpChecks.filter((c) => c.checked).map((c) => c.value);
       const body = { simulator: sim.id, params, seed: parseInt(seed.value, 10) || 0, dataset_id: dsSel.value };
-      runBtn.disabled = true;
-      out.append(el("div", { class: "notice" }, "Running..."));
       try {
-        const r = await sendJSON("/api/simlab/run", "POST", body);
+        const r = await runWithProgress(out, runBtn, "strategy test", cmpToggle.checked ? "Comparing several rules takes longer." : "",
+          (signal) => sendJSON("/api/simlab/run", "POST", body, signal));
         clear(out);
         const marks = [r.watermark || SIM_MARK];
         if (!marks.includes(REAL_MARK)) marks.push(REAL_MARK);
-        out.append(el("div", { class: "sim-banner", "data-testid": "result-banner" }, r.banner || REAL_MARK));
+        out.append(el("div", { class: "sim-banner static", "data-testid": "result-banner" }, r.banner || REAL_MARK));
+        datasetColumns(body.dataset_id).then((cols) => {
+          const used = findCol(cols, "close") || findCol(cols, "value");
+          if (used) out.prepend(el("p", { class: "muted mono run-meta", "data-testid": "run-meta" }, "Price column used for signals: " + used));
+        }).catch(() => {});
         out.append(saveControl({ kind: "strategy_test", request: body, response: r }));
         renderStrategy(out, r.result, { watermark: marks });
         out.append(provenanceBlock(r.provenance));
       } catch (err) {
         clear(out);
         out.append(errorBox(err));
-      } finally {
-        runBtn.disabled = false;
       }
     },
   },

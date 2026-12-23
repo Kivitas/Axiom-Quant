@@ -54,11 +54,13 @@ export async function openPalette() {
   const all = await items();
   const input = el("input", { type: "text", role: "combobox", "aria-expanded": "true", "aria-controls": "pal-list", "aria-autocomplete": "list", autocomplete: "off", spellcheck: "false", placeholder: "Type a page, dataset, analysis or saved item", "data-testid": "palette-input", id: "pal-input" });
   const list = el("ul", { role: "listbox", id: "pal-list", class: "pal-list", "data-testid": "palette-list", "aria-label": "Results" });
+  const count = el("div", { class: "hint muted", "data-testid": "palette-count", role: "status" });
   let shown = [];
   let at = 0;
   function paint() {
     const q = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    shown = all.filter((it) => q.every((w) => (it.group + " " + it.label + " " + it.hint).toLowerCase().includes(w))).slice(0, 14);
+    const hits = all.filter((it) => q.every((w) => (it.group + " " + it.label + " " + it.hint).toLowerCase().includes(w)));
+    shown = hits.slice(0, 14);
     at = Math.min(at, Math.max(0, shown.length - 1));
     list.replaceChildren();
     shown.forEach((it, k) => {
@@ -68,6 +70,7 @@ export async function openPalette() {
       li.addEventListener("click", () => run(k));
       list.append(li);
     });
+    count.textContent = hits.length > shown.length ? "Showing " + shown.length + " of " + hits.length + " results; type to narrow." : "";
     if (!shown.length) list.append(el("li", { class: "pal-empty muted", "data-testid": "palette-empty" }, "No match."));
     input.setAttribute("aria-activedescendant", shown.length ? "pal-" + at : "");
   }
@@ -89,7 +92,7 @@ export async function openPalette() {
     else if (e.key === "ArrowUp") { e.preventDefault(); at = Math.max(0, at - 1); mark(); }
     else if (e.key === "Enter") { e.preventDefault(); run(at); }
   });
-  dlg = openDialog({ title: "Command palette", body: el("div", null, input, list), actions: null, labelId: "pal-title" });
+  dlg = openDialog({ title: "Command palette", body: el("div", null, input, list, count), actions: null, labelId: "pal-title" });
   dlg.modal.classList.add("pal");
   paint();
   input.focus();

@@ -141,3 +141,53 @@ Provenance on every result; watermarks on simulation charts and exports; verbati
 2. UX-04, 08, 09, 12, 10, 11 (result and form contracts: labels, units, formats, chart types).
 3. UX-15, 16, 14, 24 (mobile and accessibility).
 4. UX-07, 13, 26 (layout and information architecture redesign).
+
+## Resolution (2026-12-23)
+
+Frontend only (`axiom/app/static`). Regression tests: `tests/test_overhaul_frontend.py` (12, real server, CSP not bypassed, any console error fails).
+
+| ID | Status | Notes |
+|---|---|---|
+| UX-01 | Fixed | Numeric-only checklist; preselection by analysis meaning; Run disabled with a reason. OHLCV bars are never preselected as a portfolio. |
+| UX-02 | Fixed | close / adj close / value / price / only numeric column; otherwise the user chooses. Pairs tester asks for Y and X. Column shown with results. |
+| UX-03 | Fixed | No column picker for chains; the recognised column mapping is shown. |
+| UX-04 | Fixed (client) | Elapsed time, `aria-busy`, Cancel (stops waiting; the server still finishes), slow-tool hints. `spurious_paths` default unchanged (server). |
+| UX-05 | Fixed | `?ds=` honoured; unknown ids are announced. |
+| UX-06 | Fixed | Buttons focus the dropzone or the provider form. |
+| UX-07 | Partly | Datasets and upload are first. Providers are still full cards; watchlists and webhooks are lower on the same page, not tabs. |
+| UX-08 | Fixed | Labels, help text, range, JSON examples and field-level validation. |
+| UX-09 | Fixed (client) | Rule-to-parameter mapping by name prefix; the server should send `rules` in each parameter spec. |
+| UX-10 | Fixed (client) | Axis titles, numeric x positions, scatter for unordered x. Y titles are derived from the series title or name; the server should send `y_label` and unit. |
+| UX-11 | Fixed | Bars for histograms and categories; no legend for more than 10 series. No fan chart. |
+| UX-12 | Partly | Compact formatting, right-aligned headers, sticky headers. Percent only for an explicit list of server labels known to be fractions; per-column units need server metadata. |
+| UX-13 | Fixed | One dataset picker; grouped, filterable catalogue. Provenance stays open in a bounded scroll box. |
+| UX-14 | Partly | Confirmation for dataset, watchlist, webhook disable and inbox clear. "Remove key" (memory only, can be typed again) and single watchlist symbols are not confirmed. |
+| UX-15 | Fixed | Menu button on small screens; status bar not sticky there. |
+| UX-16 | Fixed | Title, heading focus, skip link, no live `main`, one announcement region. |
+| UX-17 | Fixed | Price sets the scale; distant overlays are marked "(off scale)"; readout has colour swatches. No rolling VWAP (server). |
+| UX-18 | Fixed | One Seed field. |
+| UX-19 | Fixed | `rb_trade_mc` defaults to `returns_as_trades` without a rule; required typed inputs are stated. |
+| UX-20 | Fixed | Resampled dataset is added to the selector (not auto-selected). |
+| UX-21 | Fixed | First price-like numeric column, named; "nothing plottable" otherwise. |
+| UX-22 | Fixed | Results cleared on analysis or dataset change, flagged stale on input change. |
+| UX-23 | Fixed | Full range when trade markers exist. |
+| UX-24 | Fixed | Darker light `--c3`, `--line-input` token (3:1 or better), more legible disabled state. |
+| UX-25 | Fixed | System / Light / Dark with visible state. |
+| UX-26 | Partly | Denser type and spacing, split analysis workspace. Chart controls are still above the plot. |
+| UX-27 | Partly | Result banners are not sticky; the status bar is still sticky on desktop. |
+| UX-28 | Partly | Verbatim errors kept, plain-language hints added; server errors do not highlight a specific field. |
+| UX-29 | Fixed | Duplicate indicator refused with a notice. |
+| UX-30 | Fixed | Indicator, preset, rule and parameter names. Enum values (e.g. `lw_constant_corr`) remain ids. |
+| UX-31 | Fixed | Named and removed from tab order. |
+| UX-32 | Fixed | Palette shows the hidden-result count. |
+| UX-33 | Partly | Undated data is labelled; the Tearsheet link is still offered. |
+
+Run matrix after the changes (seeded test files, UI, default state, only Run): 51 analyses pass; 6 ask for input and say which
+(`rolling_beta`, `pf_factor`, `st_scenario`, `factor_grs_fmb`, `iv_gmm_reg`, `macro_recession_rules`), and all 6 pass once given it.
+All simulators, the strategy tester and the 3 tearsheets pass (`pairs_tester` needs two legs chosen on OHLCV data). No page-level
+horizontal overflow at 1440x900 or 390x844; no console errors.
+
+Older tests that assumed the previous behaviour (not edited here): `test_app_frontend.py` (6) and `test_app_frontend_v2.py` (1)
+click Run on a file with columns `alpha`, `beta`, relying on the silent first-column choice; `test_errors_shown_verbatim` also
+relies on the upload card being last in the page. `test_app_e2e_v3.py` (2) uses string `wait_for_function`, which the new CSP
+blocks; it passes with `bypass_csp=True`.

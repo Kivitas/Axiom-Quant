@@ -51,7 +51,17 @@ export function drawLineChart(container, spec) {
   const names = Object.keys(columns || {});
   const n = (dates || []).length;
   const isTime = n > 0 && dates.every((d) => typeof d === "string" && DATE_RE.test(d));
-  const xs = isTime ? dates.map((d) => Date.parse(d)) : dates.map((_, i) => i);
+  // numeric x values are placed at their true position (strikes, quantiles, horizons); names are categories.
+  const isNum = !isTime && n > 1 && dates.every((d) => typeof d === "number" && Number.isFinite(d));
+  // unordered numeric x (e.g. assets placed by volatility) is a scatter: joining the points would suggest an order that is not there
+  const scatter = isNum && dates.some((d, i) => i > 0 && d < dates[i - 1]);
+  const isCat = !isTime && !isNum && n > 0 && dates.every((d) => typeof d === "string");
+  const bars = /histogram/i.test(title || "") || (isCat && n <= 60);
+  const xs = isTime ? dates.map((d) => Date.parse(d)) : isNum ? dates.slice() : dates.map((_, i) => i);
+  const xTitle = spec.xLabel || (isTime ? "date" : "");
+  const yTitle = spec.yLabel || (/drawdown|underwater/i.test(title || "") ? "drawdown (fraction)" : /histogram/i.test(title || "") ? "count"
+    : /^equity/i.test(title || "") ? "equity" : names.length === 1 ? names[0] : "value");
+  const many = names.length > 10; // e.g. simulated paths: a legend of dozens of entries is unreadable
   const wm = (watermark || []).filter(Boolean);
 
   const box = document.createElement("div");
@@ -86,13 +96,13 @@ export function drawLineChart(container, spec) {
     const W = Math.max(holder.clientWidth || box.clientWidth - 16 || 320, 240);
     const compact = W < 520;
     const H = compact ? 280 : 360;
-    const m = { l: compact ? 44 : 58, r: 14, t: 22, b: 34 + 14 * wm.length };
+    const m = { l: compact ? 44 : 58, r: 14, t: 24, b: 46 + 14 * wm.length };
     // legend rows (inside the SVG so they export)
     const legendY0 = m.t;
     let lx = m.l;
     let ly = legendY0;
     const legend = [];
-    names.forEach((nm, i) => {
+    (many ? [] : names).forEach((nm, i) => {
       const w = nm.length * 7 + 28;
       if (lx + w > W - m.r && lx > m.l) {
         lx = m.l;
@@ -101,7 +111,7 @@ export function drawLineChart(container, spec) {
       legend.push({ nm, x: lx, y: ly, c: colors.series[i % colors.series.length] });
       lx += w;
     });
-    const top = legend.length ? ly + 14 + 10 : m.t;
+    const top = legend.length ? ly + 14 + 10 : m.t + 12;
     const plot = { x0: m.l, x1: W - m.r, y0: top, y1: H - m.b };
 
     let lo = Infinity;
@@ -128,6 +138,7 @@ export function drawLineChart(container, spec) {
       root.append(s("text", { x: W / 2, y: H / 2, "text-anchor": "middle", fill: colors.muted }, "no values in response"));
       return root;
     }
+    if (bars) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
     const yt = niceTicks(lo, hi, compact ? 4 : 6);
     const y0v = yt[0];
     const y1v = yt[yt.length - 1];
@@ -138,7 +149,8 @@ export function drawLineChart(container, spec) {
       if (v < xmin) xmin = v;
       if (v > xmax) xmax = v;
     }
-    const X = (v) => plot.x0 + (xmax > xmin ? ((v - xmin) / (xmax - xmin)) * (plot.x1 - plot.x0) : (plot.x1 - plot.x0) / 2);
+    const barPad = bars ? (plot.x1 - plot.x0) / (2 * n) : 0;
+    const X = (v) => plot.x0 + barPad + (xmax > xmin ? ((v - xmin) / (xmax - xmin)) * (plot.x1 - plot.x0 - 2 * barPad) : (plot.x1 - plot.x0) / 2 - barPad);
     const Y = (v) => plot.y1 - ((v - y0v) / (y1v - y0v || 1)) * (plot.y1 - plot.y0);
 
     const g = s("g", { "font-family": "ui-monospace, Menlo, Consolas, monospace", "font-size": 11 });
@@ -148,16 +160,26 @@ export function drawLineChart(container, spec) {
     }
     // x ticks
     const xcount = compact ? 2 : 6;
-    const used = new Set();
-    for (let k = 0; k <= xcount; k++) {
-      const idx = Math.round((k / xcount) * (n - 1));
-      if (used.has(idx)) continue;
-      used.add(idx);
-      const label = isTime ? String(dates[idx]).slice(0, 10) : String(dates[idx]);
-      const anchor = k === 0 ? "start" : k === xcount ? "end" : "middle";
-      g.append(s("line", { x1: X(xs[idx]), x2: X(xs[idx]), y1: plot.y1, y2: plot.y1 + 4, stroke: colors.muted }));
-      g.append(s("text", { x: X(xs[idx]), y: plot.y1 + 18, "text-anchor": anchor, fill: colors.muted }, label));
+    const tick = (px, label, anchor) => {
+      g.append(s("line", { x1: px, x2: px, y1: plot.y1, y2: plot.y1 + 4, stroke: colors.muted }));
+      g.append(s("text", { x: px, y: plot.y1 + 18, "text-anchor": anchor, fill: colors.muted, "data-xtick": "true" }, label));
+    };
+    if (isNum && xmax > xmin) {
+      const all = niceTicks(xmin, xmax, compact ? 3 : 6);
+      const step = all.length > 1 ? all[1] - all[0] : 1;
+      for (const t of all) if (t >= xmin && t <= xmax) tick(X(t), fmtTick(t, step), "middle");
+    } else {
+      const used = new Set();
+      for (let k = 0; k <= xcount; k++) {
+        const idx = Math.round((k / xcount) * (n - 1));
+        if (used.has(idx)) continue;
+        used.add(idx);
+        const label = isTime ? String(dates[idx]).slice(0, 10) : String(dates[idx]).slice(0, 14);
+        tick(X(xs[idx]), label, bars ? "middle" : k === 0 ? "start" : k === xcount ? "end" : "middle");
+      }
     }
+    if (xTitle) g.append(s("text", { x: (plot.x0 + plot.x1) / 2, y: plot.y1 + 33, "text-anchor": "middle", fill: colors.text, "data-axis": "x" }, xTitle));
+    g.append(s("text", { x: 6, y: plot.y0 - 8, fill: colors.text, "data-axis": "y" }, yTitle + (many ? "  (" + names.length + " series)" : "")));
     g.append(s("line", { x1: plot.x0, x2: plot.x1, y1: plot.y1, y2: plot.y1, stroke: colors.muted }));
     root.append(g);
 
@@ -167,18 +189,37 @@ export function drawLineChart(container, spec) {
       const col = columns[nm];
       let d = "";
       let pen = false;
-      const stride = Math.max(1, Math.floor(n / maxPts));
+      const color = colors.series[ci % colors.series.length];
+      const stride = bars ? 1 : Math.max(1, Math.floor(n / maxPts));
+      const bw = bars ? Math.max(1, ((plot.x1 - plot.x0) / n / names.length) * 0.8) : 0;
       for (let i = 0; i < n; i += stride) {
         const v = col[i];
         if (v === null || v === undefined || !Number.isFinite(v)) {
           pen = false;
           continue;
         }
+        if (bars) {
+          const x = X(xs[i]) - (bw * names.length) / 2 + bw * ci;
+          d += `M${x.toFixed(1)} ${Y(0).toFixed(1)}V${Y(v).toFixed(1)}h${bw.toFixed(1)}V${Y(0).toFixed(1)}z`;
+          continue;
+        }
         d += (pen ? "L" : "M") + X(xs[i]).toFixed(1) + " " + Y(v).toFixed(1);
         pen = true;
       }
+      if (scatter) {
+        d = "";
+        for (let i = 0; i < n; i++) {
+          const v = col[i];
+          if (v === null || v === undefined || !Number.isFinite(v)) continue;
+          d += `M${(X(xs[i]) - 3.5).toFixed(1)} ${Y(v).toFixed(1)}a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0z`;
+        }
+        root.append(s("path", { d, fill: color, "data-series": nm, "data-mark": "point" }));
+        return;
+      }
       root.append(
-        s("path", { d, fill: "none", stroke: colors.series[ci % colors.series.length], "stroke-width": 1.6, "stroke-linejoin": "round", "data-series": nm }),
+        bars
+          ? s("path", { d, fill: color, "fill-opacity": 0.8, "data-series": nm, "data-mark": "bar" })
+          : s("path", { d, fill: "none", stroke: color, "stroke-width": many ? 1 : 1.6, "stroke-opacity": many ? 0.55 : 1, "stroke-linejoin": "round", "data-series": nm }),
       );
     });
 
@@ -212,9 +253,9 @@ export function drawLineChart(container, spec) {
     cur.append(s("line", { x1: x, x2: x, y1: plot.y0, y2: plot.y1, stroke: colors.muted, "stroke-dasharray": "3 3" }));
     tip.replaceChildren();
     const head = document.createElement("div");
-    head.textContent = String(dates[i]);
+    head.textContent = (xTitle && !isTime ? xTitle + " " : "") + (typeof dates[i] === "number" ? String(Number(dates[i].toPrecision(6))) : String(dates[i]));
     tip.append(head);
-    names.forEach((nm, ci) => {
+    names.slice(0, 8).forEach((nm, ci) => {
       const v = columns[nm][i];
       const row = document.createElement("div");
       const dot = document.createElement("i");
@@ -224,6 +265,11 @@ export function drawLineChart(container, spec) {
       if (v !== null && v !== undefined && Number.isFinite(v))
         cur.append(s("circle", { cx: x, cy: Y(v), r: 3.5, fill: colors.series[ci % colors.series.length], stroke: colors.bg }));
     });
+    if (names.length > 8) {
+      const more = document.createElement("div");
+      more.textContent = "+" + (names.length - 8) + " more series";
+      tip.append(more);
+    }
     tip.hidden = false;
     const scale = svg.getBoundingClientRect().width / (svg.viewBox.baseVal.width || 1);
     const left = x * scale;

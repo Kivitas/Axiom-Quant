@@ -3,6 +3,7 @@
 import { api, getJSON, sendJSON } from "./api.js";
 import { store } from "./store.js";
 import { el, clear, errorBox, field, uid } from "./ui.js";
+import { confirmAction } from "./save.js";
 
 const CLASSES = ["stock", "etf", "index", "crypto", "fx", "commodity", "macro"];
 
@@ -72,9 +73,10 @@ export function watchlistCard(onFill) {
     const e2 = el("div", { "aria-live": "polite" });
     return el("article", { class: "wl", "data-testid": "watchlist", "data-wl": wl.id },
       el("div", { class: "row", style: "justify-content:space-between" }, el("h3", null, wl.name),
-        el("button", { class: "btn small danger", type: "button", "data-testid": "wl-delete", onclick: async () => {
-          try { await api("/api/watchlists/" + encodeURIComponent(wl.id), { method: "DELETE" }); await reload(); } catch (e) { err.replaceChildren(errorBox(e)); }
-        } }, "Delete list")),
+        el("button", { class: "btn small danger", type: "button", "data-testid": "wl-delete", onclick: () => confirmAction({
+          title: "Delete watchlist?", message: wl.name + " and its " + wl.items.length + " symbol(s) will be removed from this computer.",
+          onConfirm: async () => { await api("/api/watchlists/" + encodeURIComponent(wl.id), { method: "DELETE" }); await reload(); },
+        }) }, "Delete list")),
       wl.items.length ? el("div", { class: "tablewrap" }, el("table", { class: "stack-sm" }, el("tbody", null, tb))) : el("p", { class: "muted" }, "Empty list."),
       el("form", { class: "row", style: "margin-top:8px", onsubmit: async (e) => {
         e.preventDefault();

@@ -3,6 +3,7 @@ import { store, refresh } from "./store.js";
 import { el, clear, errorBox, provBadge, provDetail, field, uid, fmtNum, emptyState } from "./ui.js";
 import { watchlistCard } from "./watchlists.js";
 import { forgetColumns } from "./forms.js";
+import { confirmAction } from "./save.js";
 
 const PAGE = 25;
 const ASSET_CLASSES = ["stock", "etf", "index", "crypto", "fx", "commodity", "macro"];
@@ -341,12 +342,14 @@ function tradingViewCard() {
         out.append(errorBox(err));
       }
     } }, field("Webhook token", tokIn, "tv-tok"), el("button", { class: "btn small primary", type: "submit" }, info.webhook_enabled ? "Rotate token" : "Enable webhook"));
-    const disBtn = el("button", { class: "btn small danger", type: "button", onclick: async () => {
-      try { await api("/api/webhooks/tradingview/token", { method: "DELETE" }); await load(); } catch (err) { out.append(errorBox(err)); }
-    } }, "Disable webhook");
-    const clrBtn = el("button", { class: "btn small", type: "button", onclick: async () => {
-      try { await api("/api/webhooks/tradingview", { method: "DELETE" }); await load(); } catch (err) { out.append(errorBox(err)); }
-    } }, "Clear inbox");
+    const disBtn = el("button", { class: "btn small danger", type: "button", onclick: () => confirmAction({
+      title: "Disable the webhook?", message: "Alerts sent to this address will be refused until a new token is set.", confirmLabel: "Disable",
+      onConfirm: async () => { await api("/api/webhooks/tradingview/token", { method: "DELETE" }); await load(); },
+    }) }, "Disable webhook");
+    const clrBtn = el("button", { class: "btn small danger", type: "button", onclick: () => confirmAction({
+      title: "Clear the alert inbox?", message: "All received alerts are removed. This cannot be undone.", confirmLabel: "Clear",
+      onConfirm: async () => { await api("/api/webhooks/tradingview", { method: "DELETE" }); await load(); },
+    }) }, "Clear inbox");
     const actions = el("div", { class: "row", style: "align-items:flex-end;gap:8px;flex-wrap:wrap" },
       setTok,
       info.webhook_enabled ? disBtn : null,
@@ -379,12 +382,12 @@ function tradingViewCard() {
 }
 
 function uploadCard(rerender) {
-  const input = el("input", { type: "file", accept: ".csv,.parquet,.xlsx,.xls", class: "sr-only", id: "file-input", "data-testid": "file-input" });
+  const input = el("input", { type: "file", accept: ".csv,.parquet,.xlsx,.xls", class: "sr-only", id: "file-input", "data-testid": "file-input", tabindex: "-1", "aria-label": "Choose a data file" });
   const sheet = el("input", { type: "text", id: "sheet-input", placeholder: "Excel sheet name (optional)", autocomplete: "off" });
   const out = el("div", { "aria-live": "polite" });
   const zone = el(
     "div",
-    { class: "dropzone", tabindex: 0, role: "button", "aria-label": "Upload a file: drop a CSV, Parquet or Excel file here, or press Enter to choose" },
+    { class: "dropzone", tabindex: 0, role: "button", "data-testid": "dropzone", "aria-label": "Upload a file: drop a CSV, Parquet or Excel file here, or press Enter to choose" },
     el("strong", null, "Upload a file (incl. TradingView CSV exports)"),
     el("div", { class: "muted" }, "Drop a CSV, Parquet or Excel file here, or click to choose. Parsed locally; TradingView time + OHLCV exports are auto-detected."),
   );
@@ -492,11 +495,15 @@ function datasetTable(rerender) {
         el("button", { class: "btn small", type: "button", onclick: () => { rawHost.hidden = false; viewRaw(rawHost, d, 0); } }, "View raw"),
         el("a", { class: "btn small", href: "#/chart?ds=" + encodeURIComponent(d.id) }, "Chart"),
         el("a", { class: "btn small primary", href: "#/analyses?ds=" + encodeURIComponent(d.id) + "&bundle=1" }, "Tearsheet"),
-        el("button", { class: "btn small danger", type: "button", onclick: async () => {
-          try { await api("/api/datasets/" + encodeURIComponent(d.id), { method: "DELETE" }); } catch (err) { wrap.prepend(errorBox(err)); return; }
-          forgetColumns(d.id);
-          await refresh(); rerender();
-        } }, "Delete")))));
+        el("button", { class: "btn small danger", type: "button", "data-testid": "delete-dataset", onclick: () => confirmAction({
+          title: "Delete dataset?",
+          message: d.label + " (" + d.id + ") is held in memory only. Deleting it cannot be undone; you would have to fetch or upload it again.",
+          onConfirm: async () => {
+            await api("/api/datasets/" + encodeURIComponent(d.id), { method: "DELETE" });
+            forgetColumns(d.id);
+            await refresh(); rerender();
+          },
+        }) }, "Delete")))));
   }
   wrap.append(el("div", { class: "tablewrap" }, el("table", { class: "stack-sm", "data-testid": "dataset-table" },
     el("thead", null, el("tr", null, ["Dataset", "Kind", "Shape", "Provenance", "Actions"].map((h) => el("th", { scope: "col" }, h)))), tb)),
@@ -518,25 +525,22 @@ export async function render(root) {
       el("p", null, "Data enters only from a provider using your own API key, or from a file you upload."))));
     if (store.error) root.append(errorBox(store.error));
     if (flash) { root.append(flash); flash = null; }
-    if (!store.datasets.length) root.append(emptyState(() => {}));
     const ordered = [...store.providers].sort((a, b) => Number(!!b.key_present) - Number(!!a.key_present));
     const grid = el("div", { class: "grid", "data-testid": "providers" });
     for (const p of ordered) grid.append(providerCard(p, paint));
-    grid.append(uploadCard(paint));
+    // The main task first: what is loaded and how to add a file. Providers, batch fetch, watchlists and webhooks follow.
+    if (!store.datasets.length) root.append(emptyState());
+    const loaded = el("section", { class: "stack", "aria-label": "Loaded datasets" }, el("h3", null, "Datasets"), datasetTable(paint));
     root.append(
-      watchlistCard((it) => { pendingFill = it; paint(); }),
-      el("div", { style: "height:16px" }),
-      batchFetchCard(paint),
-      el("div", { style: "height:16px" }),
-      tradingViewCard(),
-      el("div", { style: "height:16px" }),
-      el("h3", null, "Providers and uploads"),
-      el("div", { style: "height:10px" }),
+      store.datasets.length ? loaded : "",
+      uploadCard(paint),
+      store.datasets.length ? "" : loaded,
+      el("h3", { class: "section-head" }, "Providers (your own API keys)"),
       grid,
-      el("div", { style: "height:24px" }),
-      el("h3", null, "Datasets"),
-      el("div", { style: "height:10px" }),
-      datasetTable(paint),
+      batchFetchCard(paint),
+      el("h3", { class: "section-head" }, "Watchlists and integrations"),
+      watchlistCard((it) => { pendingFill = it; paint(); }),
+      tradingViewCard(),
     );
   }
   await paint();

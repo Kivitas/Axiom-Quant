@@ -1,4 +1,5 @@
-import { el, fmtNum, provenanceBlock } from "./ui.js";
+import { el, fmtCell, provenanceBlock } from "./ui.js";
+import { PERCENT_LABELS } from "./meta.js";
 import { drawLineChart } from "./chart.js";
 
 function normTable(t) {
@@ -19,30 +20,34 @@ function normTable(t) {
 
 export function renderTable(t, opts = {}) {
   const { title, columns, rows, note } = normTable(t);
+  const numCol = columns.map((_, i) => rows.some((r) => typeof r[i] === "number") && rows.every((r) => r[i] === null || r[i] === undefined || typeof r[i] === "number"));
   const tb = el("tbody");
   for (const r of rows) {
+    const rowPct = typeof r[0] === "string" && PERCENT_LABELS.has(r[0]);
     tb.append(
       el(
         "tr",
         null,
         r.map((v, i) => {
           if (v === null || v === undefined) return el("td", { class: "na", "data-label": columns[i] }, "NA");
-          const isNum = typeof v === "number";
-          return el("td", { class: isNum ? "num" : "", "data-label": columns[i] }, isNum ? fmtNum(v) : String(v));
+          if (typeof v !== "number") return el("td", { "data-label": columns[i] }, typeof v === "object" ? JSON.stringify(v) : String(v));
+          const pct = rowPct || PERCENT_LABELS.has(columns[i]);
+          return el("td", { class: "num", "data-label": columns[i], title: String(v) }, fmtCell(v, pct));
         }),
       ),
     );
   }
+  const kv = columns.length <= 3 && /^(name|metric)$/i.test(String(columns[0]));
   const table = el(
     "table",
-    { class: opts.stack ? "stack-sm" : "" },
-    el("thead", null, el("tr", null, columns.map((c) => el("th", { scope: "col" }, c)))),
+    { class: [opts.stack ? "stack-sm" : "", kv ? "kv-table" : ""].join(" ").trim() || null },
+    el("thead", null, el("tr", null, columns.map((c, i) => el("th", { scope: "col", class: numCol[i] || (kv && i) ? "num" : null }, c)))),
     tb,
   );
-  return el("div", null,
+  return el("div", { class: "table-block" },
     title ? el("div", { class: "caption" }, title) : null,
-    el("div", { class: "tablewrap", tabindex: 0 }, table),
-    note ? el("div", { class: "muted", style: "font-size:12px;margin-top:4px" }, String(note)) : null);
+    el("div", { class: "tablewrap" + (kv ? " fit" : ""), tabindex: 0, role: "region", "aria-label": title || "table" }, table),
+    note ? el("div", { class: "hint muted" }, String(note)) : null);
 }
 
 function renderLattice(lat) {
@@ -54,11 +59,11 @@ function renderLattice(lat) {
 }
 
 export function normSeries(s) {
-  if (s.dates && s.columns) return { title: s.title || s.name || "", dates: s.dates, columns: s.columns };
+  if (s.dates && s.columns) return { title: s.title || s.name || "", dates: s.dates, columns: s.columns, xLabel: s.x_label || "date", yLabel: s.y_label };
   const x = s.x || s.index || s.dates || [];
-  if (s.columns && !s.dates) return { title: s.title || s.name || "", dates: s.x || s.index || [], columns: s.columns, xLabel: s.x_label };
-  if (s.y) return { title: s.title || s.name || "", dates: x, columns: { [s.name || "value"]: s.y } };
-  return { title: s.title || "", dates: x, columns: s.values ? { [s.name || "value"]: s.values } : {} };
+  if (s.columns && !s.dates) return { title: s.title || s.name || "", dates: s.x || s.index || [], columns: s.columns, xLabel: s.x_label, yLabel: s.y_label };
+  if (s.y) return { title: s.title || s.name || "", dates: x, columns: { [s.name || "value"]: s.y }, xLabel: s.x_label, yLabel: s.y_label };
+  return { title: s.title || "", dates: x, columns: s.values ? { [s.name || "value"]: s.values } : {}, xLabel: s.x_label, yLabel: s.y_label };
 }
 
 // result = {tables:[], series:[], text:[]}; everything drawn comes from the response.

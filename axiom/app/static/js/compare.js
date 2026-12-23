@@ -3,7 +3,7 @@
 import { sendJSON } from "./api.js";
 import { store } from "./store.js";
 import { el, clear, errorBox, emptyState, field, uid, provenanceBlock } from "./ui.js";
-import { datasetColumns } from "./forms.js";
+import { datasetInfo, pickPriceColumn } from "./columns.js";
 import { renderResult } from "./results.js";
 
 const MAX = 5;
@@ -30,8 +30,11 @@ export async function render(root) {
     const cb = el("input", { type: "checkbox", id, value: d.id, "data-testid": "compare-pick", checked: k < 2 });
     const colId = uid("cmpc");
     const col = el("select", { id: colId, "aria-label": "Column for " + d.label, "data-testid": "compare-col" });
-    datasetColumns(d.id).then((cols) => {
-      col.replaceChildren(...cols.map((c) => el("option", { value: c, selected: c.toLowerCase() === "close" }, c)));
+    datasetInfo(d.id).then(({ numeric }) => {
+      const pre = pickPriceColumn(numeric);
+      col.replaceChildren(...(pre ? [] : [el("option", { value: "" }, numeric.length ? "Choose column..." : "No numeric column")]),
+        ...numeric.map((c) => el("option", { value: c, selected: c === pre }, c)));
+      sync();
     }).catch(() => {});
     picks.push({ d, cb, col });
     rows.append(el("div", { class: "cmp-row" }, el("label", { class: "chk", for: id }, cb, el("span", null, d.label, " ", el("span", { class: "muted mono" }, d.id))), col));
@@ -40,7 +43,8 @@ export async function render(root) {
   const run = el("button", { class: "btn primary", type: "submit", "data-testid": "compare-run" }, "Compare");
   function sync() {
     const n = picks.filter((p) => p.cb.checked).length;
-    run.disabled = n < 2;
+    const unset = picks.some((p) => p.cb.checked && !p.col.value);
+    run.disabled = n < 2 || unset;
     for (const p of picks) p.cb.disabled = !p.cb.checked && n >= MAX;
   }
   rows.addEventListener("change", sync);

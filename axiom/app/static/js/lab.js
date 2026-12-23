@@ -1,7 +1,10 @@
 import { getJSON, sendJSON } from "./api.js";
 import { store } from "./store.js";
-import { el, clear, errorBox, field, uid, provenanceBlock, provBadge } from "./ui.js";
-import { paramFields, datasetColumns } from "./forms.js";
+import { el, clear, errorBox, errorHint, emptyState, field, uid, provenanceBlock, provBadge } from "./ui.js";
+import { paramFields } from "./forms.js";
+import { datasetInfo, pickPriceColumn, isOhlcv, low } from "./columns.js";
+import { SLOW } from "./meta.js";
+import { runWithProgress } from "./run.js";
 import { renderResult } from "./results.js";
 import { saveControl } from "./save.js";
 import { strategyPanel } from "./strategy.js";
@@ -60,7 +63,13 @@ function showModal(onContinue, onLeave) {
     shell.removeAttribute("inert");
     shell.removeAttribute("aria-hidden");
   }
-  go.addEventListener("click", () => { setAck(); close(); onContinue(); });
+  go.addEventListener("click", async () => {
+    setAck();
+    close();
+    await onContinue();
+    const h1 = document.querySelector("#main h1");
+    if (h1) { h1.tabIndex = -1; h1.focus(); }
+  });
   leave.addEventListener("click", () => { close(); onLeave(); });
   cb.focus();
   return close;
@@ -116,10 +125,10 @@ async function renderLab(root) {
     const card = el("section", { class: "card", style: "margin-top:12px", "aria-label": "Simulator settings" });
     host.append(card);
     if (real && !store.datasets.length) {
-      card.append(el("div", { class: "empty", "data-testid": "empty-state" },
-        el("h2", null, "Simulation on real data needs a dataset"),
-        el("p", null, "Choose a provider or uploaded series. Nothing is simulated on data you have not loaded."),
-        el("div", { class: "row" }, el("a", { class: "btn primary", href: "#/data" }, "Connect a provider"), el("a", { class: "btn", href: "#/data" }, "Upload a file"))));
+      const empty = emptyState();
+      empty.querySelector("h2").textContent = "Simulation on real data needs a dataset";
+      empty.querySelector("p").textContent = "Choose a provider or uploaded series. Nothing is simulated on data you have not loaded.";
+      card.append(empty);
       return;
     }
     if (strat && list.length) {
@@ -139,59 +148,105 @@ async function renderLab(root) {
     const dsSel = real ? el("select", { id: dsId }, store.datasets.map((d) => el("option", { value: d.id, selected: d.id === wantDs }, d.label + " (" + d.id + ")"))) : null;
     const colId = uid("simcol");
     const colSel = real ? el("select", { id: colId, "data-testid": "sim-column" }) : null;
+    const colB = real ? el("select", { id: colId + "b", "data-testid": "sim-column-x" }) : null;
+    const colField = real ? field("Column", colSel, colId) : null;
+    const colBField = real ? field("X leg column", colB, colId + "b") : null;
     const dataPanel = el("div", { "data-testid": "data-panel" });
-    const paramsHost = el("div", { class: "row", style: "margin-top:8px" });
+    const paramsHost = el("div", { class: "row params" });
     let pf = paramFields([]);
+    const why = el("p", { class: "why", "data-testid": "sim-why" });
     const runBtn = el("button", { class: "btn primary", type: "submit", "data-testid": "run-sim" }, real ? "Run simulation on this data" : "Run simulation");
+    const isPairs = () => simSel.value === "pairs_tester";
+    let colsReady = !real;
+    let busy = false;
+    function refreshState() {
+      let b = "";
+      if (real && !colsReady) b = "Loading columns...";
+      else if (real && isPairs() && !(colSel.value && colB.value && colSel.value !== colB.value)) b = "Choose two different columns (Y and X legs).";
+      else if (real && !isPairs() && !colSel.value) b = "Choose a column.";
+      why.textContent = b;
+      if (!busy) runBtn.disabled = !!b;
+    }
     let colReq = 0;
     function drawPanel() {
       if (!real) return;
       const mine = ++colReq;
+      colsReady = false;
+      clear(out);
       clear(dataPanel);
+      clear(colSel);
+      clear(colB);
+      refreshState();
       const d = store.datasets.find((x) => x.id === dsSel.value);
       const p = d && (Array.isArray(d.provenance) ? d.provenance[0] : d.provenance);
       dataPanel.append(el("h3", null, "Data panel (real series, provenance)"), provBadge(p));
-      clear(colSel);
-      datasetColumns(dsSel.value).then((cols) => {
+      colBField.hidden = !isPairs();
+      colField.querySelector("label").textContent = isPairs() ? "Y leg column" : "Column";
+      datasetInfo(dsSel.value).then(({ numeric }) => {
         if (mine !== colReq) return;
-        clear(colSel);
-        colSel.append(...cols.map((c) => el("option", { value: c }, c)));
-      }).catch((e) => { if (mine === colReq) dataPanel.append(errorBox(e)); });
+        const opt = (sel, pre) => sel.replaceChildren(
+          ...(pre ? [] : [el("option", { value: "" }, "Choose a column...")]),
+          ...numeric.map((c) => el("option", { value: c, selected: c === pre }, c)));
+        if (isPairs()) {
+          const legs = numeric.filter((c) => low(c) !== "volume");
+          const two = !isOhlcv(numeric) && legs.length === 2;
+          opt(colSel, two ? legs[0] : null);
+          opt(colB, two ? legs[1] : null);
+        } else opt(colSel, pickPriceColumn(numeric));
+        colsReady = true;
+        refreshState();
+      }).catch((e) => { if (mine === colReq) dataPanel.append(errorBox(e), errorHint(e) || ""); });
     }
     function drawParams() {
       clear(paramsHost);
+      clear(out);
       const s = list.find((x) => x.id === simSel.value);
-      pf = paramFields(s.params);
+      // "seed" has its own field above; y / x are chosen as the leg columns for the pairs tester.
+      pf = paramFields((s.params || []).filter((p) => p.name !== "seed" && !(s.id === "pairs_tester" && (p.name === "y" || p.name === "x"))));
       paramsHost.append(...pf.nodes);
     }
-    simSel.addEventListener("change", drawParams);
+    simSel.addEventListener("change", () => { drawParams(); drawPanel(); });
     if (dsSel) dsSel.addEventListener("change", drawPanel);
     drawParams();
     drawPanel();
-    const form = el("form", { onsubmit: async (e) => {
+    refreshState();
+    const form = el("form", { novalidate: true, onsubmit: async (e) => {
       e.preventDefault();
+      refreshState();
+      if (runBtn.disabled) return;
+      const bad = pf.invalid() || (seed.validity.valid ? null : seed);
+      if (bad) { bad.focus(); return; }
       clear(out);
-      runBtn.disabled = true;
       const body = { simulator: simSel.value, params: pf.values(), seed: parseInt(seed.value, 10) };
-      if (real) { body.dataset_id = dsSel.value; if (colSel.value) body.column = colSel.value; }
+      if (real) {
+        body.dataset_id = dsSel.value;
+        if (isPairs()) body.columns = [colSel.value, colB.value];
+        else body.column = colSel.value;
+      }
+      const sim = list.find((x) => x.id === body.simulator);
+      busy = true;
       try {
-        const r = await sendJSON("/api/simlab/run", "POST", body);
+        const r = await runWithProgress(out, runBtn, sim.title, SLOW[sim.id], (signal) => sendJSON("/api/simlab/run", "POST", body, signal));
         clear(out);
         const marks = [r.watermark || SIM_MARK];
         if (real) marks.push(REAL_MARK);
-        out.append(el("div", { class: "sim-banner", "data-testid": "result-banner" }, r.banner || (real ? "simulated trading on real data - no real orders" : SIM_MARK)));
+        out.append(el("div", { class: "sim-banner static", "data-testid": "result-banner" }, r.banner || (real ? "simulated trading on real data - no real orders" : SIM_MARK)));
+        if (real) out.append(el("p", { class: "muted mono run-meta", "data-testid": "run-meta" },
+          "Dataset: " + (store.datasets.find((d) => d.id === body.dataset_id) || {}).label + " | " + (body.columns ? "Columns (y, x): " + body.columns.join(", ") : "Column: " + body.column)));
         out.append(saveControl({ kind: "simulation", request: body, response: r }));
         renderResult(out, r.result, { watermark: marks });
         out.append(provenanceBlock(r.provenance));
       } catch (err) {
         clear(out);
-        out.append(errorBox(err));
+        out.append(errorBox(err), errorHint(err) || "");
       } finally {
-        runBtn.disabled = false;
+        busy = false;
+        refreshState();
       }
     } },
-      el("div", { class: "row" }, field("Simulator", simSel, "sim-select"), field("Seed", seed, seedId), dsSel ? field("Dataset", dsSel, dsId) : null, colSel ? field("Column", colSel, colId) : null),
-      dataPanel, paramsHost, el("div", { class: "row", style: "margin-top:12px" }, runBtn));
+      el("div", { class: "row" }, field("Simulator", simSel, "sim-select"), field("Seed", seed, seedId), dsSel ? field("Dataset", dsSel, dsId) : null, colField, colBField),
+      dataPanel, paramsHost, el("div", { class: "row run-row" }, runBtn, why));
+    form.addEventListener("change", refreshState);
     card.append(form);
   }
   buildForm();

@@ -4,6 +4,7 @@ export function el(tag, attrs, ...kids) {
   for (const [k, v] of Object.entries(attrs || {})) {
     if (v === null || v === undefined || v === false) continue;
     if (k === "class") n.className = v;
+    else if (k === "style") n.style.cssText = v; // CSSOM, not a style attribute (CSP)
     else if (k.startsWith("on") && typeof v === "function") n.addEventListener(k.slice(2), v);
     else if (v === true) n.setAttribute(k, "");
     else n.setAttribute(k, v);
@@ -33,8 +34,37 @@ export function fmtNum(v) {
   return String(Number(n.toPrecision(7)));
 }
 
+// Table-cell formatting. The full value stays available as the cell's title.
+export function fmtCell(v, percent) {
+  if (!Number.isFinite(v)) return String(v);
+  if (percent) return (v * 100).toFixed(2) + "%";
+  if (Number.isInteger(v)) return Math.abs(v) >= 10000 ? v.toLocaleString("en-US") : String(v);
+  const a = Math.abs(v);
+  if (a >= 10000) return v.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  if (a !== 0 && a < 1e-4) return v.toExponential(3);
+  return String(Number(v.toPrecision(5)));
+}
+
+// Screen-reader announcement for run completion / route results (one polite region, outside <main>).
+export function announce(msg) {
+  const n = document.getElementById("announce");
+  if (n) n.textContent = msg;
+}
+
 export function shortHash(h) {
   return typeof h === "string" ? h.slice(0, 12) : "";
+}
+
+const HINTS = [
+  [/column .* is not numeric/i, "Pick a numeric column."],
+  [/at least two column/i, "Select two or more columns above."],
+  [/choose a column/i, "Select a column above."],
+  [/no dataset|not found/i, "Datasets are kept in memory and ids reset when the server restarts. Load the file or series again."],
+];
+export function errorHint(err) {
+  const msg = (err && err.message) || "";
+  const hit = HINTS.find(([re]) => re.test(msg));
+  return hit ? el("div", { class: "hint muted", "data-testid": "error-hint" }, hit[1]) : null;
 }
 
 export function errorBox(err) {
@@ -44,7 +74,22 @@ export function errorBox(err) {
   return el("div", { class: "error", role: "alert", "data-error-type": type }, type + ": " + msg);
 }
 
-export function emptyState(onNav) {
+// On the Data page the two empty-state actions move focus to the matching control; elsewhere they navigate there first.
+export function focusData(target) {
+  const sel = target === "upload" ? '[data-testid="dropzone"]' : '[data-testid="providers"] input';
+  const n = document.querySelector(sel);
+  if (!n) return false;
+  n.scrollIntoView({ block: "center" });
+  n.focus();
+  return true;
+}
+
+export function emptyState() {
+  const go = (target) => (e) => {
+    e.preventDefault();
+    if (focusData(target)) return;
+    location.hash = "#/data?focus=" + target;
+  };
   return el(
     "div",
     { class: "empty", "data-testid": "empty-state" },
@@ -53,8 +98,8 @@ export function emptyState(onNav) {
     el(
       "div",
       { class: "row" },
-      el("a", { class: "btn primary", href: "#/data", onclick: onNav }, "Connect a provider"),
-      el("a", { class: "btn", href: "#/data", onclick: onNav }, "Upload a file"),
+      el("a", { class: "btn primary", href: "#/data?focus=provider", onclick: go("provider") }, "Connect a provider"),
+      el("a", { class: "btn", href: "#/data?focus=upload", onclick: go("upload") }, "Upload a file"),
     ),
   );
 }

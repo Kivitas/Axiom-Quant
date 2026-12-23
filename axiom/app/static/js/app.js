@@ -1,5 +1,5 @@
-import { refresh, store, setStatus, subscribe } from "./store.js";
-import { clear } from "./ui.js";
+import { refresh, store, setStatus, subscribe, setActiveDataset } from "./store.js";
+import { el, clear, focusData } from "./ui.js";
 import { initPalette } from "./palette.js";
 
 const pages = {
@@ -16,44 +16,90 @@ const main = document.getElementById("main");
 let leaveHooks = [];
 let token = 0;
 
+const TITLES = { data: "Data", chart: "Chart", compare: "Compare", multi: "Layout", analyses: "Analyses", lab: "Simulation Lab", saved: "Saved", about: "About" };
+
+// Theme: System (follow the OS) -> explicit opposite -> explicit same -> System.
+const themeBtn = document.getElementById("theme-toggle");
+const osDark = () => matchMedia("(prefers-color-scheme: dark)").matches;
 function applyTheme(t) {
   if (t) document.documentElement.setAttribute("data-theme", t);
   else document.documentElement.removeAttribute("data-theme");
+  const name = t === "dark" ? "Dark" : t === "light" ? "Light" : "System";
+  themeBtn.textContent = "Theme: " + name;
+  themeBtn.setAttribute("aria-label", "Colour theme: " + name + ". Press to change.");
 }
+let theme = null;
 try {
-  applyTheme(localStorage.getItem("axiom.theme"));
+  theme = localStorage.getItem("axiom.theme");
 } catch (_) {}
-document.getElementById("theme-toggle").addEventListener("click", () => {
-  const cur = document.documentElement.getAttribute("data-theme") ||
-    (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-  const next = cur === "dark" ? "light" : "dark";
-  applyTheme(next);
-  try { localStorage.setItem("axiom.theme", next); } catch (_) {}
+applyTheme(theme);
+themeBtn.addEventListener("click", () => {
+  const os = osDark() ? "dark" : "light";
+  const other = os === "dark" ? "light" : "dark";
+  theme = !theme ? other : theme === other ? os : null;
+  applyTheme(theme);
+  try {
+    if (theme) localStorage.setItem("axiom.theme", theme);
+    else localStorage.removeItem("axiom.theme");
+  } catch (_) {}
 });
 
+// Small screens: the navigation is a menu.
+const nav = document.getElementById("nav");
+const menuBtn = document.getElementById("menu-btn");
+function setMenu(open) {
+  nav.classList.toggle("open", open);
+  menuBtn.setAttribute("aria-expanded", String(open));
+}
+menuBtn.addEventListener("click", () => setMenu(!nav.classList.contains("open")));
+nav.addEventListener("click", (e) => { if (e.target.closest("a, #palette-btn, #help-btn")) setMenu(false); });
+nav.addEventListener("keydown", (e) => { if (e.key === "Escape") { setMenu(false); menuBtn.focus(); } });
+document.getElementById("skip").addEventListener("click", (e) => { e.preventDefault(); main.focus(); });
+
+let routed = false;
 async function route() {
   const name = (location.hash.replace(/^#\//, "") || "data").split("?")[0];
   const key = pages[name] ? name : "data";
   const mine = ++token;
   leaveHooks.forEach((f) => f());
   leaveHooks = [];
-  document.querySelectorAll("a.navlink").forEach((a) => {
+  document.querySelectorAll("a.navlink[data-route]").forEach((a) => {
     if (a.dataset.route === key) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   });
+  setMenu(false);
+  document.title = TITLES[key] + " - AXIOM by kivitas";
+  document.getElementById("page-name").textContent = TITLES[key];
+  delete main.dataset.page;
   setStatus(null);
   await refresh();
   if (mine !== token) return;
-  const wantDs = new URLSearchParams(location.hash.split("?")[1] || "").get("ds");
-  if (wantDs && typeof setActiveDataset === "function") {
-    setActiveDataset(wantDs);
-  }
+  const query = new URLSearchParams(location.hash.split("?")[1] || "");
+  const wantDs = query.get("ds");
+  const missing = wantDs && !store.datasets.some((d) => d.id === wantDs);
+  if (wantDs) setActiveDataset(wantDs);
   clear(main);
   const mod = await pages[key]();
   if (mine !== token) return;
   await mod.render(main, { onLeave: (f) => leaveHooks.push(f) });
+  if (mine !== token) return;
+  if (missing) {
+    main.prepend(el("div", { class: "error", role: "alert", "data-testid": "ds-missing" },
+      "Dataset " + wantDs + " was not found (datasets are kept in memory; ids reset when the server restarts). The selectors below show a different dataset."));
+  }
   main.dataset.page = key;
   paintStatus();
+  const focusWant = query.get("focus");
+  if (focusWant && focusData(focusWant)) return;
+  // On navigation (not first load) move focus to the new page heading, unless a dialog is open or the page took focus itself.
+  const overlay = document.getElementById("overlay");
+  const h1 = main.querySelector("h1");
+  if (routed && h1 && !overlay.childElementCount && !main.contains(document.activeElement)) {
+    h1.tabIndex = -1;
+    h1.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
+  routed = true;
 }
 window.addEventListener("hashchange", route);
 route();
@@ -89,7 +135,7 @@ function paintStatus() {
     bar.append(s);
   } else {
     add("Dataset", st.label || "", "status-dataset");
-    add("Last bar", fmtTime(st.last) || "n/a", "status-last");
+    add("Last bar", fmtTime(st.last) || "n/a (undated)", "status-last");
     add("Bars", st.bars === undefined || st.bars === null ? "n/a" : String(st.bars), "status-bars");
     if (activeDs) {
       const q = encodeURIComponent(activeDs.id);

@@ -84,7 +84,8 @@ export function createPriceChart(container, spec) {
   }
   function resetView() {
     const n = n0();
-    view = n > 300 ? { a: n - 250, b: n } : { a: 0, b: Math.max(n, 1) };
+    // with trade markers the whole tested range is shown so that no trade is hidden
+    view = n > 300 && !(st.markers || []).length ? { a: n - 250, b: n } : { a: 0, b: Math.max(n, 1) };
   }
   resetView();
 
@@ -147,7 +148,19 @@ export function createPriceChart(container, spec) {
     for (let i = lo; i <= hi; i++) {
       if (isCandle) { take(o.high && o.high[i]); take(o.low && o.low[i]); } else take(cl[i]);
     }
-    for (const ov of st.overlays) for (let i = lo; i <= hi; i++) take(ov.values[i]);
+    // Price sets the scale. An overlay far from the price (e.g. anchored VWAP) is clipped and flagged, never allowed to flatten it.
+    const span = vmax - vmin || Math.abs(vmax) * 0.1 || 1;
+    const oLo = vmin - span * 0.25;
+    const oHi = vmax + span * 0.25;
+    for (const ov of st.overlays) {
+      ov.offScale = false;
+      for (let i = lo; i <= hi; i++) {
+        const v = ov.values[i];
+        if (!num(v)) continue;
+        if (v < oLo || v > oHi) ov.offScale = true;
+        else take(v);
+      }
+    }
     const gfont = { "font-family": "ui-monospace, Menlo, Consolas, monospace", "font-size": 11 };
     const g = s("g", gfont);
     root.append(g);
@@ -420,8 +433,16 @@ export function createPriceChart(container, spec) {
     } else {
       readout.append(line("value " + fmtV(closeArr()[i])));
     }
-    for (const ov of st.overlays) readout.append(line(ov.name + " " + fmtV(ov.values[i]), "rd-ind"));
-    for (const pn of st.panes) for (const ln of pn.lines) readout.append(line(ln.name + " " + fmtV(ln.values[i]), "rd-ind"));
+    const swatched = (item, txt) => {
+      const sp = line(txt, "rd-ind");
+      const sw = document.createElement("i");
+      sw.className = "rd-sw";
+      if (item.color) sw.style.background = item.color;
+      sp.prepend(sw);
+      return sp;
+    };
+    for (const ov of st.overlays) readout.append(swatched(ov, ov.name + " " + fmtV(ov.values[i]) + (ov.offScale ? " (off scale)" : "")));
+    for (const pn of st.panes) for (const ln of pn.lines) readout.append(swatched(ln, ln.name + " " + fmtV(ln.values[i])));
   }
 
   function drawCursor() {

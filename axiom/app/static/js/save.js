@@ -31,6 +31,26 @@ export function openDialog({ title, body, actions, labelId = "dlg-title" }) {
   return { close, modal };
 }
 
+// Confirmation for destructive actions. onConfirm may throw: the error is shown and the dialog stays open.
+export function confirmAction({ title, message, confirmLabel = "Delete", onConfirm }) {
+  const yes = el("button", { class: "btn danger", type: "button", "data-testid": "confirm-yes" }, confirmLabel);
+  const no = el("button", { class: "btn", type: "button", "data-testid": "confirm-no" }, "Cancel");
+  const out = el("div", { "aria-live": "polite" });
+  const dlg = openDialog({ title, labelId: "confirm-title", body: el("div", null, el("p", null, message), out), actions: el("div", { class: "row end" }, no, yes) });
+  no.addEventListener("click", dlg.close);
+  no.focus();
+  yes.addEventListener("click", async () => {
+    yes.disabled = true;
+    try {
+      await onConfirm();
+      dlg.close();
+    } catch (e) {
+      out.replaceChildren(errorBox(e));
+      yes.disabled = false;
+    }
+  });
+}
+
 // A "Save" control for any analysis / simulation result. kind: analysis | simulation | strategy_test.
 export function saveControl({ kind, request, response }) {
   const status = el("span", { class: "muted", role: "status", "data-testid": "save-status" });

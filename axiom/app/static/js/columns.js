@@ -1,0 +1,109 @@
+// Column semantics. Nothing here guesses silently: when no column is clearly the right one, the caller gets null / [] and
+// the person has to choose.
+import { getJSON } from "./api.js";
+
+const cache = new Map();
+const SAMPLE = 200;
+
+export async function datasetInfo(id) {
+  if (!cache.has(id)) {
+    const r = await getJSON("/api/datasets/" + encodeURIComponent(id) + "?limit=" + SAMPLE + "&offset=0");
+    const cols = r.series.columns;
+    const all = Object.keys(cols);
+    const numeric = all.filter((c) => {
+      const seen = cols[c].filter((v) => v !== null && v !== undefined);
+      return seen.length > 0 && seen.every((v) => typeof v === "number");
+    });
+    cache.set(id, { all, numeric });
+  }
+  return cache.get(id);
+}
+export function forgetDataset(id) {
+  cache.delete(id);
+}
+
+export const low = (c) => String(c).trim().toLowerCase();
+
+export function findCol(cols, ...names) {
+  for (const n of names) {
+    const hit = cols.find((c) => low(c) === n);
+    if (hit !== undefined) return hit;
+  }
+  return null;
+}
+
+// The column a price series input should use: close, then adjusted close, then value/price, then the only numeric column.
+export function pickPriceColumn(numeric) {
+  return findCol(numeric, "close", "adj_close", "adj close", "adjclose", "adjusted_close", "value", "price") ||
+    (numeric.length === 1 ? numeric[0] : null);
+}
+
+export function isOhlcv(cols) {
+  return !!findCol(cols, "close") && !!findCol(cols, "open", "high", "low");
+}
+
+const PAIR = new Set(["lead_lag", "granger", "kalman_hedge", "pairs_spread", "st_tail_dependence"]);
+const SMALL_PANEL = new Set(["cointegration", "johansen_vecm"]);
+const ROLES = {
+  factor_grs_fmb: "Column order matters: the last n_factors selected columns (file order) are the factors, the others are the assets.",
+  iv_gmm_reg: "Column order matters (file order): y, then the endogenous columns, then instruments, then exogenous controls.",
+  macro_recession_rules: "Column order matters (file order): the first selected column is the dependent variable (probit needs 0/1).",
+};
+const MICRO = ["price", "volume", "side", "signed_volume", "bid", "ask", "high", "low"];
+
+// -> { selected: [..], hint: string, blocked: string }
+export function panelDefault(analysisId, numeric) {
+  const out = { selected: [], hint: "", blocked: "" };
+  if (analysisId.startsWith("rv_")) {
+    const ohlc = ["open", "high", "low", "close"].map((n) => findCol(numeric, n));
+    if (ohlc.some((c) => !c)) out.blocked = "Needs open, high, low and close columns; this dataset does not have all four.";
+    else out.selected = ohlc;
+    return out;
+  }
+  if (analysisId === "microstructure") {
+    out.selected = MICRO.map((n) => findCol(numeric, n)).filter(Boolean);
+    if (!findCol(numeric, "price") && !findCol(numeric, "high")) out.blocked = "Needs a 'price' column (or 'high' and 'low').";
+    out.hint = "Columns are recognised by name (price, volume, side, signed_volume, bid, ask, high, low). 'close' is not read as a trade price.";
+    return out;
+  }
+  if (ROLES[analysisId]) {
+    out.hint = ROLES[analysisId];
+    return out;
+  }
+  const ohlcv = isOhlcv(numeric);
+  const assets = numeric.filter((c) => low(c) !== "volume");
+  if (PAIR.has(analysisId) || SMALL_PANEL.has(analysisId)) {
+    const max = SMALL_PANEL.has(analysisId) ? 4 : 2;
+    if (!ohlcv && assets.length >= 2 && assets.length <= max) out.selected = assets;
+    else out.hint = "Choose " + (max === 2 ? "the two columns to compare." : "2 to 4 columns to test.");
+    return out;
+  }
+  if (ohlcv) out.hint = "This looks like one instrument's OHLCV bars. A multi-asset analysis needs one column per asset: choose columns, or load a price panel.";
+  else out.selected = assets;
+  return out;
+}
+
+export const CHAIN_ALIASES = {
+  expiry: ["expiry", "expiration", "expiration_date", "maturity"],
+  tau: ["tau", "ttm", "years_to_expiry"],
+  dte: ["dte", "days_to_expiry"],
+  strike: ["strike", "k", "strike_price"],
+  type: ["type", "cp", "call_put", "right", "option_type"],
+  bid: ["bid"],
+  ask: ["ask"],
+  last: ["last", "last_price", "lastprice"],
+  underlying: ["underlying", "underlying_price", "spot", "s"],
+  rate: ["rate", "r", "risk_free_rate"],
+  dividend: ["dividend", "q", "div_yield", "dividend_yield"],
+  valuation_date: ["valuation_date", "asof", "as_of", "quote_date"],
+};
+
+export function chainMapping(all) {
+  const map = {};
+  for (const [role, names] of Object.entries(CHAIN_ALIASES)) map[role] = findCol(all, ...names);
+  let blocked = "";
+  if (!map.strike || !map.type || !(map.expiry || map.tau || map.dte))
+    blocked = "Not an option chain: needs strike, type (call/put) and expiry, tau or dte columns.";
+  else if (!(map.last || (map.bid && map.ask))) blocked = "Not an option chain: needs bid and ask, or last.";
+  return { map, blocked };
+}

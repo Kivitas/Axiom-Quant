@@ -217,6 +217,7 @@ def test_real_data_sim_has_both_watermarks(page, tmp_path):
     ack(page)
     page.click("[data-mode=real]")
     assert "series.csv" in page.locator("[data-testid=data-panel]").inner_text()
+    page.select_option("[data-testid=sim-column]", "alpha")
     page.click("[data-testid=run-sim]")
     page.wait_for_selector("[data-testid=lab-output] svg path[data-series]")
     html = page.locator("[data-testid=lab-output] svg").first.inner_html()
@@ -272,7 +273,7 @@ def test_errors_shown_verbatim(page, tmp_path):
     bad = tmp_path / "x.txt"
     bad.write_text("nope")
     page.set_input_files("#file-input", str(bad))
-    e2 = page.locator("[role=alert]").last
+    e2 = page.locator("section[aria-label=Upload] [role=alert]")
     e2.wait_for()
     assert e2.inner_text() == "UploadError: unsupported file type: x.txt"
     assert page.locator("[data-testid=dataset-table]").count() == 0
@@ -283,6 +284,7 @@ def test_analysis_409_error_verbatim(page, server, tmp_path):
     upload_csv(page, tmp_path)
     go(page, "analyses")
     page.wait_for_selector("[data-testid=run]")
+    page.select_option("[data-testid=analysis-column]", "alpha")
     app.state.S["datasets"].clear()  # data vanishes server-side after page load
     page.click("[data-testid=run]")
     page.wait_for_selector("[data-testid=analysis-output] [role=alert]")
@@ -302,6 +304,7 @@ def test_upload_view_analyse(page, tmp_path):
     assert page.locator("[data-testid=raw-table] td.na").count() == 1  # the missing cell stays missing (NA)
     go(page, "analyses")
     page.wait_for_selector("[data-testid=run]")
+    page.select_option("[data-testid=analysis-column]", "alpha")
     page.click("[data-testid=run]")
     page.wait_for_selector("[data-testid=analysis-output] [data-chart]")
     out = page.locator("[data-testid=analysis-output]")
@@ -371,6 +374,7 @@ def test_layout_and_screenshots(browser, server, tmp_path, width, height):
     shot("data_loaded")
     go(pg, "analyses")
     pg.wait_for_selector("[data-testid=run]")
+    pg.select_option("[data-testid=analysis-column]", "alpha")
     pg.click("[data-testid=run]")
     pg.wait_for_selector("[data-testid=analysis-output] [data-chart]")
     shot("analyses")
@@ -379,6 +383,7 @@ def test_layout_and_screenshots(browser, server, tmp_path, width, height):
     shot("lab_modal", full=False)
     ack(pg)
     pg.click("[data-mode=real]")
+    pg.select_option("[data-testid=sim-column]", "alpha")
     pg.click("[data-testid=run-sim]")
     pg.wait_for_selector("[data-testid=lab-output] svg path[data-series]")
     shot("lab_real_data")

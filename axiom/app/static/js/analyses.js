@@ -1,35 +1,24 @@
 import { getJSON, sendJSON } from "./api.js";
 import { store, setActiveDataset } from "./store.js";
-import { el, clear, errorBox, emptyState, field, uid, provenanceBlock } from "./ui.js";
-import { paramFields, datasetColumns, datasetSelect } from "./forms.js";
+import { el, clear, errorBox, errorHint, emptyState, field, uid, provenanceBlock } from "./ui.js";
+import { paramFields, datasetSelect } from "./forms.js";
+import { datasetInfo, pickPriceColumn, panelDefault, chainMapping } from "./columns.js";
+import { FAMILIES, familyOf, niceName, SLOW, labelFor } from "./meta.js";
 import { renderResult } from "./results.js";
 import { saveControl } from "./save.js";
+import { runWithProgress } from "./run.js";
 
-const CAT_RULES = [
-  ["All", () => true],
-  ["Core", (a) => ["describe", "volatility", "regimes", "var_es", "evt", "forecast", "paper_backtest"].includes(a.id)],
-  ["Volatility & Options", (a) => a.id.startsWith("rv_") || a.id.startsWith("chain_") || a.id === "har_rv" || a.id === "dcc_garch"],
-  ["Econometrics & Factors", (a) => ["factor_grs_fmb", "pf_factor", "iv_gmm_reg", "macro_recession_rules", "johansen_vecm", "granger", "lead_lag"].includes(a.id)],
-  ["Pairs & Cointegration", (a) => ["rolling_beta", "cointegration", "johansen_vecm", "kalman_hedge", "ou_fit", "pairs_spread", "lead_lag", "granger"].includes(a.id)],
-  ["Portfolio & Risk", (a) => a.id.startsWith("pf_") || a.id.startsWith("st_") || a.id.startsWith("rb_") || ["coherent_risk_cdar", "cdar_portfolio", "rmt", "portfolio"].includes(a.id)],
-  ["Structure", (a) => ["hurst", "variance_ratio", "change_points", "entropy", "tail_diagnostics", "seasonality", "drawdowns", "acf_arch", "corr_network", "microstructure"].includes(a.id)],
-];
-
-function pickPreferredCol(cols) {
-  const low = cols.map((c) => c.toLowerCase());
-  for (const cand of ["close", "adj_close", "value", "price"]) {
-    const idx = low.indexOf(cand);
-    if (idx >= 0) return cols[idx];
-  }
-  return cols[0] || "";
-}
+// Parameters that name a column of the selection; they are offered as pickers instead of free text.
+const COLUMN_PARAMS = new Set(["benchmark", "y", "x", "series_a", "series_b", "col_a", "col_b", "target"]);
+const needsChoice = (id, name, n) =>
+  (id === "rolling_beta" && name === "benchmark") || (n > 2 && ["y", "x", "series_a", "series_b", "col_a", "col_b"].includes(name));
 
 export async function render(root) {
   clear(root);
   root.append(el("div", { class: "page-head" }, el("div", null, el("h1", null, "Analyses"),
     el("p", null, "Models run only on datasets you loaded. Every result lists the dataset hashes, code version and parameters."))));
   if (!store.datasets.length) {
-    root.append(emptyState(() => {}));
+    root.append(emptyState());
     return;
   }
   let analyses;
@@ -44,62 +33,61 @@ export async function render(root) {
     return;
   }
   const qp = new URLSearchParams(location.hash.split("?")[1] || "");
-  const wantA = qp.get("a");
   const wantDs = qp.get("ds") || store.activeDatasetId;
   const wantBundle = qp.get("bundle") === "1";
+  let current = analyses.find((a) => a.id === qp.get("a")) || analyses[0];
 
-  const out = el("div", { "data-testid": "analysis-output", style: "margin-top:16px" });
+  // ---- one dataset context for the whole page
+  const dsId = uid("ds");
+  const dsSel = datasetSelect(store.datasets, dsId);
+  dsSel.dataset.testid = "analysis-dataset";
+  dsSel.value = store.datasets.some((d) => d.id === wantDs) ? wantDs : store.datasets[store.datasets.length - 1].id;
+  setActiveDataset(dsSel.value);
+  const bundlePreset = el("select", { id: "bundle-preset" }, ["full_stock", "quick", "risk_focus"].map((p) => el("option", { value: p }, niceName(p))));
+  const bundleBtn = el("button", { class: "btn", type: "button", "data-testid": "run-bundle" }, "Full Stock Analysis (Tearsheet)");
+  const context = el("section", { class: "card context-bar", "aria-label": "Dataset and tearsheet" },
+    field("Dataset", dsSel, dsId), field("Tearsheet preset", bundlePreset, "bundle-preset"), bundleBtn);
+
+  const out = el("div", { "data-testid": "analysis-output", class: "output" });
   const formHost = el("div");
-  const searchIn = el("input", { id: "analysis-search", type: "search", placeholder: "Filter analyses...", "data-testid": "analysis-search", autocomplete: "off" });
-  const anSel = el("select", { id: "analysis-select" }, analyses.map((a) => el("option", { value: a.id, selected: a.id === wantA }, a.title)));
-  const desc = el("p", { class: "muted" });
-  let activeCat = "All";
-  const catBar = el("div", { class: "row", style: "gap:4px;margin:8px 0" });
 
-  function filterSelect() {
+  // ---- catalogue: a grouped native listbox (keyboard and screen-reader support built in); a dropdown on small screens
+  const searchIn = el("input", { id: "analysis-search", type: "search", placeholder: "Filter " + analyses.length + " analyses", "data-testid": "analysis-search", autocomplete: "off", "aria-label": "Filter analyses" });
+  const narrow = matchMedia("(max-width: 860px)").matches;
+  const anSel = el("select", { id: "analysis-select", class: "catalogue-list", "data-testid": "catalogue", size: narrow ? null : "30", "aria-label": "Analysis" });
+  const found = el("p", { class: "hint muted", role: "status" });
+  function paintCatalogue() {
     const q = searchIn.value.trim().toLowerCase();
-    const rule = (CAT_RULES.find(([c]) => c === activeCat) || CAT_RULES[0])[1];
-    const filtered = analyses.filter((a) => rule(a) && (!q || (a.title + " " + a.id + " " + (a.description || "")).toLowerCase().includes(q)));
-    const prev = anSel.value;
-    if (!filtered.length) {
-      anSel.replaceChildren(el("option", { value: "", disabled: true, selected: true }, "No matching analyses"));
-      clear(formHost);
-      desc.textContent = "Try clearing the search box or choosing another category.";
-      return;
+    const hits = analyses.filter((a) => !q || (a.title + " " + a.id + " " + (a.description || "")).toLowerCase().includes(q));
+    anSel.replaceChildren();
+    for (const [fam] of FAMILIES) {
+      const rows = hits.filter((a) => familyOf(a.id) === fam);
+      if (!rows.length) continue;
+      anSel.append(el("optgroup", { label: fam + " (" + rows.length + ")" }, rows.map((a) => el("option", { value: a.id, title: a.description || a.title }, a.title))));
     }
-    anSel.replaceChildren(...filtered.map((a) => el("option", { value: a.id }, a.title)));
-    if (filtered.some((a) => a.id === prev)) anSel.value = prev;
-    if (anSel.value !== prev || !formHost.children.length) build();
+    anSel.value = hits.includes(current) ? current.id : "";
+    found.textContent = hits.length ? (q ? hits.length + " match(es)" : "") : "No matching analyses.";
+    if (q && hits.length && !hits.includes(current)) pick(hits[0].id);
   }
-
-  for (const [catName] of CAT_RULES) {
-    const btn = el("button", {
-      class: "btn small" + (catName === activeCat ? " primary" : ""), type: "button",
-      onclick: () => {
-        activeCat = catName;
-        [...catBar.children].forEach((b) => b.classList.toggle("primary", b.textContent === activeCat));
-        filterSelect();
-      },
-    }, catName);
-    catBar.append(btn);
+  function pick(id) {
+    current = analyses.find((a) => a.id === id) || current;
+    anSel.value = current.id;
+    build();
   }
-  searchIn.addEventListener("input", filterSelect);
+  anSel.addEventListener("change", () => pick(anSel.value));
+  searchIn.addEventListener("input", paintCatalogue);
+  paintCatalogue();
 
-  const bundleDsId = uid("bds");
-  const bundleDsSel = datasetSelect(store.datasets, bundleDsId);
-  if (wantDs && store.datasets.some((d) => d.id === wantDs)) bundleDsSel.value = wantDs;
-  const bundlePreset = el("select", { id: "bundle-preset" },
-    ["full_stock", "quick", "risk_focus"].map((p) => el("option", { value: p }, p)));
-  const bundleBtn = el("button", { class: "btn primary", type: "button", "data-testid": "run-bundle" }, "Full Stock Analysis (Tearsheet)");
+  root.append(context, el("div", { class: "split" },
+    el("aside", { class: "card catalogue", "aria-label": "Analysis catalogue" }, searchIn, anSel, found),
+    el("div", { class: "workspace" }, el("section", { class: "card", "aria-label": "Run an analysis" }, formHost), out)));
 
   async function runBundle() {
-    clear(out);
-    bundleBtn.disabled = true;
-    const dsVal = bundleDsSel.value;
+    const dsVal = dsSel.value;
     setActiveDataset(dsVal);
-    out.append(el("div", { class: "notice" }, "Running tearsheet bundle (" + bundlePreset.value + ")..."));
     try {
-      const r = await sendJSON("/api/research/bundle", "POST", { dataset_id: dsVal, preset: bundlePreset.value });
+      const r = await runWithProgress(out, bundleBtn, "tearsheet (" + niceName(bundlePreset.value) + ")", "Runs several analyses in sequence.",
+        (signal) => sendJSON("/api/research/bundle", "POST", { dataset_id: dsVal, preset: bundlePreset.value }, signal));
       clear(out);
       const sum = r.summary || {};
       out.append(
@@ -108,112 +96,197 @@ export async function render(root) {
         saveControl({ kind: "research_bundle", request: { dataset_id: dsVal, preset: bundlePreset.value }, response: r }),
       );
       for (const s of r.sections || []) {
-        const det = el("details", { class: "card", open: s.status === "ok", style: "margin-top:10px" },
-          el("summary", { style: "cursor:pointer;font-weight:600" }, s.title + " [" + s.status + "]"));
-        if (s.status === "ok") {
-          renderResult(det, s.result);
-        } else {
-          det.append(el("p", { class: "muted" }, s.reason || s.status));
-        }
+        const det = el("details", { class: "card section", open: s.status === "ok" }, el("summary", null, s.title + " [" + s.status + "]"));
+        if (s.status === "ok") renderResult(det, s.result);
+        else det.append(el("p", { class: "muted" }, s.reason || s.status));
         out.append(det);
       }
       out.append(provenanceBlock(r.provenance));
     } catch (err) {
       clear(out);
-      out.append(errorBox(err));
-    } finally {
-      bundleBtn.disabled = false;
+      out.append(errorBox(err), errorHint(err) || "");
     }
   }
   bundleBtn.addEventListener("click", runBundle);
 
-  const bundleCard = el("section", { class: "card", "aria-label": "Full stock tearsheet" },
-    el("div", { class: "row", style: "align-items:flex-end" },
-      field("Dataset", bundleDsSel, bundleDsId),
-      field("Preset", bundlePreset, "bundle-preset"),
-      bundleBtn));
-
-  const card = el("section", { class: "card", "aria-label": "Run an analysis", style: "margin-top:12px" },
-    el("div", { class: "row" }, field("Search", searchIn, "analysis-search"), field("Analysis", anSel, "analysis-select")),
-    catBar, desc, formHost);
-  root.append(bundleCard, card, out);
-
+  let buildSeq = 0;
   async function build() {
+    const mine = ++buildSeq;
+    const a = current;
+    clear(out); // never leave a previous analysis' result under a new form
     clear(formHost);
-    const a = analyses.find((x) => x.id === anSel.value);
-    if (!a) return;
-    desc.textContent = a.description || "";
-    const dsId = uid("ds");
-    const dsSel = datasetSelect(store.datasets, dsId);
-    const preferDs = (store.activeDatasetId && store.datasets.some((d) => d.id === store.activeDatasetId)) ? store.activeDatasetId : wantDs;
-    if (preferDs && store.datasets.some((d) => d.id === preferDs)) dsSel.value = preferDs;
-    const inputsHost = el("div", { class: "row", style: "align-items:flex-start" });
-    const pf = paramFields(a.params);
-    const runBtn = el("button", { class: "btn primary", type: "submit", "data-testid": "run" }, "Run");
-    const note = el("div");
-    const colSelects = [];
+    const ds = store.datasets.find((d) => d.id === dsSel.value);
+    setActiveDataset(ds.id);
+    let info;
+    try {
+      info = await datasetInfo(ds.id);
+    } catch (e) {
+      if (mine === buildSeq) formHost.append(errorBox(e), errorHint(e) || "");
+      return;
+    }
+    if (mine !== buildSeq) return;
+    const chain = a.id.startsWith("chain_");
+    const inp = (a.inputs || [])[0] || { kind: "series" };
+    const panel = inp.kind === "panel";
 
-    let colReq = 0;
-    async function loadCols() {
-      const mine = ++colReq;
-      clear(inputsHost);
-      colSelects.length = 0;
-      setActiveDataset(dsSel.value);
-      let cols;
-      try {
-        cols = await datasetColumns(dsSel.value);
-      } catch (e) {
-        if (mine !== colReq) return;
-        inputsHost.append(errorBox(e));
-        return;
-      }
-      if (mine !== colReq) return;
-      const ds = store.datasets.find((d) => d.id === dsSel.value);
-      const preferred = pickPreferredCol(cols);
-      for (const inp of a.inputs || []) {
-        const id = uid("col");
-        const panel = inp.kind === "panel";
-        const sel = el("select", { id, multiple: panel, size: panel ? Math.min(6, cols.length) : null },
-          cols.map((c, i) => el("option", { value: c, selected: panel ? i === 0 : c === preferred }, c)));
-        colSelects.push({ inp, sel, panel });
-        const lbl = (panel ? "Columns" : "Column") + " for " + inp.name + (inp.min_rows ? " (needs at least " + inp.min_rows + " rows)" : "");
-        inputsHost.append(field(lbl, sel, id));
-        if (inp.min_rows && ds && ds.rows < inp.min_rows) inputsHost.append(el("div", { class: "notice" }, "This dataset has " + ds.rows + " rows; the analysis needs " + inp.min_rows + "."));
+    // ---- column inputs
+    const inputs = el("div", { class: "inputs" });
+    let selectedCols = () => [];
+    let fixedBlock = "";
+    let colSel = null;
+    let mapping = null;
+    if (chain) {
+      const c = chainMapping(info.all);
+      mapping = c.map;
+      fixedBlock = c.blocked;
+      inputs.append(el("div", { class: "notice", "data-testid": "chain-mapping" }, el("strong", null, "Columns read from the file (by name): "),
+        Object.entries(mapping).filter(([, v]) => v).map(([k, v]) => k + " = " + v).join(", ") || "none recognised"));
+    } else if (panel) {
+      const def = panelDefault(a.id, info.numeric);
+      fixedBlock = def.blocked;
+      const boxes = info.numeric.map((c) => el("input", { type: "checkbox", value: c, checked: def.selected.includes(c) }));
+      const count = el("span", { class: "muted mono", "data-testid": "col-count" });
+      const set = (on) => { boxes.forEach((b) => { b.checked = on; }); boxes[0]?.dispatchEvent(new Event("change", { bubbles: true })); };
+      selectedCols = () => boxes.filter((b) => b.checked).map((b) => b.value);
+      const fs = el("fieldset", { class: "checklist", "data-testid": "column-list" }, el("legend", null, "Columns (numeric only)"),
+        boxes.map((b) => el("label", { class: "chk" }, b, b.value)),
+        el("div", { class: "row checklist-tools" }, count, el("button", { type: "button", class: "btn small", onclick: () => set(true) }, "All"),
+          el("button", { type: "button", class: "btn small", onclick: () => set(false) }, "None")));
+      fs.addEventListener("change", () => { count.textContent = selectedCols().length + " of " + boxes.length + " selected"; });
+      count.textContent = selectedCols().length + " of " + boxes.length + " selected";
+      inputs.append(fs);
+      if (def.hint) inputs.append(el("p", { class: "hint muted", "data-testid": "col-hint" }, def.hint));
+    } else {
+      const id = uid("col");
+      const pre = pickPriceColumn(info.numeric);
+      colSel = el("select", { id, "data-testid": "analysis-column" },
+        pre ? null : el("option", { value: "" }, "Choose a column..."),
+        info.numeric.map((c) => el("option", { value: c, selected: c === pre }, c)));
+      selectedCols = () => (colSel.value ? [colSel.value] : []);
+      inputs.append(field("Column", colSel, id));
+      if (!pre) inputs.append(el("p", { class: "hint muted" }, "No column is clearly the price series, so none is preselected."));
+    }
+    if (inp.min_rows && ds.rows < inp.min_rows) fixedBlock = "This dataset has " + ds.rows + " rows; the analysis needs " + inp.min_rows + ".";
+
+    // ---- parameters
+    const specs = (a.params || []).map((p) => {
+      if (a.id === "rb_trade_mc" && p.name === "source" && (a.params.find((x) => x.name === "rule") || {}).default === "none")
+        return { ...p, default: "returns_as_trades" }; // the only source that works without a rule
+      return p;
+    });
+    const pf = paramFields(specs, { cols: panel && !chain ? info.numeric : [] });
+    const colParams = [];
+    for (const p of specs) {
+      if (!panel || chain || !(COLUMN_PARAMS.has(p.name) || p.name === "factor_columns")) continue;
+      const c = pf.control(p.name);
+      if (p.name === "factor_columns") {
+        const hidden = c.input;
+        const boxes = info.numeric.map((n) => el("input", { type: "checkbox", value: n }));
+        const fs = el("fieldset", { class: "checklist" }, el("legend", null, "Factor columns"), boxes.map((b) => el("label", { class: "chk" }, b, b.value)));
+        fs.addEventListener("change", () => {
+          const v = boxes.filter((b) => b.checked).map((b) => b.value);
+          hidden.value = v.length ? JSON.stringify(v) : "";
+        });
+        hidden.type = "hidden";
+        c.node.querySelector("label").remove();
+        c.node.prepend(fs);
+      } else {
+        const sel = el("select", { id: c.input.id, "data-param": p.name });
+        c.input.replaceWith(sel);
+        c.input = sel;
+        colParams.push({ p, sel });
       }
     }
-    dsSel.addEventListener("change", loadCols);
-    await loadCols();
-    const form = el("form", { onsubmit: async (e) => {
-      e.preventDefault();
-      clear(out);
-      runBtn.disabled = true;
-      const body = { dataset_id: dsSel.value, params: pf.values() };
-      for (const { inp, sel, panel } of colSelects) {
-        const vals = [...sel.selectedOptions].map((o) => o.value);
-        if (colSelects.length === 1) body[panel ? "columns" : "column"] = panel ? vals : vals[0];
-        else (body.inputs = body.inputs || {})[inp.name] = panel ? vals : vals[0];
+    // values() reads the live control, so hand it the replacement pickers
+    const values = () => {
+      const v = pf.values();
+      for (const { p, sel } of colParams) v[p.name] = sel.value;
+      return v;
+    };
+    function syncColumnParams() {
+      const cols = selectedCols();
+      for (const { p, sel } of colParams) {
+        const prev = sel.value;
+        const required = needsChoice(a.id, p.name, cols.length);
+        sel.replaceChildren(el("option", { value: "" }, required ? "Choose..." : "(automatic)"), ...cols.map((c) => el("option", { value: c }, c)));
+        sel.value = cols.includes(prev) ? prev : "";
       }
-      out.append(el("div", { class: "notice" }, "Running..."));
+    }
+    if (a.id === "rb_trade_mc") {
+      const rule = pf.control("rule"), source = pf.control("source");
+      if (rule && source) rule.input.addEventListener("change", () => { source.input.value = rule.input.value === "none" ? "returns_as_trades" : "rule_trades"; });
+    }
+
+    const why = el("p", { class: "why", id: uid("why"), "data-testid": "run-why" });
+    const runBtn = el("button", { class: "btn primary", type: "submit", "data-testid": "run", "aria-describedby": why.id }, "Run");
+    function blocker() {
+      if (fixedBlock) return fixedBlock;
+      const cols = selectedCols();
+      if (!chain && !panel && !cols.length) return "Choose a column.";
+      if (!chain && panel && cols.length < 2) return "Select at least two columns.";
+      const v = values();
+      for (const { p } of colParams) if (needsChoice(a.id, p.name, cols.length) && !v[p.name]) return "Choose: " + labelFor(p.name) + ".";
+      if (a.id === "pf_factor" && !v.factor_columns) return "Tick the factor columns.";
+      if (a.id === "st_scenario" && !String(v.shocks || "").trim()) return "Type at least one shock.";
+      if (chain) {
+        if (mapping.expiry && !mapping.tau && !mapping.dte && !mapping.valuation_date && !v.valuation_date) return "Enter the valuation date (YYYY-MM-DD).";
+        if (!mapping.underlying && !v.spot) return "Enter the spot price (the file has no underlying column).";
+      }
+      return "";
+    }
+    let busy = false;
+    function refreshState() {
+      const b = blocker();
+      why.textContent = b;
+      if (!busy) runBtn.disabled = !!b;
+    }
+
+    const form = el("form", { novalidate: true, onsubmit: async (e) => {
+      e.preventDefault();
+      if (blocker()) return refreshState();
+      const bad = pf.invalid();
+      if (bad) { bad.focus(); return; }
+      const body = { dataset_id: dsSel.value, params: values() };
+      if (!chain) body[panel ? "columns" : "column"] = panel ? selectedCols() : selectedCols()[0];
+      busy = true;
       try {
-        const r = await sendJSON("/api/analyses/" + encodeURIComponent(a.id) + "/run", "POST", body);
+        const r = await runWithProgress(out, runBtn, a.title, SLOW[a.id],
+          (signal) => sendJSON("/api/analyses/" + encodeURIComponent(a.id) + "/run", "POST", body, signal));
+        if (mine !== buildSeq) return;
         clear(out);
-        out.append(el("h2", null, a.title + ": result"), saveControl({ kind: "analysis", request: { analysis: a.id, ...body }, response: r }));
+        const used = chain ? Object.values(mapping).filter(Boolean).join(", ") : [].concat(body.columns || body.column).join(", ");
+        out.append(el("h2", null, a.title + ": result"),
+          el("p", { class: "muted mono run-meta", "data-testid": "run-meta" },
+            "Dataset: " + ds.label + " | " + (chain || panel ? "Columns: " : "Column: ") + used + " | run " + new Date().toLocaleTimeString()),
+          saveControl({ kind: "analysis", request: { analysis: a.id, ...body }, response: r }));
         renderResult(out, r.result);
         out.append(provenanceBlock(r.provenance));
       } catch (err) {
+        if (mine !== buildSeq) return;
         clear(out);
-        out.append(errorBox(err));
+        out.append(errorBox(err), errorHint(err) || "");
       } finally {
-        runBtn.disabled = false;
+        busy = false;
+        refreshState();
       }
     } },
-      el("div", { class: "row", style: "margin-top:8px" }, field("Dataset", dsSel, dsId)),
-      inputsHost,
-      pf.nodes.length ? el("div", { class: "row", style: "margin-top:8px" }, pf.nodes) : null,
-      el("div", { class: "row", style: "margin-top:12px" }, runBtn), note);
-    formHost.append(form);
+      inputs,
+      pf.nodes.length ? el("div", { class: "row params" }, pf.nodes) : null,
+      el("div", { class: "row run-row" }, runBtn, why));
+    const changed = () => {
+      syncColumnParams();
+      refreshState();
+      if (out.querySelector("[data-testid=result]") && !out.querySelector("[data-testid=stale]"))
+        out.prepend(el("div", { class: "notice stale", role: "status", "data-testid": "stale" }, "Inputs changed since this result was computed. Press Run to update it."));
+    };
+    form.addEventListener("input", changed);
+    form.addEventListener("change", changed);
+    formHost.append(el("h2", null, a.title), el("p", { class: "muted desc" }, a.description || ""),
+      inp.min_rows ? el("p", { class: "hint muted" }, "Needs at least " + inp.min_rows + " rows; this dataset has " + ds.rows + ".") : null, form);
+    syncColumnParams();
+    refreshState();
   }
-  anSel.addEventListener("change", build);
+  dsSel.addEventListener("change", build);
   await build();
   if (wantBundle) await runBundle();
 }
