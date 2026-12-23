@@ -97,7 +97,7 @@ make data         # (optional) pre-fetch core pinned FRED/Fama-French subset
 make reproduce    # re-run all benchmarks, rebuild figures and docs/RESULTS.md
 ```
 
-Optional extras defined in `pyproject.toml`: `dev`, `econ`, `forecast`, `bayes` (`jax`), `decide` (`torch`, `transformers`), `verify` (`hypothesis`, `z3-solver`), `app` (`fastapi`, `uvicorn`, `pyarrow`, `openpyxl`, `httpx`), `dev` (tests, lint, `playwright`), `quantum` (`sympy`), `geometry` (`POT`, `ripser`, `gudhi`), `crosscheck` (`iisignature`). See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+Optional extras defined in `pyproject.toml`: `econ`, `forecast`, `bayes` (`jax`), `decide` (`torch`, `transformers`), `verify` (`hypothesis`, `z3-solver`), `app` (`fastapi`, `uvicorn`, `pyarrow`, `openpyxl`, `httpx`), `dev` (tests, lint, `playwright`), `quantum` (`sympy`), `geometry` (`POT`, `ripser`, `gudhi`), `crosscheck` (`iisignature`). See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
 ## Screenshots
 
