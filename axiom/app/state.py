@@ -279,12 +279,7 @@ class AppState:
         if cls is None:
             raise KeyError(name)
         inst = self._factory(name, cls) if self._factory else cls()
-        stored = self.keys.get(name)
-        if stored:
-            inst._resolve_key = lambda: stored  # type: ignore[method-assign]  # key lives in this closure only
-        stored_sec = self.keys.get_secret(name)
-        if stored_sec and getattr(cls, "env_var_secondary", None):
-            inst._resolve_secret = lambda: stored_sec  # type: ignore[method-assign]
+        inst.use_credentials(self.keys.get(name), self.keys.get_secret(name))
         return inst
 
     def key_present(self, name: str) -> bool:

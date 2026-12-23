@@ -32,23 +32,24 @@ import pandas as pd
 from scipy import optimize, stats
 
 from axiom.app import strategy
-from axiom.app.analyses import (
+from axiom.app.kernel import (
     PERIODS,
     SEED,
     Analysis,
     P,
     Resolved,
-    _iso,
-    _kv,
-    _need,
-    _ser,
-    _tab,
+    iso_dates,
+    kv_block,
+    need_rows,
     prep_panel,
     prep_series,
+    series_block,
+    table_block,
     validate_params,
 )
 from axiom.app.state import InvalidInputError
 from axiom.backtest import validation as val
+from axiom.core.stats import wilson
 from axiom.portfolio import hrp as hrp_mod
 from axiom.portfolio import optimizers as opt
 from axiom.portfolio import views as views_mod
@@ -111,7 +112,7 @@ def parse_weights(names: list[str], text: str, notes: list[str], *, normalise: b
 
 def panel_returns(res: Resolved, p: dict[str, Any], min_rows: int, what: str):
     pr = prep_panel(res, p["input_kind"])
-    _need(len(pr.values), min_rows, what)
+    need_rows(len(pr.values), min_rows, what)
     return pr
 
 
@@ -307,11 +308,11 @@ def a_frontier(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     Wl = frontier_long_only(mu, S, npts)
     vol_u = np.sqrt(np.einsum("ij,jk,ik->i", Wu, S, Wu))
     vol_l = np.sqrt(np.einsum("ij,jk,ik->i", Wl, S, Wl))
-    series = [_ser("Efficient frontier, shorts allowed (closed form)", {"expected return": uc_targets}, x=vol_u,
+    series = [series_block("Efficient frontier, shorts allowed (closed form)", {"expected return": uc_targets}, x=vol_u,
                    x_label="volatility (annualised)"),
-              _ser("Efficient frontier, long-only (active-set QP)", {"expected return": Wl @ mu}, x=vol_l,
+              series_block("Efficient frontier, long-only (active-set QP)", {"expected return": Wl @ mu}, x=vol_l,
                    x_label="volatility (annualised)"),
-              _ser("Single assets (return vs volatility)", {"expected return": mu}, x=sig, x_label="volatility (annualised)")]
+              series_block("Single assets (return vs volatility)", {"expected return": mu}, x=sig, x_label="volatility (annualised)")]
     se_mu = sig / math.sqrt(T / ppy)
     text = notes + [
         f"{T} observations ({T / ppy:.2f} years at {ppy} periods/year). The standard error of each annual mean return is "
@@ -321,10 +322,10 @@ def a_frontier(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         "Long-only portfolios solve exact active-set QPs; shorts-allowed portfolios are closed forms (Merton). No transaction "
         "costs, taxes, leverage limits or position caps are modelled. Past sample moments are not forecasts.",
         "Shrinkage: Ledoit-Wolf/OAS reduce covariance estimation error; they do nothing for the noise in expected returns."]
-    return {"tables": [_tab("Portfolios", cols, rows, "weights are in the right-hand columns (sum to 1)"),
-                       _tab("Risk contribution (fraction of portfolio variance) by portfolio", ["asset"] + list(port), rc_rows,
+    return {"tables": [table_block("Portfolios", cols, rows, "weights are in the right-hand columns (sum to 1)"),
+                       table_block("Risk contribution (fraction of portfolio variance) by portfolio", ["asset"] + list(port), rc_rows,
                             "w_i (S w)_i / w'Sw; sums to 1 per column; negative for hedging positions"),
-                       _tab("Marginal risk contribution d sigma_p / d w_i by portfolio", ["asset"] + list(port), mr_rows)],
+                       table_block("Marginal risk contribution d sigma_p / d w_i by portfolio", ["asset"] + list(port), mr_rows)],
             "series": series, "text": text}
 
 
@@ -338,14 +339,14 @@ def a_risk(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     sig = np.sqrt(np.diag(S))
     mu = X.mean(0) * ppy
     st = port_stats(w, mu, S)
-    tab = _tab("Risk decomposition (annualised)",
+    tab = table_block("Risk decomposition (annualised)",
                ["asset", "weight", "stand-alone vol", "marginal risk", "component risk", "% of portfolio risk"],
                [[names[i], w[i], sig[i], rd["marginal"][i], rd["component"][i], rd["fraction"][i]] for i in range(len(names))],
                "component risks sum to the portfolio volatility (Euler); fractions sum to 1")
-    summ = _kv("Portfolio", {"volatility (ann.)": rd["vol"], "diversification ratio": st["diversification_ratio"],
+    summ = kv_block("Portfolio", {"volatility (ann.)": rd["vol"], "diversification ratio": st["diversification_ratio"],
                              "weighted-average stand-alone vol": float(w @ sig),
                              "effective number of risk bets 1/sum(fraction^2)": float(1.0 / np.sum(rd["fraction"] ** 2))})
-    return {"tables": [summ, tab], "series": [_ser("Risk share by asset", {"fraction of risk": rd["fraction"]}, x=names, x_label="asset")],
+    return {"tables": [summ, tab], "series": [series_block("Risk share by asset", {"fraction of risk": rd["fraction"]}, x=names, x_label="asset")],
             "text": notes + ["Decomposition is of VOLATILITY (a symmetric measure) under a fixed-weight, covariance-only model. It says "
                              "nothing about tail co-movement; see the expected-shortfall contribution analysis for that. Constant "
                              "weights imply continuous rebalancing."]}
@@ -362,16 +363,16 @@ def a_hrp(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     iv = 1.0 / np.diag(S)
     iv /= iv.sum()
     rd_h, rd_e = risk_decomposition(w, S), risk_decomposition(np.full(n, 1.0 / n), S)
-    tabs = [_tab("HRP weights", ["asset", "HRP weight", "inverse-variance weight", "equal weight"],
+    tabs = [table_block("HRP weights", ["asset", "HRP weight", "inverse-variance weight", "equal weight"],
                  [[names[i], w[i], iv[i], 1.0 / n] for i in range(n)]),
-            _tab("Dendrogram leaf order (quasi-diagonalisation)", ["position", "asset"], [[k + 1, names[i]] for k, i in enumerate(order)],
+            table_block("Dendrogram leaf order (quasi-diagonalisation)", ["position", "asset"], [[k + 1, names[i]] for k, i in enumerate(order)],
                  "similar assets are adjacent; recursive bisection allocates by inverse cluster variance (Lopez de Prado 2016)"),
-            _kv("Volatility (per period, same units as the data)", {"HRP": rd_h["vol"], "equal weight": rd_e["vol"]})]
+            kv_block("Volatility (per period, same units as the data)", {"HRP": rd_h["vol"], "equal weight": rd_e["vol"]})]
     if link is not None:
-        tabs.append(_tab("Linkage (merge tree for a dendrogram)", ["step", "left node", "right node", "distance", "size"],
+        tabs.append(table_block("Linkage (merge tree for a dendrogram)", ["step", "left node", "right node", "distance", "size"],
                          [[k + 1, int(r[0]), int(r[1]), float(r[2]), int(r[3])] for k, r in enumerate(link)],
                          "node ids < N are the assets in column order; node N+k is the cluster created at step k+1"))
-    return {"tables": tabs, "series": [_ser("HRP weight by leaf order", {"weight": w[order]}, x=[names[i] for i in order], x_label="asset")],
+    return {"tables": tabs, "series": [series_block("HRP weight by leaf order", {"weight": w[order]}, x=[names[i] for i in order], x_label="asset")],
             "text": notes + ["HRP needs no matrix inversion and no expected returns; it is a heuristic (not an optimum of any stated "
                              f"objective). Linkage '{p['linkage']}' on the correlation distance sqrt((1-rho)/2); the order and the "
                              "weights depend on that choice."]}
@@ -431,15 +432,15 @@ def a_black_litterman(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         notes.append("view uncertainty Omega_kk = typed sd^2 where given, otherwise omega_scale * (P tau S P')_kk (He-Litterman)")
     w_prior = np.linalg.solve(p["delta"] * S, pi)
     w_post = np.linalg.solve(p["delta"] * S, mu_post)
-    tabs = [_tab("Prior vs posterior expected returns (annualised)", ["asset", "market weight", "equilibrium return pi",
+    tabs = [table_block("Prior vs posterior expected returns (annualised)", ["asset", "market weight", "equilibrium return pi",
                                                                       "posterior mean", "change", "posterior s.d. of the mean"],
                  [[names[i], wm[i], pi[i], mu_post[i], mu_post[i] - pi[i], math.sqrt(max(M[i, i], 0.0))] for i in range(n)]),
-            _tab("Unconstrained mean-variance weights (w = (delta S)^-1 mu)", ["asset", "prior", "posterior", "difference"],
+            table_block("Unconstrained mean-variance weights (w = (delta S)^-1 mu)", ["asset", "prior", "posterior", "difference"],
                  [[names[i], w_prior[i], w_post[i], w_post[i] - w_prior[i]] for i in range(n)],
                  "prior weights reproduce the typed market weights by construction (reverse optimisation); they are not rescaled "
                  "to sum to 1 (the remainder is cash)")]
     if len(Q):
-        tabs.append(_tab("Views", ["#", "view (portfolio of columns)", "typed value (ann.)", "posterior value P mu", "prior value P pi"],
+        tabs.append(table_block("Views", ["#", "view (portfolio of columns)", "typed value (ann.)", "posterior value P mu", "prior value P pi"],
                          [[k + 1, " ".join(f"{Pm[k, i]:+g}*{names[i]}" for i in range(n) if Pm[k, i] != 0), Q[k], float(Pm[k] @ mu_post),
                            float(Pm[k] @ pi)] for k in range(len(Q))]))
     return {"tables": tabs, "series": [],
@@ -485,7 +486,7 @@ def a_factor(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         raise InvalidInputError("select at least one non-factor column to explain")
     T = len(X)
     k = len(fi)
-    _need(T, k + 30, "factor regression")
+    need_rows(T, k + 30, "factor regression")
     Fm = X[:, fi]
     lags = p["hac_lags"] if p["hac_lags"] >= 0 else int(np.floor(4 * (T / 100.0) ** (2.0 / 9.0)))
     Z = np.column_stack([np.ones(T), Fm])
@@ -500,9 +501,9 @@ def a_factor(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         mean_ret = float(X[:, i].mean() * ppy)
         att.append([names[i], mean_ret, b[0] * ppy] + [b[1 + j] * float(Fm[:, j].mean()) * ppy for j in range(k)])
     cols = ["asset", "alpha (ann.)", "alpha t (HAC)"] + [c for f in fl for c in (f"beta {f}", f"t {f} (HAC)")] + ["R2", "adj R2"]
-    tabs = [_tab(f"Factor regression (OLS, Newey-West HAC, {lags} lags)", cols, rows,
+    tabs = [table_block(f"Factor regression (OLS, Newey-West HAC, {lags} lags)", cols, rows,
                  "alpha is annualised (per-period intercept x periods/year); t-statistics use the HAC covariance"),
-            _tab("Return attribution (annualised mean return = alpha + sum beta_k * mean factor_k)",
+            table_block("Return attribution (annualised mean return = alpha + sum beta_k * mean factor_k)",
                  ["asset", "mean return", "alpha"] + [f"{f} contribution" for f in fl], att,
                  "exact identity for OLS with an intercept (residuals average to zero); contributions are NOT a causal claim")]
     series = []
@@ -517,12 +518,12 @@ def a_factor(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         B = np.full((T, k), np.nan)
         for t in range(w - 1, T):
             B[t] = np.linalg.lstsq(Z[t - w + 1: t + 1], y[t - w + 1: t + 1], rcond=None)[0][1:]
-        series.append(_ser(f"Rolling {w}-period factor exposures of {target}", {f"beta {f}": B[:, j] for j, f in enumerate(fl)}, pr.index,
+        series.append(series_block(f"Rolling {w}-period factor exposures of {target}", {f"beta {f}": B[:, j] for j, f in enumerate(fl)}, pr.index,
                            x=None if pr.index else list(range(T))))
     ts = {"R2 of the fitted regression": fits[target]["r2"]}
     notes.append("all columns (factors included) were transformed the same way (input_kind); factors must be returns on the same "
                  "frequency/dates as the assets (rows with any missing value were dropped)")
-    return {"tables": tabs + [_kv(f"Detail for {target}", ts)], "series": series,
+    return {"tables": tabs + [kv_block(f"Detail for {target}", ts)], "series": series,
             "text": notes + [f"HAC (Bartlett kernel, {lags} lags) is robust to autocorrelation and heteroskedasticity but its finite-sample "
                              "behaviour is poor with few observations or many factors. Betas are in-sample associations, unstable "
                              "over time (see the rolling exposure); omitted factors bias them. R2 is not out-of-sample skill."]}
@@ -556,7 +557,7 @@ def a_hist_stress(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     notes = list(pr.notes)
     k = p["window"]
     T = len(X)
-    _need(T, 3 * k, f"historical stress over {k}-bar windows")
+    need_rows(T, 3 * k, f"historical stress over {k}-bar windows")
     w = parse_weights(names, p["weights"], notes)
     A, _ = window_pnl(X, k)
     pnl = A @ w  # buy-and-hold from the window start with the typed weights: contributions add up exactly
@@ -568,18 +569,18 @@ def a_hist_stress(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         rows.append([rank, a, b, float(pnl[s])] + [float(w[i] * A[s, i]) for i in range(len(names))])
         crow.append([rank, a, b] + [float(A[s, i]) for i in range(len(names))])
     q = np.quantile(pnl, _levels("1,5,25,50,75,95,99") / 100)
-    tabs = [_tab(f"Worst {len(idx)} non-overlapping {k}-bar windows (buy-and-hold from window start)",
+    tabs = [table_block(f"Worst {len(idx)} non-overlapping {k}-bar windows (buy-and-hold from window start)",
                  ["rank", "start", "end", "portfolio return"] + [f"{n} contribution (w x return)" for n in names], rows,
                  "contributions sum to the portfolio return of the window"),
-            _tab("Asset returns in those windows", ["rank", "start", "end"] + names, crow),
-            _kv(f"Distribution of all {len(pnl)} overlapping {k}-bar portfolio returns",
+            table_block("Asset returns in those windows", ["rank", "start", "end"] + names, crow),
+            kv_block(f"Distribution of all {len(pnl)} overlapping {k}-bar portfolio returns",
                 {"minimum": float(pnl.min()), "p1": q[0], "p5": q[1], "p25": q[2], "median": q[3], "p75": q[4], "p95": q[5],
                  "p99": q[6], "maximum": float(pnl.max())},
                 "overlapping windows are strongly dependent: the effective number of independent windows is about T/k")]
     cum = np.cumsum(np.log1p(np.clip(X @ w, -0.999999, None)))
-    series = [_ser("k-bar portfolio return (window start)", {"portfolio": pnl}, labels[: len(pnl)] if labels else None,
+    series = [series_block("k-bar portfolio return (window start)", {"portfolio": pnl}, labels[: len(pnl)] if labels else None,
                    x=None if labels else list(range(len(pnl)))),
-              _ser("Cumulative log return of the constant-weight portfolio", {"portfolio": cum}, labels,
+              series_block("Cumulative log return of the constant-weight portfolio", {"portfolio": cum}, labels,
                    x=None if labels else list(range(T)))]
     return {"tables": tabs, "series": series,
             "text": notes + [f"{T} observations: the worst window is the worst of what happened in YOUR sample, not a bound on what can happen. "
@@ -640,10 +641,10 @@ def a_scenario(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         sd_p = math.sqrt(max(float(w @ C @ w), 0.0))
         pnl = float(w @ m)
         rows.append([sname, ", ".join(f"{c}={v:+.4g}" for c, v in sh.items()), pnl, sd_p, pnl - 1.96 * sd_p, pnl + 1.96 * sd_p])
-        tabs.append(_tab(f"Scenario {sname!r}: asset returns", ["asset", "shocked or implied", "return", "weight", "contribution"],
+        tabs.append(table_block(f"Scenario {sname!r}: asset returns", ["asset", "shocked or implied", "return", "weight", "contribution"],
                          [[names[i], "typed shock" if names[i] in sh else "implied by estimated betas", float(m[i]), float(w[i]),
                            float(w[i] * m[i])] for i in range(len(names))]))
-    summary = _tab("Scenario results (one period of the data's frequency)",
+    summary = table_block("Scenario results (one period of the data's frequency)",
                    ["scenario", "typed shocks", "portfolio return", "s.d. of the unshocked part", "approx. 95% low", "approx. 95% high"], rows,
                    "s.d. and band come from the Gaussian residual covariance of the unshocked assets")
     return {"tables": [summary] + tabs, "series": [],
@@ -676,10 +677,10 @@ def a_reverse(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     A, _ = window_pnl(X, h)
     emp = float(np.mean(A @ w <= -loss))
     n_ev = int(np.sum(A @ w <= -loss))
-    tab = _tab("Most likely shock producing the target loss", ["asset", "weight", "shock", "shock in own s.d. units", "contribution"],
+    tab = table_block("Most likely shock producing the target loss", ["asset", "weight", "shock", "shock in own s.d. units", "contribution"],
                [[names[i], w[i], r["x"][i], (r["x"][i] - mu[i]) / math.sqrt(S[i, i]), w[i] * r["x"][i]] for i in range(len(names))],
                "contributions sum to -target_loss (up to the typed weights); shock = minimum Mahalanobis-distance move")
-    summ = _kv(f"Target: portfolio loses {loss:.4g} over {h} period(s)",
+    summ = kv_block(f"Target: portfolio loses {loss:.4g} over {h} period(s)",
                {"Mahalanobis distance (sigma units of the joint move)": r["distance"],
                 "portfolio s.d. over the horizon": r["sigma_p"],
                 "Gaussian probability of a loss at least this large": prob,
@@ -751,16 +752,6 @@ def _emp_copula_grid(u: np.ndarray, grid: np.ndarray) -> np.ndarray:
     return np.array([[np.mean((u[:, 0] <= a) & (u[:, 1] <= b)) for b in grid] for a in grid])
 
 
-def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
-    if n == 0:
-        return float("nan"), float("nan")
-    ph = k / n
-    d = 1 + z * z / n
-    c = (ph + z * z / (2 * n)) / d
-    h = z * math.sqrt(ph * (1 - ph) / n + z * z / (4 * n * n)) / d
-    return c - h, c + h
-
-
 def tail_curve_row(u: np.ndarray, q: float) -> dict[str, float]:
     n = len(u)
     lo_den = int(np.sum(u[:, 0] <= q))
@@ -794,7 +785,7 @@ def a_tail_dep(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     u = U_all[:, [names.index(a), names.index(b)]]
     n = len(u)
     emp = [tail_curve_row(u, q) for q in qs]
-    etab = _tab(f"Empirical tail dependence of {a} and {b}", ["q", "lower P(V<=q | U<=q)", "95% CI", "upper P(V>1-q | U>1-q)", "95% CI",
+    etab = table_block(f"Empirical tail dependence of {a} and {b}", ["q", "lower P(V<=q | U<=q)", "95% CI", "upper P(V>1-q | U>1-q)", "95% CI",
                                                               "joint exceedances (lower)", "joint exceedances (upper)"],
                 [[r["q"], r["lower"], f"{r['lower_lo']:.3f} to {r['lower_hi']:.3f}", r["upper"], f"{r['upper_lo']:.3f} to {r['upper_hi']:.3f}",
                   r["n_joint_lower"], r["n_joint_upper"]] for r in emp],
@@ -817,7 +808,7 @@ def a_tail_dep(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         lam = _asym_tail(f)
         frows.append([fam, ", ".join(f"{k}={v:.4g}" for k, v in f.params.items()), f.loglik, f.aic, f.aic - aic0, f.bic, lam[0], lam[1],
                       mt["lower"], mt["upper"], rms, 1.0 - rms / rms_indep if rms_indep > 0 else float("nan")])
-    ftab = _tab("Copula fits (maximum pseudo-likelihood on ranks)",
+    ftab = table_block("Copula fits (maximum pseudo-likelihood on ranks)",
                 ["family", "parameters", "log-likelihood", "AIC", "delta AIC", "BIC", "asymptotic lambda_L", "asymptotic lambda_U",
                  f"model lower tail at q={q0}", f"model upper tail at q={q0}", "RMS gap to empirical copula (grid)",
                  "fit score 1 - RMS/RMS(independence)"], frows,
@@ -839,9 +830,9 @@ def a_tail_dep(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         "Asymptotic tail dependence (the limit q -> 0) is a model property and cannot be estimated reliably from finite samples; the "
         "empirical finite-q values are what the data show. Gaussian copulas have zero asymptotic tail dependence by construction, Clayton only "
         "lower, Gumbel only upper, t symmetric. Marginals are not modelled (ranks only); serial dependence is ignored in likelihoods and CIs."]
-    return {"tables": [etab, ftab] + ([_tab(f"All pairs at q={q0}", ["a", "b", "Kendall tau", "lower tail", "upper tail", "joint lower", "joint upper"],
+    return {"tables": [etab, ftab] + ([table_block(f"All pairs at q={q0}", ["a", "b", "Kendall tau", "lower tail", "upper tail", "joint lower", "joint upper"],
                                            pair_rows)] if pair_rows else []),
-            "series": [_ser("Finite-q tail dependence: empirical vs best-AIC copula", curves, x=qgrid, x_label="q")], "text": txt}
+            "series": [series_block("Finite-q tail dependence: empirical vs best-AIC copula", curves, x=qgrid, x_label="q")], "text": txt}
 
 
 def a_es_contrib(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
@@ -863,18 +854,18 @@ def a_es_contrib(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     sp = math.sqrt(float(w @ S @ w))
     rows = [[names[i], w[i], comp_h[i], comp_h[i] / es_h if es_h else float("nan"), g["component"][i], g["component"][i] / g["es"],
              float(-(X[tail, i]).mean()), float(w[i] * (S @ w)[i] / sp**2)] for i in range(len(names))]
-    tab = _tab(f"Expected shortfall contribution at tail probability {alpha}",
+    tab = table_block(f"Expected shortfall contribution at tail probability {alpha}",
                ["asset", "weight", "historical ES contribution", "share (historical)", "Gaussian ES contribution", "share (Gaussian)",
                 "asset's mean loss on tail days (unweighted)", "variance share (for comparison)"], rows,
                "contribution_i = -E[w_i r_i | portfolio return <= its alpha-quantile] (Euler allocation: sums to the portfolio ES)")
-    summ = _kv("Portfolio", {"observations": T, "tail observations used": k, "historical VaR": var_h, "historical ES": es_h,
+    summ = kv_block("Portfolio", {"observations": T, "tail observations used": k, "historical VaR": var_h, "historical ES": es_h,
                              "sum of historical contributions": float(comp_h.sum()), "Gaussian ES": g["es"],
                              "sum of Gaussian contributions": float(g["component"].sum())})
     txt = notes + [f"Historical ES averages the worst {k} of {T} portfolio returns; with only {k} tail days the contributions are noisy "
                    "(the asset split can change a lot with one extra crash). Gaussian contributions come from mean and covariance only and "
                    "understate fat tails; the gap between the two columns is a tail-dependence diagnostic. Negative contributions mean the "
                    "asset gained on average when the portfolio was in its tail (a hedge in this sample)."]
-    return {"tables": [summ, tab], "series": [_ser("ES contribution by asset", {"historical": comp_h, "Gaussian": g["component"]}, x=names,
+    return {"tables": [summ, tab], "series": [series_block("ES contribution by asset", {"historical": comp_h, "Gaussian": g["component"]}, x=names,
                                                    x_label="asset")], "text": txt}
 
 
@@ -916,7 +907,7 @@ def strategy_params(p: dict[str, Any], overrides: dict[str, Any] | None = None) 
 def run_rule_returns(c: np.ndarray, sp: dict[str, Any]) -> tuple[np.ndarray, Any]:
     """Per-bar net returns (after costs) of ``sp['rule']`` on the close series ``c`` (reuses strategy._run_rule; no look-ahead)."""
     need = strategy.RULE_DEFS[sp["rule"]].warmup(sp) + 10
-    _need(len(c), max(30, need), f"rule {sp['rule']!r}")
+    need_rows(len(c), max(30, need), f"rule {sp['rule']!r}")
     bt, _, _ = strategy._run_rule(sp["rule"], sp, {"close": c}, pd.RangeIndex(len(c)))
     eq = np.concatenate([[bt.initial_cash], bt.equity])
     return eq[1:] / eq[:-1] - 1.0, bt
@@ -930,7 +921,7 @@ def series_returns(res: Resolved, p: dict[str, Any], min_rows: int) -> tuple[np.
         r = np.expm1(pr.values) if p["input_kind"] == "price" else pr.values.copy()
         if p["input_kind"] == "price":
             notes.append("log returns converted to simple returns for compounding")
-        _need(len(r), min_rows, "robustness analysis")
+        need_rows(len(r), min_rows, "robustness analysis")
         return r, pr.index, notes, None
     if p["input_kind"] != "price":
         raise InvalidInputError("a rule needs input_kind='price'")
@@ -942,10 +933,10 @@ def series_returns(res: Resolved, p: dict[str, Any], min_rows: int) -> tuple[np.
         raise InvalidInputError("prices must be strictly positive")
     sp = strategy_params(p)
     r, bt = run_rule_returns(c, sp)
-    _need(len(r), min_rows, "robustness analysis")
+    need_rows(len(r), min_rows, "robustness analysis")
     notes.append(f"rule {p['rule']!r} run on the close series (signal at bar t, fill at bar t+1; close-only: no stops, open=high=low=close); "
                  f"net of {p['fee_bps']} bp fee + {p['slippage_bps']} bp slippage per fill; per-bar returns of the strategy equity")
-    idx = _iso(res.frame.index[ok]) if isinstance(res.frame.index, pd.DatetimeIndex) else None
+    idx = iso_dates(res.frame.index[ok]) if isinstance(res.frame.index, pd.DatetimeIndex) else None
     return r, idx, notes, bt
 
 
@@ -1031,14 +1022,14 @@ def a_bootstrap(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     else:
         var_tr, var_src = se_mertens2, "the sampling variance of this one Sharpe (Mertens): a LOWER BOUND on the trial dispersion"
     dsr = val.deflated_sharpe(mom["sr"], n, p["n_trials"], var_tr, mom["skew"], mom["kurt"])
-    summ = _kv("Probabilistic and deflated Sharpe", {
+    summ = kv_block("Probabilistic and deflated Sharpe", {
         "observations": n, "per-period Sharpe": mom["sr"], "skewness": mom["skew"], "kurtosis (non-excess)": mom["kurt"],
         f"PSR: P(true Sharpe > {p['sr_benchmark']} ann.)": psr, "minimum track record length for PSR 95% (observations)": mtrl,
         "number of trials you state": p["n_trials"], "expected max Sharpe of that many null trials (ann.)": dsr["sr0"] * math.sqrt(ppy),
         "Deflated Sharpe ratio (probability the Sharpe beats that max)": dsr["dsr"]},
         f"trial-Sharpe variance taken from {var_src}")
     qs = np.linspace(0.01, 0.99, 99)
-    series = [_ser(f"Bootstrap distribution of {k} (quantiles)", {k: np.quantile(bs[k][np.isfinite(bs[k])], qs)}, x=qs, x_label="probability")
+    series = [series_block(f"Bootstrap distribution of {k} (quantiles)", {k: np.quantile(bs[k][np.isfinite(bs[k])], qs)}, x=qs, x_label="probability")
               for k in ("sharpe", "cagr", "max_drawdown")]
     txt = notes + [
         f"{p['method']} bootstrap, {B} resamples, " + ("mean block length " if p["method"] == "stationary" else "block length ") +
@@ -1050,7 +1041,7 @@ def a_bootstrap(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         f"({p['n_trials']}). Typing 1 gives the plain PSR."]
     if bt is not None:
         txt.append("A rule's returns carry the rule's parameter-selection history, which these intervals do not account for.")
-    return {"tables": [_tab(f"{100 * (1 - alpha):.0f}% bootstrap confidence intervals", ["metric", "observed", "lower", "upper", "bootstrap s.e.",
+    return {"tables": [table_block(f"{100 * (1 - alpha):.0f}% bootstrap confidence intervals", ["metric", "observed", "lower", "upper", "bootstrap s.e.",
                                                                                          "bootstrap bias", "valid resamples"], rows), summ],
             "series": series, "text": txt}
 
@@ -1118,7 +1109,7 @@ def a_walkforward(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         cfgs.append((ov, sp))
     if not cfgs:
         raise InvalidInputError("no valid parameter combination in the grid (e.g. fast >= slow everywhere)")
-    _need(n, 120, "walk-forward optimisation")
+    need_rows(n, 120, "walk-forward optimisation")
     R = np.column_stack([run_rule_returns(c, sp)[0] for _, sp in cfgs])  # (n, K): each config run once, causally, on the full series
     K = R.shape[1]
     folds = make_folds(n, p["scheme"], p["n_folds"], p["min_train_fraction"], p["purge"], p["embargo"])
@@ -1156,7 +1147,7 @@ def a_walkforward(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
             pbo = val.pbo_cscv(R, S=8)["pbo"]
         except Exception as e:  # report, never hide
             notes.append(f"PBO not computed: {e}")
-    summ = _kv("Selection honesty", {
+    summ = kv_block("Selection honesty", {
         "configurations tried (valid)": K, "grid combinations skipped as invalid": skipped,
         "prior configurations you say you tried elsewhere": p["prior_trials"], "trials used for deflation": ntr,
         "folds": len(folds), "mean in-sample Sharpe of the selected configuration (ann.)": mean_is,
@@ -1167,9 +1158,9 @@ def a_walkforward(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         "deflated Sharpe of the pooled out-of-sample returns": dsr["dsr"],
         "probability of backtest overfitting (CSCV, S=8)": pbo})
     best_full = int(np.nanargmax(np.where(np.isfinite(is_all), is_all, -np.inf))) if np.isfinite(is_all).any() else 0
-    cfg_tab = _tab("All configurations (full-sample Sharpe; for reference only: selecting on it is the overfitting this test warns about)",
+    cfg_tab = table_block("All configurations (full-sample Sharpe; for reference only: selecting on it is the overfitting this test warns about)",
                    ["configuration", "full-sample Sharpe (ann.)"], [[json.dumps(cfgs[j][0]), float(is_all[j])] for j in range(K)])
-    series = [_ser("In-sample vs out-of-sample Sharpe of the selected configuration by fold", {"in-sample": is_best, "out-of-sample": oos_best},
+    series = [series_block("In-sample vs out-of-sample Sharpe of the selected configuration by fold", {"in-sample": is_best, "out-of-sample": oos_best},
                    x=list(range(1, len(folds) + 1)), x_label="fold")]
     txt = notes + [
         f"{p['scheme']}: " + ("expanding training window, test blocks after it, training stops `purge` bars before each test block. "
@@ -1182,7 +1173,7 @@ def a_walkforward(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         "Sharpe is biased upward and the out-of-sample number is the honest one. Best full-sample configuration (not used for any claim): "
         f"{json.dumps(cfgs[best_full][0])}.",
         "Short folds give very noisy Sharpe estimates; do not compare single folds. No claim of future performance."]
-    return {"tables": [summ, _tab("Folds", ["fold", "train indices", "test indices", "selected configuration", "in-sample Sharpe",
+    return {"tables": [summ, table_block("Folds", ["fold", "train indices", "test indices", "selected configuration", "in-sample Sharpe",
                                             "out-of-sample Sharpe", "mean OOS Sharpe of all configs", "median OOS Sharpe of all configs"], frows),
                        cfg_tab], "series": series, "text": txt}
 
@@ -1227,7 +1218,7 @@ def simulate_trade_paths(r: np.ndarray, n_paths: int, n_trades: int, frac: float
 def a_trade_mc(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     r, notes = trade_returns(res, p)
     m = len(r)
-    _need(m, 10, "trade Monte Carlo")
+    need_rows(m, 10, "trade Monte Carlo")
     rng = np.random.default_rng(p["seed"])
     n_tr = p["n_trades"] if p["n_trades"] > 0 else m
     E = simulate_trade_paths(r, p["n_paths"], n_tr, p["fraction"], p["block_length"], rng)
@@ -1241,12 +1232,12 @@ def a_trade_mc(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     q = np.quantile(E, _levels("5,25,50,75,95") / 100, axis=0)
     wins, losses = r[r > 0], r[r <= 0]
     se = r.std(ddof=1) / math.sqrt(m)
-    obs = _kv("Observed trades", {"trades": m, "win rate": float(np.mean(r > 0)), "mean trade return": float(r.mean()),
+    obs = kv_block("Observed trades", {"trades": m, "win rate": float(np.mean(r > 0)), "mean trade return": float(r.mean()),
                                   "standard error of the mean": float(se), "t-statistic of mean": float(r.mean() / se) if se > 0 else None,
                                   "average win": float(wins.mean()) if len(wins) else None,
                                   "average loss": float(losses.mean()) if len(losses) else None, "worst trade": float(r.min()),
                                   "best trade": float(r.max())})
-    res_tab = _kv(f"Resampled equity paths ({p['n_paths']} paths x {n_tr} trades, fraction {p['fraction']} of equity per trade)", {
+    res_tab = kv_block(f"Resampled equity paths ({p['n_paths']} paths x {n_tr} trades, fraction {p['fraction']} of equity per trade)", {
         f"risk of ruin: P(equity ever <= {floor:.4g} x start)": k_ruin / len(E), "ruin 95% CI (Wilson, MC error only)": f"{lo:.4g} to {hi:.4g}",
         "P(end below start)": float(np.mean(fin < 1.0)), "median terminal equity": float(np.median(fin)), "mean terminal equity": float(fin.mean()),
         "5th percentile terminal equity": float(np.quantile(fin, 0.05)), "median max drawdown": float(np.median(mdd)),
@@ -1260,7 +1251,7 @@ def a_trade_mc(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         "Multiplicative compounding of 'fraction x trade return' per trade; fractions that allow 1 + fraction x return <= 0 clip equity at 0."]
     if m < 30:
         txt.append(f"WARNING: fewer than 30 trades ({m}); the resampled distribution is dominated by sampling noise.")
-    return {"tables": [obs, res_tab], "series": [_ser("Equity fan (5/25/50/75/95th percentiles)", {"p5": q[0], "p25": q[1], "p50": q[2], "p75": q[3],
+    return {"tables": [obs, res_tab], "series": [series_block("Equity fan (5/25/50/75/95th percentiles)", {"p5": q[0], "p25": q[1], "p50": q[2], "p75": q[3],
                                                                                                   "p95": q[4]}, x=list(range(n_tr + 1)), x_label="trade")],
             "text": txt}
 
@@ -1287,7 +1278,7 @@ def a_kelly(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     r = np.expm1(pr.values) if p["input_kind"] == "price" else pr.values
     notes = list(pr.notes)
     ppy, n = p["periods_per_year"], len(r)
-    _need(n, 60, "Kelly analysis")
+    need_rows(n, 60, "Kelly analysis")
     mu, var = float(r.mean()), float(r.var(ddof=1))
     se_mu = math.sqrt(var / n)
     f_g = mu / var if var > 0 else 0.0
@@ -1314,14 +1305,14 @@ def a_kelly(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
                      float(np.mean(gb <= 0)) if f > 0 else None])
     rows.append(["lower-confidence-bound Kelly", f_lcb, growth_at(r, f_lcb), growth_at(r, f_lcb) * ppy,
                  float(f_lcb * r.std(ddof=1) * math.sqrt(ppy)), None, None])
-    summ = _kv("Kelly fractions (fraction of equity per period)", {
+    summ = kv_block("Kelly fractions (fraction of equity per period)", {
         "observations": n, "mean return": mu, "standard error of the mean": se_mu, "t-statistic of the mean": mu / se_mu if se_mu > 0 else None,
         "full Kelly, empirical (maximises mean log growth in YOUR sample)": f_e, "full Kelly, Gaussian approximation mean/variance": f_g,
         f"estimation-error haircut: lower-bound Kelly using mean - {z} s.e.": f_lcb,
         "haircut ratio (lower-bound / full)": f_lcb / f_e if f_e > 0 else None,
         "bootstrap 5th / 50th / 95th percentile of mean/variance": f"{fq[0]:.3f} / {fq[1]:.3f} / {fq[2]:.3f}"})
     fgrid = np.linspace(0, max(2.0 * f_e, 1e-6), 41)
-    ser = _ser("Mean log growth per period vs leverage fraction", {"growth": [growth_at(r, f) for f in fgrid]}, x=fgrid, x_label="fraction f")
+    ser = series_block("Mean log growth per period vs leverage fraction", {"growth": [growth_at(r, f) for f in fgrid]}, x=fgrid, x_label="fraction f")
     txt = notes + [
         "WARNING: Kelly sizing maximises long-run log growth ASSUMING the in-sample edge is the true edge. The estimated edge is noisy "
         f"(t = {mu / se_mu if se_mu > 0 else float('nan'):.2f}) and, if you picked this strategy because it looked good, biased upward; "
@@ -1331,7 +1322,7 @@ def a_kelly(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         "fraction; 'P(growth <= 0)' counts block-bootstrap resamples whose Gaussian-approximate growth at that fraction is non-positive.",
         "Assumes independent periods, no leverage limits or financing cost, returns as given (not net of any cost you did not include), and a single "
         "asset; this is not investment advice."]
-    return {"tables": [summ, _tab("Growth, risk and sampling uncertainty by sizing", ["sizing", "fraction f", "mean log growth / period",
+    return {"tables": [summ, table_block("Growth, risk and sampling uncertainty by sizing", ["sizing", "fraction f", "mean log growth / period",
                                                                                       "annualised log growth", "annualised volatility of the sized "
                                                                                       "returns", "historical max drawdown (this sample)",
                                                                                       "P(growth <= 0 on a bootstrap resample)"], rows)],

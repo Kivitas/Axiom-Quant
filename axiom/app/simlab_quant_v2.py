@@ -10,8 +10,7 @@ from typing import Any
 
 import numpy as np
 
-from axiom.app.analyses import P, _kv, _ser, _tab
-from axiom.app.simlab import Simulator
+from axiom.app.kernel import P, Simulator, kv_block, series_block, table_block
 from axiom.app.state import InvalidInputError
 from axiom.pricing import american_and_exotics as amex
 from axiom.pricing import bs, rates, sabr
@@ -44,7 +43,7 @@ def _run_american_exotics(p: dict[str, Any], seed: int, _res=None) -> dict[str, 
     eur_curve = [amex.crr_price(S0, float(k), r, sigma, T, n_steps=100, kind=kind, american=False, q=q) for k in strikes]
     return {
         "tables": [
-            _kv("American & Barrier Pricing Summary", {
+            kv_block("American & Barrier Pricing Summary", {
                 "european_ref": eur,
                 "american_crr": crr_am,
                 "american_baw": baw_am,
@@ -55,7 +54,7 @@ def _run_american_exotics(p: dict[str, Any], seed: int, _res=None) -> dict[str, 
             })
         ],
         "series": [
-            _ser("American vs European Value by Strike", {"american_crr": crr_curve, "european": eur_curve},
+            series_block("American vs European Value by Strike", {"american_crr": crr_curve, "european": eur_curve},
                  x=[round(float(k), 2) for k in strikes], x_label="strike"),
         ],
         "text": ["Pure model simulation (CRR binomial, Barone-Adesi-Whaley, PSOR PDE, Reiner-Rubinstein barrier)."],
@@ -90,15 +89,15 @@ def _run_rates_bond_lab(p: dict[str, Any], seed: int, _res=None) -> dict[str, An
     krds = rates.key_rate_durations(face, coupon, mat, lambda t: np.full_like(np.asarray(t, float), ytm), knots, freq=freq)
     return {
         "tables": [
-            _kv("Bond Risk Metrics & Vasicek Option", {
+            kv_block("Bond Risk Metrics & Vasicek Option", {
                 **b_metrics,
                 "vasicek_1y_5y_call_K085": v_opt,
                 "cir_feller_satisfied": cp.feller() if cp is not None else None,
             }),
-            _tab("Key-Rate Durations", ["knot_years", "krd"], [[float(knots[i]), float(krds[i])] for i in range(len(knots))]),
+            table_block("Key-Rate Durations", ["knot_years", "krd"], [[float(knots[i]), float(krds[i])] for i in range(len(knots))]),
         ],
         "series": [
-            _ser("Model Zero Yield Curves (Vasicek, CIR, Nelson-Siegel)",
+            series_block("Model Zero Yield Curves (Vasicek, CIR, Nelson-Siegel)",
                  {**curves, "nelson_siegel": ny},
                  x=[round(float(m), 2) for m in mats], x_label="maturity_years"),
         ],
@@ -130,7 +129,7 @@ def _run_sabr_smile_lab(p: dict[str, Any], seed: int, _res=None) -> dict[str, An
     FT = sabr.mc_simulate_terminal(F0, T, sp, n_paths=int(p["n_paths"]), n_steps=60, rng=rng)
     return {
         "tables": [
-            _kv("SABR Smile & Calibration Check", {
+            kv_block("SABR Smile & Calibration Check", {
                 "input_alpha": sp.alpha,
                 "cal_alpha": cal.params.alpha,
                 "input_rho": sp.rho,
@@ -143,7 +142,7 @@ def _run_sabr_smile_lab(p: dict[str, Any], seed: int, _res=None) -> dict[str, An
             })
         ],
         "series": [
-            _ser("SABR Implied Volatility Smile (Hagan 2002)",
+            series_block("SABR Implied Volatility Smile (Hagan 2002)",
                  {"lognormal_iv": iv_ln, "normal_iv": iv_n},
                  x=[round(float(k), 3) for k in strikes], x_label="strike"),
         ],
@@ -175,7 +174,7 @@ def _run_heston_qe_lab(p: dict[str, Any], seed: int, _res=None) -> dict[str, Any
     fwd = S0 * float(np.exp((r - q) * T))
     return {
         "tables": [
-            _kv("Heston QE-M Summary", {
+            kv_block("Heston QE-M Summary", {
                 "feller_satisfied": hp.feller(),
                 "expected_forward": fwd,
                 "mc_mean_ST": float(np.mean(ST)),
@@ -184,7 +183,7 @@ def _run_heston_qe_lab(p: dict[str, Any], seed: int, _res=None) -> dict[str, Any
             })
         ],
         "series": [
-            _ser("Heston Call Price: Andersen QE-M vs Characteristic Function",
+            series_block("Heston Call Price: Andersen QE-M vs Characteristic Function",
                  {"qe_mc": mc_calls, "cf_exact": cf_calls},
                  x=[round(float(k), 2) for k in strikes], x_label="strike"),
         ],

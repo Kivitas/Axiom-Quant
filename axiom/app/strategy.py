@@ -28,7 +28,7 @@ import numpy as np
 import pandas as pd
 
 from axiom.app import indicators as ind
-from axiom.app.analyses import PERIODS, P, Resolved, _need, _ser, _tab, validate_params
+from axiom.app.kernel import PERIODS, P, Resolved, need_rows, series_block, table_block, validate_params
 from axiom.app.state import InvalidInputError
 
 RULES = ["buy_hold", "sma_cross", "ema_cross", "rsi_reversion", "bollinger_reversion", "macd_cross", "donchian_breakout",
@@ -450,7 +450,7 @@ def run(res: Resolved, params: dict[str, Any]) -> dict[str, Any]:
     tried = list(dict.fromkeys([rule] + compare))
     for r in tried:
         rp = params if r == rule else {**params, **validate_params(PARAMS, {})}  # other rules: default rule parameters
-        _need(n, max(30, RULE_DEFS[r].warmup(rp) + 10), f"rule {r!r}")
+        need_rows(n, max(30, RULE_DEFS[r].warmup(rp) + 10), f"rule {r!r}")
     labels = ind.x_labels(index)
     c = bars["close"]
 
@@ -482,7 +482,7 @@ def run(res: Resolved, params: dict[str, Any]) -> dict[str, Any]:
     def row(name: str, key: str) -> list[Any]:
         return [name, m[key], bm[key]]
 
-    metrics = _tab("Strategy vs buy-and-hold", ["metric", "strategy", "buy and hold"], [
+    metrics = table_block("Strategy vs buy-and-hold", ["metric", "strategy", "buy and hold"], [
         row("final equity", "final_equity"), row("total return", "total_return"), row("CAGR", "cagr"),
         row("annualised volatility", "volatility"), row("Sharpe ratio (risk-free rate 0)", "sharpe"),
         row("maximum drawdown", "max_drawdown"), row("closed trades", "trades_closed"), row("win rate (closed trades)", "win_rate"),
@@ -496,11 +496,11 @@ def run(res: Resolved, params: dict[str, Any]) -> dict[str, Any]:
         return [[i + 1, t["side"], labels[t["entry_idx"]], t["entry_price"], labels[t["exit_idx"]], t["exit_price"], t["shares"],
                  t["pnl"], t["return"], t["exit_idx"] - t["entry_idx"], t["reason"]] for i, t in enumerate(trades[:MAX_TABLE_ROWS])]
 
-    trades_tab = _tab("Trades", ["#", "side", "entry date", "entry price", "exit date", "exit price", "shares", "net P&L",
+    trades_tab = table_block("Trades", ["#", "side", "entry date", "entry price", "exit date", "exit price", "shares", "net P&L",
                                  "net return on entry notional", "bars held", "exit reason"], trade_rows(bt.trades),
                       "P&L is net of fees and slippage. An open position is marked at the last close and shows no exit cost."
                       + (f" Showing the first {MAX_TABLE_ROWS} of {len(bt.trades)}." if len(bt.trades) > MAX_TABLE_ROWS else ""))
-    fills_tab = _tab("Fills", ["date", "shares (+buy / -sell)", "price (after slippage)", "fee", "reason"],
+    fills_tab = table_block("Fills", ["date", "shares (+buy / -sell)", "price (after slippage)", "fee", "reason"],
                      [[labels[f["idx"]], f["shares"], f["price"], f["fee"], f["reason"]] for f in bt.fills[:MAX_TABLE_ROWS]],
                      "Every order, filled at the bar's open. Equity(t) = initial cash - sum(shares*price + fee) + shares held * close(t).")
     markers = [{"x": labels[f["idx"]], "side": "buy" if f["shares"] > 0 else "sell", "price": f["price"]} for f in bt.fills[:MAX_TABLE_ROWS]]
@@ -508,20 +508,20 @@ def run(res: Resolved, params: dict[str, Any]) -> dict[str, Any]:
     peak = np.maximum.accumulate(np.concatenate([[bt.initial_cash], bt.equity]))[1:]
     peak_b = np.maximum.accumulate(np.concatenate([[bh.initial_cash], bh.equity]))[1:]
     series = [
-        _ser("Equity: strategy vs buy-and-hold", {"strategy": bt.equity, "buy and hold": bh.equity}, dates=labels),
-        _ser("Drawdown", {"strategy": bt.equity / peak - 1.0, "buy and hold": bh.equity / peak_b - 1.0}, dates=labels),
-        _ser("Exposure (position value / equity)", {
+        series_block("Equity: strategy vs buy-and-hold", {"strategy": bt.equity, "buy and hold": bh.equity}, dates=labels),
+        series_block("Drawdown", {"strategy": bt.equity / peak - 1.0, "buy and hold": bh.equity / peak_b - 1.0}, dates=labels),
+        series_block("Exposure (position value / equity)", {
             "exposure": np.where(bt.equity > 0, bt.shares * c / np.where(bt.equity > 0, bt.equity, 1.0), np.nan)
         }, dates=labels),
-        {**_ser("Price and trades", {"close": c}, dates=labels), "markers": markers, "raw_data": True},
+        {**series_block("Price and trades", {"close": c}, dates=labels), "markers": markers, "raw_data": True},
     ]
     tables = [metrics, trades_tab, fills_tab]
     if k > 1:
-        tables.insert(1, _tab("Rules compared (same data, same costs)", [
+        tables.insert(1, table_block("Rules compared (same data, same costs)", [
             "rule", "total return", "CAGR", "Sharpe", "max drawdown", "closed trades", "p-value (approx.)", "Holm-adjusted p",
             "Bonferroni-adjusted p"], rows, f"{k} rules tried. p-value: two-sided normal approximation for 'mean per-bar return = 0'; "
             "it ignores autocorrelation and fat tails and is only a rough screen."))
-        series.insert(1, _ser("Equity by rule", {r: per_rule[r][0].equity for r in tried}, dates=labels))
+        series.insert(1, series_block("Equity by rule", {r: per_rule[r][0].equity for r in tried}, dates=labels))
 
     text = ["Simulated trading on real data - no real orders.", NOT_EVIDENCE,
             "Signals use data through bar t; orders fill at bar t+1's open (close if the dataset has no open). "

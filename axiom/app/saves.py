@@ -29,7 +29,7 @@ import numpy as np
 
 import axiom
 from axiom.app import branding
-from axiom.app.analyses import CODE_VERSION, clean, dataset_provenance
+from axiom.app.kernel import CODE_VERSION, clean, dataset_provenance
 from axiom.app.serialization import to_series
 from axiom.app.simlab import BANNER_PURE, BANNER_REAL, WATERMARK, WATERMARK_REAL
 from axiom.app.state import AppState, InvalidInputError

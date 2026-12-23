@@ -33,9 +33,20 @@ import numpy as np
 import pandas as pd
 
 from axiom.app import strategy
-from axiom.app.analyses import PERIODS, SEED, P, Resolved, _iso, _kv, _need, _ser, _tab, resolve_panel
 from axiom.app.analyses_pairs import HEDGES, _ols, _pick_two, eg_test, hedge_signals
-from axiom.app.simlab import Simulator
+from axiom.app.kernel import (
+    PERIODS,
+    SEED,
+    P,
+    Resolved,
+    Simulator,
+    iso_dates,
+    kv_block,
+    need_rows,
+    resolve_panel,
+    series_block,
+    table_block,
+)
 from axiom.app.state import AppState, InvalidInputError
 
 MAX_TRADES_SHOWN = 300
@@ -179,16 +190,16 @@ def s_pairs_tester(p: dict[str, Any], seed: int, res: Resolved | None) -> dict[s
         raise InvalidInputError("the pairs tester needs strictly positive prices in both series")
     index = f.index[ok]
     n = len(py)
-    _need(n, max(100, p["window"] + 50, p["warmup"] + 50), "pairs tester")
+    need_rows(n, max(100, p["window"] + 50, p["warmup"] + 50), "pairs tester")
     names = (res.names[i], res.names[j])
     r = run_pipeline(py, px, p)
     eq, h, trades = r["equity"], r["hedge"], r["trades"]
     years = strategy._years(index, n, p["periods_per_year"])
     m = strategy.perf(eq, p["initial_cash"], years, p["periods_per_year"])
     closed = [t for t in trades if t["closed"]]
-    labels = _iso(index) or [str(k) for k in range(n)]
+    labels = iso_dates(index) or [str(k) for k in range(n)]
     in_mkt = float(np.mean(np.abs(np.concatenate([[0], r["target"][:-1]])) > 0))
-    metrics = _tab("Pairs strategy (simulated, net of costs)", ["metric", "value"], [
+    metrics = table_block("Pairs strategy (simulated, net of costs)", ["metric", "value"], [
         ["final equity", m["final_equity"]], ["total return", m["total_return"]], ["CAGR", m["cagr"]],
         ["annualised volatility", m["volatility"]], ["Sharpe ratio (risk-free rate 0)", m["sharpe"]],
         ["maximum drawdown", m["max_drawdown"]], ["round trips closed", len(closed)],
@@ -200,11 +211,11 @@ def s_pairs_tester(p: dict[str, Any], seed: int, res: Resolved | None) -> dict[s
     trade_rows = [[k + 1, "long spread" if t["side"] > 0 else "short spread", labels[t["entry_idx"]], labels[t["exit_idx"]],
                    t["exit_idx"] - t["entry_idx"], t["beta"], t["pnl"], "closed" if t["closed"] else "open at end (marked, no exit cost)"]
                   for k, t in enumerate(trades[:MAX_TRADES_SHOWN])]
-    trades_tab = _tab("Trades", ["#", "side", "entry", "exit", "bars held", "hedge ratio at entry", "net P&L", "status"], trade_rows,
+    trades_tab = table_block("Trades", ["#", "side", "entry", "exit", "bars held", "hedge ratio at entry", "net P&L", "status"], trade_rows,
                       f"Entry/exit are fill bars (signal bar + 1). Showing {len(trade_rows)} of {len(trades)}.")
     sy, sx = (np.log(py), np.log(px)) if p["log"] else (py, px)
     e = eg_test(sy, sx[:, None], n_sim=1000)
-    chk = _kv("Cointegration check of the pair (full sample: look-ahead if used to choose the pair)", {
+    chk = kv_block("Cointegration check of the pair (full sample: look-ahead if used to choose the pair)", {
         "Engle-Granger ADF t": e["stat"], "p-value (Monte Carlo)": e["p"], "5% critical value": e["crit"]["5%"],
         "full-sample hedge ratio": float(e["beta"][0])},
         "A pair chosen because this test passed is selected on the outcome: the simulated performance below is conditional on that.")
@@ -228,7 +239,7 @@ def s_pairs_tester(p: dict[str, Any], seed: int, res: Resolved | None) -> dict[s
         se = lambda c: math.sqrt(max(c / k * (1 - c / k), 1e-12) / k)  # noqa: E731
         sh = d["sharpe"]
         own = d["own_sharpe"]
-        tabs.append(_tab(
+        tabs.append(table_block(
             f"Independent random walks ({k} paths, same length and volatility, zero drift): what 'cointegration' screening finds in noise",
             ["procedure", "share of independent pairs flagged", "binomial s.e.", "correct rate if the test is valid"],
             [["Engle-Granger, Monte-Carlo critical values (5%)", d["eg"] / k, se(d["eg"]), 0.05],
@@ -236,7 +247,7 @@ def s_pairs_tester(p: dict[str, Any], seed: int, res: Resolved | None) -> dict[s
              ["naive regression: |t| of the slope > 1.96 (spurious regression)", d["naive_t"] / k, se(d["naive_t"]), 0.05]],
             "Independent random walks have NO relationship, yet naive procedures call most of them related.  Only the first row is "
             "a valid test; screening many pairs still yields about 5% false pairs at the 5% level."))
-        tabs.append(_tab("Same strategy on those independent random walks (pure noise, net of costs)", ["statistic", "value"],
+        tabs.append(table_block("Same strategy on those independent random walks (pure noise, net of costs)", ["statistic", "value"],
                          [["mean Sharpe", float(sh.mean())], ["5th percentile Sharpe", float(np.percentile(sh, 5))],
                           ["median Sharpe", float(np.percentile(sh, 50))], ["95th percentile Sharpe", float(np.percentile(sh, 95))],
                           ["share of noise paths with positive net return", float(np.mean(d["ret"] > 0))],
@@ -248,7 +259,7 @@ def s_pairs_tester(p: dict[str, Any], seed: int, res: Resolved | None) -> dict[s
     dated = isinstance(index, pd.DatetimeIndex)
 
     def sr(title: str, cols: dict[str, Any]) -> dict[str, Any]:
-        return _ser(title, cols, labels if dated else None, x=None if dated else list(range(n)), x_label="bar")
+        return series_block(title, cols, labels if dated else None, x=None if dated else list(range(n)), x_label="bar")
 
     series = [sr("Equity (simulated)", {"equity": eq}), sr("Drawdown", {"drawdown": drawdown}), sr("Hedge ratio", {"beta": h["beta"]}),
               sr("Spread z-score and thresholds", {"z": h["z"], "+entry": np.full(n, p["entry_z"]), "-entry": np.full(n, -p["entry_z"]),

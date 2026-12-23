@@ -4,13 +4,16 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "axiom-quant"
-version = "0.2.0"
+dynamic = ["version"]
 description = "AXIOM: a reproducible, physics-informed quantitative finance, econometrics, and macro research platform"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
 dependencies = ["numpy>=1.26", "scipy>=1.11", "matplotlib>=3.8", "pandas>=2.0"]
+
+[project.scripts]
+axiom-app = "axiom.app.__main__:main"  # needs the "app" extra
 
 [project.urls]
 Homepage = "https://github.com/Kivitas/Axiom-Quant"
@@ -36,6 +39,9 @@ quantum = ["sympy"]
 geometry = ["POT", "ripser", "gudhi", "jax>=0.4"]
 # iisignature needs a C++ build: install with `pip install iisignature --no-build-isolation`
 crosscheck = ["iisignature"]
+
+[tool.setuptools.dynamic]
+version = { attr = "axiom.__version__" }
 
 [tool.setuptools.packages.find]
 include = ["axiom*"]

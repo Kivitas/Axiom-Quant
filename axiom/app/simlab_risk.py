@@ -22,17 +22,9 @@ from typing import Any
 import numpy as np
 from scipy import optimize
 
-from axiom.app.analyses import SEED, P, Resolved, _kv, _ser, _tab
-from axiom.app.simlab import Simulator, _grid_series
+from axiom.app.kernel import SEED, P, Resolved, Simulator, grid_series, kv_block, series_block, table_block
 from axiom.app.state import InvalidInputError
-
-
-def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
-    ph = k / n
-    d = 1 + z * z / n
-    c = (ph + z * z / (2 * n)) / d
-    h = z * math.sqrt(ph * (1 - ph) / n + z * z / (4 * n * n)) / d
-    return c - h, c + h
+from axiom.core.stats import wilson
 
 
 def lundberg_coefficient(p: float, m_win: float, m_loss: float) -> float | None:
@@ -72,7 +64,7 @@ def s_risk_of_ruin(p: dict[str, Any], seed: int, res: Resolved | None) -> dict[s
     bound = None if R is None else math.exp(-R * L)
     drift = p["p_win"] * math.log(m_win) + (1 - p["p_win"]) * math.log(m_loss)
     fin = E[:, -1]
-    tab = _kv("Risk of ruin", {
+    tab = kv_block("Risk of ruin", {
         "simulated P(equity ever <= (1 - ruin_level) x start) within the horizon": k / len(E),
         "95% Wilson interval (Monte-Carlo error only)": f"{lo:.4g} to {hi:.4g}",
         "Lundberg infinite-horizon upper bound exp(-R L)": bound,
@@ -90,8 +82,8 @@ def s_risk_of_ruin(p: dict[str, Any], seed: int, res: Resolved | None) -> dict[s
            f"Finite horizon of {p['n_trades']} trades: paths that have not hit the floor by then are counted as survivors."]
     if R is None:
         txt.append("Expected log growth per trade is not positive: eventual ruin is certain in the infinite-horizon limit.")
-    return {"tables": [tab], "series": [_ser("Equity percentiles (5/25/50/75/95)", {"p5": q[0], "p25": q[1], "p50": q[2], "p75": q[3], "p95": q[4]},
-                                             x=t, x_label="trade"), _grid_series("Sample equity paths", t.astype(float), E)], "text": txt}
+    return {"tables": [tab], "series": [series_block("Equity percentiles (5/25/50/75/95)", {"p5": q[0], "p25": q[1], "p50": q[2], "p75": q[3], "p95": q[4]},
+                                             x=t, x_label="trade"), grid_series("Sample equity paths", t.astype(float), E)], "text": txt}
 
 
 def parse_multiples(text: str) -> list[float]:
@@ -142,11 +134,11 @@ def s_kelly(p: dict[str, Any], seed: int, res: Resolved | None) -> dict[str, Any
         rows.append([m, f, growth_rate(f, pw, b, loss), float(gm.mean()), float(gm.std(ddof=1) / math.sqrt(M)), float(np.median(eq[:, -1])),
                      float(np.mean(eq[:, -1] < 1.0)), float(np.mean(dd >= 0.5)), float(np.median(dd))])
         series_cols[f"{m:g} x Kelly"] = np.median(np.concatenate([np.ones((M, 1)), eq], axis=1), axis=0)
-    tab = _tab("Sizing comparison", ["multiple of Kelly", "fraction f", "theoretical growth g(f) per bet (for the typed p)",
+    tab = table_block("Sizing comparison", ["multiple of Kelly", "fraction f", "theoretical growth g(f) per bet (for the typed p)",
                                      "simulated mean log growth per bet", "s.e. of simulated mean", "median terminal wealth",
                                      "P(terminal wealth < start)", "P(drawdown >= 50%)", "median max drawdown"], rows,
                "with p_estimation_sd > 0 each path sizes its bets with its own noisy estimate of p, so simulated growth falls below g(f) (Jensen: g is concave in f)")
-    head = _kv("Kelly", {"full Kelly fraction f* = (p b - (1-p) l)/(b l)": fs, "growth at f* (per bet)": growth_rate(fs, pw, b, loss),
+    head = kv_block("Kelly", {"full Kelly fraction f* = (p b - (1-p) l)/(b l)": fs, "growth at f* (per bet)": growth_rate(fs, pw, b, loss),
                          "edge: expected return per unit staked": pw * b - (1 - pw) * loss,
                          "fraction at which growth returns to zero (approx. 2 f* for small edges)": float(optimize.brentq(
                              lambda f: growth_rate(f, pw, b, loss), fs, 0.999999 / loss)) if growth_rate(0.999999 / loss, pw, b, loss) < 0 else None})
@@ -157,8 +149,8 @@ def s_kelly(p: dict[str, Any], seed: int, res: Resolved | None) -> dict[str, Any
         "Growth is asymmetric: it falls faster for bets above f* than below it.",
         "No costs, no limits, no correlation between bets, no change of edge; not investment advice."]
     return {"tables": [head, tab],
-            "series": [_ser("Growth rate g(f) per bet (closed form)", {"g(f)": [growth_rate(float(f), pw, b, loss) for f in fgrid]}, x=fgrid, x_label="fraction f"),
-                       _ser("Median wealth path by sizing", series_cols, x=list(range(N + 1)), x_label="bet")], "text": txt}
+            "series": [series_block("Growth rate g(f) per bet (closed form)", {"g(f)": [growth_rate(float(f), pw, b, loss) for f in fgrid]}, x=fgrid, x_label="fraction f"),
+                       series_block("Median wealth path by sizing", series_cols, x=list(range(N + 1)), x_label="bet")], "text": txt}
 
 
 SIMULATORS_EXT: list[Simulator] = [

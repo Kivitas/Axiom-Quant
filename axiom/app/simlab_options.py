@@ -32,9 +32,8 @@ from typing import Any
 
 import numpy as np
 
-from axiom.app.analyses import SEED, P, Resolved, _kv, _tab
 from axiom.app.analyses_vol import bs_greeks, bs_price
-from axiom.app.simlab import Simulator
+from axiom.app.kernel import SEED, P, Resolved, Simulator, kv_block, table_block
 from axiom.app.state import InvalidInputError
 
 MAX_LEGS = 20
@@ -189,7 +188,7 @@ def s_option_payoff(p: dict[str, Any], seed: int, res: Resolved | None) -> dict[
     series = [{"title": "Payoff diagram and P&L vs spot", "columns": cols, "x": grid, "x_label": "spot"}]
     tables = []
     be = ex["breakevens"]
-    tables.append(_kv("Position summary at expiry (exact)", {
+    tables.append(kv_block("Position summary at expiry (exact)", {
         "legs": len(legs), "net premium paid (+) / received (-)": prem,
         "breakeven spot(s) at expiry": ", ".join(f"{b:.6g}" for b in be) if be else "none (P&L never crosses zero)",
         "maximum gain": ex["max_gain"], "maximum loss": ex["max_loss"],
@@ -197,21 +196,21 @@ def s_option_payoff(p: dict[str, Any], seed: int, res: Resolved | None) -> dict[
         "P&L slope as spot -> infinity (per unit of spot)": ex["slope_at_infinity"],
     }, "Computed from the piecewise-linear payoff (kinks at the strikes), not from the display grid. Spot is limited to >= 0."
         + (" P&L is exactly zero on " + ", ".join(f"[{a:g}, {b:g}]" for a, b in ex["flat_zero"]) + "." if ex["flat_zero"] else "")))
-    tables.append(_tab("Legs as read", ["#", "type", "strike", "qty", "premium per unit", "Black-Scholes value per unit today (flat vol)"],
+    tables.append(table_block("Legs as read", ["#", "type", "strike", "qty", "premium per unit", "Black-Scholes value per unit today (flat vol)"],
                        [[i + 1, "call" if cp > 0 else "put", k, q, pr, float(bs_price(S0, k, T, r, qd, sigma, cp)) if T > 0 else None]
                         for i, (cp, k, q, pr) in enumerate(legs)],
                        "Your typed premiums are used for P&L; the model value column is shown only for comparison."))
     if tau > 0:
         g = agg_greeks(legs, grid, tau, sigma, r, qd, mult)
         g0 = agg_greeks(legs, np.array([S0]), tau, sigma, r, qd, mult)
-        tables.append(_kv(f"Aggregated Black-Scholes Greeks at spot {S0:g} with {tau:g} y left",
+        tables.append(kv_block(f"Aggregated Black-Scholes Greeks at spot {S0:g} with {tau:g} y left",
                           {k: float(v[0]) for k, v in g0.items()} | {"theta per day (theta / 365)": float(g0["theta"][0] / 365.0)},
                           "delta per 1 of spot; gamma per 1 of spot^2; vega per 1.00 (100 vol points); theta per year; rho per 1.00 of rate; "
                           "all multiplied by qty and the multiplier."))
         for k, v in g.items():
             series.append({"title": f"Aggregated {k} vs spot", "columns": {k: v}, "x": grid, "x_label": "spot"})
     else:
-        tables.append(_kv("Aggregated Greeks", {"note": "horizon equals expiry: no time value is left, Greeks are not defined"}))
+        tables.append(kv_block("Aggregated Greeks", {"note": "horizon equals expiry: no time value is left, Greeks are not defined"}))
     # ---- Monte Carlo scenario
     rng = np.random.default_rng(seed)
     n = p["n_paths"]
@@ -230,10 +229,10 @@ def s_option_payoff(p: dict[str, Any], seed: int, res: Resolved | None) -> dict[
         # closed form: E[(S_T - K)+] = e^{mu T} BS_call(S0, K, T, r = mu, q = 0, sigma) for lognormal S_T with growth rate mu
         cf = mult * sum(q * (math.exp(mu * T) * float(bs_price(S0, k, T, mu, 0.0, sigma, cp)) - pr) for cp, k, q, pr in legs)
         rows = pnl_stats(pnl_T, "P&L at expiry", max(prem, 0.0))
-        tables.append(_kv(f"Monte Carlo P&L distribution (GBM, mu = {mu:g}, sigma = {sigma:g}, {n} paths, seed {seed})",
+        tables.append(kv_block(f"Monte Carlo P&L distribution (GBM, mu = {mu:g}, sigma = {sigma:g}, {n} paths, seed {seed})",
                           {r_[0]: r_[1] for r_ in rows}))
         se = float(pnl_T.std(ddof=1) / math.sqrt(n))
-        tables.append(_kv("Monte Carlo vs closed form (GBM)", {
+        tables.append(kv_block("Monte Carlo vs closed form (GBM)", {
             "simulated mean expiry P&L": float(pnl_T.mean()), "closed-form mean expiry P&L": cf, "standard error of the simulated mean": se,
             "difference in standard errors": (float(pnl_T.mean()) - cf) / se if se > 0 else None,
             "simulated mean S_T": float(ST.mean()), "closed-form E[S_T] = S0 exp(mu T)": S0 * math.exp(mu * T)},
@@ -241,7 +240,7 @@ def s_option_payoff(p: dict[str, Any], seed: int, res: Resolved | None) -> dict[
         if h > 0 and T > h:
             pnl_h = value_now(legs, Sh, T - h, sigma, r, qd, mult) - prem
             rows_h = pnl_stats(pnl_h, "P&L at horizon", max(prem, 0.0))
-            tables.append(_kv(f"Monte Carlo P&L at the horizon ({h:g} y), revalued with flat-vol Black-Scholes", {r_[0]: r_[1] for r_ in rows_h}))
+            tables.append(kv_block(f"Monte Carlo P&L at the horizon ({h:g} y), revalued with flat-vol Black-Scholes", {r_[0]: r_[1] for r_ in rows_h}))
         hist_src = pnl_T
         text.append("GBM scenario: drift mu is the total growth rate of the spot (dividends included) in the real-world-style scenario you "
                     "typed; the Black-Scholes revaluation at the horizon uses r and q. This is a scenario, not a forecast.")
@@ -250,9 +249,9 @@ def s_option_payoff(p: dict[str, Any], seed: int, res: Resolved | None) -> dict[
         ST = heston_terminal(S0, p["mu"], hp["kappa"], hp["theta"], hp["xi"], hp["rho"], hp["v0"], T, p["n_steps"], n, rng)
         pnl_T = payoff(legs, ST, mult)
         rows = pnl_stats(pnl_T, "P&L at expiry", max(prem, 0.0))
-        tables.append(_kv(f"Monte Carlo P&L distribution (Heston, {n} paths, {p['n_steps']} Euler steps, seed {seed})", {r_[0]: r_[1] for r_ in rows}))
+        tables.append(kv_block(f"Monte Carlo P&L distribution (Heston, {n} paths, {p['n_steps']} Euler steps, seed {seed})", {r_[0]: r_[1] for r_ in rows}))
         se_s = float(ST.std(ddof=1) / math.sqrt(n))
-        tables.append(_kv("Heston martingale check", {
+        tables.append(kv_block("Heston martingale check", {
             "simulated mean S_T": float(ST.mean()), "closed form S0 exp(mu T)": S0 * math.exp(p["mu"] * T), "standard error": se_s,
             "difference in standard errors": (float(ST.mean()) - S0 * math.exp(p["mu"] * T)) / se_s if se_s > 0 else None,
             "Feller condition 2 kappa theta >= xi^2": bool(2 * hp["kappa"] * hp["theta"] >= hp["xi"] ** 2)}))
@@ -260,7 +259,7 @@ def s_option_payoff(p: dict[str, Any], seed: int, res: Resolved | None) -> dict[
         text.append("Heston scenario: full-truncation Euler, discretisation bias not removed; the distribution is for the expiry P&L only "
                     "(the horizon curves above use flat-vol Black-Scholes with the typed sigma, which need not match the Heston parameters).")
     cnt, edges = np.histogram(hist_src, bins=30)
-    tables.append(_tab("Histogram of simulated expiry P&L", ["bin low", "bin high", "paths"],
+    tables.append(table_block("Histogram of simulated expiry P&L", ["bin low", "bin high", "paths"],
                        [[float(edges[i]), float(edges[i + 1]), int(cnt[i])] for i in range(len(cnt))]))
     series.append({"title": "Simulated expiry P&L histogram", "columns": {"paths": cnt.astype(float)}, "x": 0.5 * (edges[:-1] + edges[1:]),
                    "x_label": "P&L"})

@@ -15,383 +15,46 @@ Conventions
 from __future__ import annotations
 
 import datetime as dt
-import logging
 import math
-import threading
-from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any
 
 import numpy as np
 import pandas as pd
 from scipy import stats
 
-import axiom
 from axiom.app import limits
-from axiom.app.security import format_redacted
-from axiom.app.state import (
-    AppState,
-    InsufficientDataError,
-    InvalidInputError,
-    NoDataError,
-    StoredDataset,
-    UnavailableError,
+from axiom.app.kernel import (
+    CODE_VERSION,
+    INPUT_KIND,
+    PERIODS,
+    SEED,
+    Analysis,
+    P,
+    Resolved,
+    clean,
+    dataset_provenance,
+    guarded,
+    iso_dates,
+    kv_block,
+    load_packs,
+    need_rows,
+    prep_panel,
+    prep_series,
+    require_any_data,
+    resolve_panel,
+    resolve_series,
+    series_block,
+    table_block,
+    validate_params,
 )
-from axiom.core.codehash import package_hash
+from axiom.app.state import AppState, InsufficientDataError, InvalidInputError
 
-CODE_VERSION = f"axiom-{axiom.__version__}+app.{package_hash()[:12]}"
-log = logging.getLogger("axiom.app.analyses")
-NOT_ASSETS = ("open", "high", "low", "volume")  # never chosen as portfolio assets unless the user names them
 FIELD_ANALYSES = ("rv_", "chain_", "microstructure")  # ids whose columns are named fields, not assets
 PERCENTILES = "1,5,25,50,75,95,99".split(",")  # percentile levels to report (labels, not data)
 
 # --------------------------------------------------------------------------------------------------------------------
-# parameter specs
-# --------------------------------------------------------------------------------------------------------------------
-
-
-def P(name: str, typ: str, default: Any, lo: float | None = None, hi: float | None = None, choices: list | None = None,
-      description: str = "") -> dict[str, Any]:
-    d: dict[str, Any] = {"name": name, "type": typ, "default": default, "min": lo, "max": hi}
-    if choices is not None:
-        d["choices"] = choices
-    if description:
-        d["description"] = description
-    return d
-
-
-def validate_params(spec: list[dict[str, Any]], given: Any) -> dict[str, Any]:
-    """Coerce/validate ``given`` against ``spec``; unknown names, wrong types or out-of-range values raise InvalidInputError."""
-    given = {} if given is None else given
-    if not isinstance(given, dict):
-        raise InvalidInputError("params must be an object")
-    names = {s["name"] for s in spec}
-    unknown = sorted(set(given) - names)
-    if unknown:
-        raise InvalidInputError(f"unknown parameter(s): {', '.join(map(str, unknown))}; allowed: {', '.join(sorted(names))}")
-    out: dict[str, Any] = {}
-    for s in spec:
-        n, t = s["name"], s["type"]
-        v = given.get(n, s["default"])
-        if v is None:
-            if s.get("default") is not None and not s.get("nullable"):
-                raise InvalidInputError(f"parameter {n!r} cannot be null")
-            out[n] = None
-            continue
-        if t == "int":
-            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(float(v)) or float(v) != int(v):
-                raise InvalidInputError(f"parameter {n!r} must be an integer")
-            v = int(v)
-        elif t == "float":
-            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(float(v)):
-                raise InvalidInputError(f"parameter {n!r} must be a finite number")
-            v = float(v)
-        elif t == "bool":
-            if not isinstance(v, bool):
-                raise InvalidInputError(f"parameter {n!r} must be true or false")
-        elif t == "str":
-            if not isinstance(v, str):
-                raise InvalidInputError(f"parameter {n!r} must be a string")
-        else:  # pragma: no cover
-            raise AssertionError(t)
-        if t in ("int", "float"):
-            if s.get("min") is not None and v < s["min"]:
-                raise InvalidInputError(f"parameter {n!r} must be >= {s['min']}")
-            if s.get("max") is not None and v > s["max"]:
-                raise InvalidInputError(f"parameter {n!r} must be <= {s['max']}")
-        if "choices" in s and v not in s["choices"]:
-            raise InvalidInputError(f"parameter {n!r} must be one of {s['choices']}")
-        out[n] = v
-    return out
-
-
-def clean(o: Any) -> Any:
-    """JSON-safe: numpy -> python, NaN/inf -> None (missing is missing; never a number)."""
-    if isinstance(o, dict):
-        return {str(k): clean(v) for k, v in o.items()}
-    if isinstance(o, (list, tuple)):
-        return [clean(v) for v in o]
-    if isinstance(o, np.ndarray):
-        return clean(o.tolist())
-    if isinstance(o, (np.floating, float)):
-        f = float(o)
-        return f if math.isfinite(f) else None
-    if isinstance(o, (np.integer,)):
-        return int(o)
-    if isinstance(o, (np.bool_,)):
-        return bool(o)
-    if isinstance(o, (pd.Timestamp, dt.datetime, dt.date)):
-        return pd.Timestamp(o).isoformat()
-    if o is pd.NaT:
-        return None
-    return o
-
-
-# --------------------------------------------------------------------------------------------------------------------
-# resolving inputs from stored datasets
-# --------------------------------------------------------------------------------------------------------------------
-
-
-@dataclass
-class Resolved:
-    """A selected series or panel, still containing NaN, plus what was used."""
-
-    names: list[str]
-    frame: pd.DataFrame  # index = DatetimeIndex or RangeIndex; float columns
-    datasets: list[StoredDataset]
-    notes: list[str]
-    has_dates: bool
-
-
-def _date_index(ds: StoredDataset) -> pd.Series | None:
-    df = ds.data
-    if "date" in df.columns and pd.api.types.is_datetime64_any_dtype(df["date"]):
-        return df["date"]
-    for c in df.columns:
-        if pd.api.types.is_datetime64_any_dtype(df[c]):
-            return df[c]
-    return None
-
-
-def numeric_columns(ds: StoredDataset) -> list[str]:
-    return [str(c) for c in ds.data.columns
-            if pd.api.types.is_numeric_dtype(ds.data[c]) and not pd.api.types.is_bool_dtype(ds.data[c])]
-
-
-def _column_of(ds: StoredDataset, col: Any) -> pd.Series:
-    if not isinstance(col, str) or col not in [str(c) for c in ds.data.columns]:
-        raise InvalidInputError(f"column {col!r} not in dataset {ds.id}; numeric columns: {numeric_columns(ds)}")
-    s = ds.data[col]
-    if not pd.api.types.is_numeric_dtype(s) or pd.api.types.is_bool_dtype(s):
-        raise InvalidInputError(f"column {col!r} is not numeric; numeric columns: {numeric_columns(ds)}")
-    return s.astype(float)
-
-
-def _require_any_data(state: AppState) -> None:
-    if len(state.datasets) == 0:
-        raise NoDataError("no data: connect a provider and fetch a series, or upload a file, before running an analysis")
-
-
-def resolve_series(state: AppState, body: dict[str, Any]) -> Resolved:
-    _require_any_data(state)
-    did = body.get("dataset_id")
-    if not isinstance(did, str):
-        raise InvalidInputError("dataset_id (string) is required")
-    ds = state.datasets.get(did)
-    notes: list[str] = []
-    col = body.get("column")
-    if col is None:
-        cols = numeric_columns(ds)
-        if len(cols) != 1:
-            raise InvalidInputError(f"choose a column; numeric columns: {cols}")
-        col = cols[0]
-        notes.append(f"column not given: the only numeric column {col!r} was used")
-    s = _column_of(ds, col)
-    d = _date_index(ds)
-    if d is not None:
-        if d.duplicated().any():
-            raise InvalidInputError("the dataset has duplicate dates; remove them before analysis")
-        if d.isna().any():
-            raise InvalidInputError("the dataset has missing dates")
-        idx = pd.DatetimeIndex(d)
-        if not idx.is_monotonic_increasing:
-            raise InvalidInputError("dates are not in ascending order; re-upload with sort_by_date or sort the file")
-        frame = pd.DataFrame({col: s.to_numpy()}, index=idx)
-    else:
-        frame = pd.DataFrame({col: s.to_numpy()})
-        notes.append("dataset has no date column: observations are used in file order")
-    return Resolved([col], frame, [ds], notes, d is not None)
-
-
-def resolve_panel(state: AppState, body: dict[str, Any], assets: bool = True) -> Resolved:
-    """``assets=False``: the analysis reads bar / quote fields by name, so every numeric column is its input."""
-    _require_any_data(state)
-    notes: list[str] = []
-    sel = body.get("series")
-    if sel is not None:
-        if not isinstance(sel, list) or len(sel) < 2:
-            raise InvalidInputError("series must be a list of at least two {dataset_id, column} objects")
-        parts, used, seen = [], [], set()
-        for item in sel:
-            if not isinstance(item, dict):
-                raise InvalidInputError("each series entry must be an object {dataset_id, column}")
-            did_item = item.get("dataset_id")
-            if not isinstance(did_item, str):
-                raise InvalidInputError("each series entry requires a string dataset_id")
-            ds = state.datasets.get(did_item)
-            col = item.get("column")
-            if col is None:
-                cols = numeric_columns(ds)
-                if len(cols) != 1:
-                    raise InvalidInputError(f"dataset {ds.id}: choose a column; numeric columns: {cols}")
-                col = cols[0]
-            s = _column_of(ds, col)
-            d = _date_index(ds)
-            if d is None:
-                raise InvalidInputError(f"dataset {ds.id} has no date column; combining datasets needs dates")
-            if d.duplicated().any():
-                raise InvalidInputError(f"dataset {ds.id} has duplicate dates")
-            if d.isna().any():
-                raise InvalidInputError(f"dataset {ds.id} has missing dates")
-            idx = pd.DatetimeIndex(d)
-            if not idx.is_monotonic_increasing:
-                raise InvalidInputError(f"dataset {ds.id} dates are not in ascending order; re-upload with sort_by_date or sort the file")
-            name = f"{ds.label}:{col}"
-            if name in seen:
-                raise InvalidInputError(f"{name} selected twice")
-            seen.add(name)
-            parts.append(pd.Series(s.to_numpy(), index=idx, name=name))
-            if ds not in used:
-                used.append(ds)
-        union = pd.concat(parts, axis=1, join="outer").sort_index()
-        n_union = len(union)
-        frame = union
-        notes.append(f"datasets aligned on date (outer join, {n_union} dates); non-overlapping dates contain missing values")
-        return Resolved(list(frame.columns), frame, used, notes, True)
-    did = body.get("dataset_id")
-    if not isinstance(did, str):
-        raise InvalidInputError("dataset_id (string) and columns (list), or series [{dataset_id, column}...], are required")
-    ds = state.datasets.get(did)
-    cols = body.get("columns")
-    if cols is None:
-        numeric = numeric_columns(ds)
-        lower = {c.lower() for c in numeric}
-        skip = () if not assets else ("volume",) if "close" not in lower else NOT_ASSETS
-        cols = [c for c in numeric if c.lower() not in skip]
-        left_out = [c for c in numeric if c not in cols]
-        notes.append(f"columns not given: all numeric columns used ({len(cols)})"
-                     + (f"; not treated as assets: {', '.join(left_out)}" if left_out else ""))
-        if len(cols) < 2:
-            raise InvalidInputError(f"name the columns to analyse with 'columns' (at least two); numeric columns: {numeric}. "
-                                    "Volume and other bar fields are not assets, so they are not chosen automatically.")
-    if not isinstance(cols, list) or len(cols) < 2 or not all(isinstance(c, str) for c in cols):
-        raise InvalidInputError("columns must be a list of at least two column names")
-    if len(set(cols)) != len(cols):
-        raise InvalidInputError("duplicate column names selected")
-    data = {c: _column_of(ds, c).to_numpy() for c in cols}
-    d = _date_index(ds)
-    if d is not None:
-        if d.duplicated().any() or d.isna().any():
-            raise InvalidInputError("the dataset has duplicate or missing dates")
-        idx = pd.DatetimeIndex(d)
-        if not idx.is_monotonic_increasing:
-            raise InvalidInputError("dates are not in ascending order")
-        frame = pd.DataFrame(data, index=idx)
-    else:
-        frame = pd.DataFrame(data)
-        notes.append("dataset has no date column: observations are used in file order")
-    return Resolved(list(cols), frame, [ds], notes, d is not None)
-
-
-@dataclass
-class Prep:
-    """Working data after the declared transformations."""
-
-    values: np.ndarray  # 1-D (series) or 2-D (T x N) float, no NaN
-    index: list[str] | None  # ISO dates aligned to values
-    names: list[str]
-    notes: list[str]
-    n_missing: int
-    n_raw: int
-
-
-def _iso(idx: pd.Index, positions: np.ndarray | None = None) -> list[str] | None:
-    if not isinstance(idx, pd.DatetimeIndex):
-        return None
-    ii = idx if positions is None else idx[positions]
-    return [t.strftime("%Y-%m-%d") if (t.hour, t.minute, t.second) == (0, 0, 0) else t.isoformat() for t in ii]
-
-
-def prep_series(res: Resolved, input_kind: str) -> Prep:
-    """Drop missing observations (reported) and, for ``price`` / ``level``, convert to log returns / first differences."""
-    col = res.names[0]
-    s = res.frame[col]
-    n_raw = len(s)
-    ok = s.notna().to_numpy() & np.isfinite(s.to_numpy())
-    n_missing = int((~ok).sum())
-    notes = list(res.notes)
-    if n_missing:
-        notes.append(f"{n_missing} of {n_raw} observations are missing/non-finite in {col!r}: dropped for this computation "
-                     "(stored dataset unchanged; returns across a dropped gap span the gap)")
-    else:
-        notes.append(f"no missing observations in {col!r}")
-    x = s.to_numpy()[ok]
-    idx = res.frame.index[ok]
-    if input_kind == "price":
-        if np.any(x <= 0):
-            raise InvalidInputError("input_kind 'price' requires strictly positive values (log returns); "
-                                    "use input_kind 'level' for differences or 'return' if the column already holds returns")
-        v = np.diff(np.log(x))
-        idx = idx[1:]
-        notes.append("transformation: log returns r_t = ln(P_t / P_{t-1})")
-    elif input_kind == "level":
-        v = np.diff(x)
-        idx = idx[1:]
-        notes.append("transformation: first differences x_t - x_{t-1}")
-    else:
-        v = x
-        notes.append("column used as given (assumed to already be returns); no transformation")
-    return Prep(v, _iso(idx), [col], notes, n_missing, n_raw)
-
-
-def prep_panel(res: Resolved, input_kind: str) -> Prep:
-    """Listwise deletion of rows with any missing value (reported), then simple returns if ``price``."""
-    f = res.frame
-    n_raw = len(f)
-    ok = f.notna().all(axis=1).to_numpy() & np.isfinite(f.to_numpy()).all(axis=1)
-    n_missing = int((~ok).sum())
-    notes = list(res.notes)
-    if n_missing:
-        notes.append(f"{n_missing} of {n_raw} rows have a missing value in at least one selected column: rows dropped "
-                     "for this computation (stored data unchanged)")
-    x = f.to_numpy()[ok]
-    idx = f.index[ok]
-    if input_kind == "price":
-        if np.any(x <= 0):
-            raise InvalidInputError("input_kind 'price' requires strictly positive values")
-        v = x[1:] / x[:-1] - 1.0
-        idx = idx[1:]
-        notes.append("transformation: simple returns P_t / P_{t-1} - 1 per column")
-    else:
-        v = x
-        notes.append("columns used as given (assumed to be simple returns)")
-    return Prep(v, _iso(idx), list(res.names), notes, n_missing, n_raw)
-
-
-def _need(n: int, minimum: int, what: str) -> None:
-    if n < minimum:
-        raise InsufficientDataError(f"{what}: {n} usable observations after cleaning, at least {minimum} required")
-
-
-def _tab(title: str, columns: list[str], rows: list[list[Any]], note: str = "") -> dict[str, Any]:
-    t = {"title": title, "columns": columns, "rows": rows}
-    if note:
-        t["note"] = note
-    return t
-
-
-def _kv(title: str, d: dict[str, Any], note: str = "") -> dict[str, Any]:
-    return _tab(title, ["name", "value"], [[k, v] for k, v in d.items()], note)
-
-
-def _ser(title: str, cols: dict[str, Any], dates: list[str] | None = None, x: Any = None, x_label: str = "") -> dict[str, Any]:
-    s: dict[str, Any] = {"title": title, "columns": cols}
-    if dates is not None:
-        s["dates"] = dates
-    if x is not None:
-        s["x"] = x
-        s["x_label"] = x_label
-    return s
-
-
-# --------------------------------------------------------------------------------------------------------------------
 # analyses
 # --------------------------------------------------------------------------------------------------------------------
-
-INPUT_KIND = P("input_kind", "str", "price", choices=["price", "return", "level"],
-               description="price: log returns are computed; return: column already holds returns; level: first differences")
-SEED = P("seed", "int", 0, 0, 2**31 - 1, description="seed for every stochastic step (EM starts, Monte Carlo)")
-PERIODS = P("periods_per_year", "int", 252, 1, 100000, description="annualisation factor (252 for daily data)")
-
 
 def _ljung_box(r: np.ndarray, lags: int) -> tuple[np.ndarray, float, float]:
     n = len(r)
@@ -405,7 +68,7 @@ def _ljung_box(r: np.ndarray, lags: int) -> tuple[np.ndarray, float, float]:
 def a_describe(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     pr = prep_series(res, p["input_kind"])
     r = pr.values
-    _need(len(r), 30, "descriptive statistics")
+    need_rows(len(r), 30, "descriptive statistics")
     lags = min(p["acf_lags"], len(r) // 4)
     desc = {
         "n": len(r), "mean": r.mean(), "std": r.std(ddof=1), "skewness": stats.skew(r), "excess_kurtosis": stats.kurtosis(r),
@@ -425,17 +88,17 @@ def a_describe(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
            "min": float(np.nanmin(raw)), "max": float(np.nanmax(raw))}
     return {
         "tables": [
-            _kv(f"Summary of {pr.names[0]} ({'log returns' if p['input_kind'] == 'price' else p['input_kind']})", desc),
-            _kv("Raw column", lvl),
-            _tab("Autocorrelation", ["lag", "acf returns", "acf squared returns"],
+            kv_block(f"Summary of {pr.names[0]} ({'log returns' if p['input_kind'] == 'price' else p['input_kind']})", desc),
+            kv_block("Raw column", lvl),
+            table_block("Autocorrelation", ["lag", "acf returns", "acf squared returns"],
                  [[k + 1, acf[k], acf2[k]] for k in range(lags)]),
-            _kv("Ljung-Box", {"lags": lags, "Q returns": q1, "p-value returns": p1, "Q squared returns": q2,
+            kv_block("Ljung-Box", {"lags": lags, "Q returns": q1, "p-value returns": p1, "Q squared returns": q2,
                               "p-value squared returns": p2},
                 "H0: no autocorrelation up to the stated lag; squared returns test volatility clustering."),
         ],
         "series": [
-            _ser("Returns", {pr.names[0]: r}, pr.index, x=None if pr.index else list(range(len(r)))),
-            _ser("Cumulative sum of returns", {pr.names[0]: np.cumsum(r)}, pr.index, x=None if pr.index else list(range(len(r)))),
+            series_block("Returns", {pr.names[0]: r}, pr.index, x=None if pr.index else list(range(len(r)))),
+            series_block("Cumulative sum of returns", {pr.names[0]: np.cumsum(r)}, pr.index, x=None if pr.index else list(range(len(r)))),
         ],
         "text": pr.notes,
         "missing": {"n_missing": pr.n_missing, "n_observations": pr.n_raw},
@@ -447,7 +110,7 @@ def a_volatility(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
 
     pr = prep_series(res, p["input_kind"])
     r = pr.values
-    _need(len(r), 250, "volatility models")
+    need_rows(len(r), 250, "volatility models")
     y = 100.0 * r  # percent units keep the likelihood well scaled
     s2e = ewma_variance(y, p["lam"])
     fit = fit_garch(y, kind="garch", dist=p["dist"])
@@ -455,7 +118,7 @@ def a_volatility(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     fc = np.sqrt(fit.forecast_variance(p["horizon"])) * ann
     par = fit.params
     names = fit.names
-    tab = _tab("GARCH(1,1) estimates (returns scaled to percent)", ["parameter", "estimate", "robust s.e."],
+    tab = table_block("GARCH(1,1) estimates (returns scaled to percent)", ["parameter", "estimate", "robust s.e."],
                [[n, par[n], float(fit.se_robust[i])] for i, n in enumerate(names)])
     dg = {"log-likelihood": fit.loglik, "AIC": fit.aic, "BIC": fit.bic, "persistence alpha+beta": fit.persistence,
           "converged": fit.converged, "parameters at bounds": ", ".join(fit.boundary) or "none", "n": fit.n}
@@ -467,13 +130,13 @@ def a_volatility(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     dg["Ljung-Box p-value, squared standardised residuals"] = lb[2]
     x = None if pr.index else list(range(len(r)))
     return {
-        "tables": [tab, _kv("Fit diagnostics", dg),
-                   _kv("EWMA", {"lambda": p["lam"], "last annualised vol": float(np.sqrt(s2e[-1]) * ann)},
+        "tables": [tab, kv_block("Fit diagnostics", dg),
+                   kv_block("EWMA", {"lambda": p["lam"], "last annualised vol": float(np.sqrt(s2e[-1]) * ann)},
                        "RiskMetrics EWMA variance sigma2_t = lam sigma2_{t-1} + (1-lam) r_{t-1}^2.")],
         "series": [
-            _ser("Annualised conditional volatility", {"EWMA": np.sqrt(s2e) * ann, "GARCH(1,1)": np.sqrt(fit.sigma2) * ann},
+            series_block("Annualised conditional volatility", {"EWMA": np.sqrt(s2e) * ann, "GARCH(1,1)": np.sqrt(fit.sigma2) * ann},
                  pr.index, x=x),
-            _ser("GARCH annualised volatility forecast (steps ahead)", {"vol": fc}, x=list(range(1, p["horizon"] + 1)),
+            series_block("GARCH annualised volatility forecast (steps ahead)", {"vol": fc}, x=list(range(1, p["horizon"] + 1)),
                  x_label="steps ahead"),
         ],
         "text": pr.notes + ["Conditional volatilities are model estimates; GARCH is a fitted analogy to clustering in this series, "
@@ -487,25 +150,25 @@ def a_regimes(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
 
     pr = prep_series(res, p["input_kind"])
     r = pr.values
-    _need(len(r), 200, "Markov-switching regimes")
+    need_rows(len(r), 200, "Markov-switching regimes")
     y = 100.0 * r
     m = fit_markov_switching(y, K=p["n_regimes"], switch="both", seed=p["seed"], n_starts=p["n_starts"], se=False)
     K = m.K
     ann = math.sqrt(p["periods_per_year"]) / 100.0
     erg, dur = m.ergodic, m.durations
-    regimes = _tab("Regimes (ordered by mean; returns in percent)",
+    regimes = table_block("Regimes (ordered by mean; returns in percent)",
                    ["regime", "mean %", "std %", "ann. vol", "ergodic prob.", "expected duration"],
                    [[k, m.mu[k], math.sqrt(m.sigma2[k]), math.sqrt(m.sigma2[k]) * ann * 100.0, erg[k], dur[k]] for k in range(K)])
-    trans = _tab("Transition matrix P[i][j] = P(next = j | now = i)", ["from \\ to"] + [f"to {j}" for j in range(K)],
+    trans = table_block("Transition matrix P[i][j] = P(next = j | now = i)", ["from \\ to"] + [f"to {j}" for j in range(K)],
                  [[f"from {i}"] + [m.P[i, j] for j in range(K)] for i in range(K)])
     sm = m.smooth
     state = np.argmax(sm, axis=1)
     x = None if pr.index else list(range(len(r)))
     return {
-        "tables": [regimes, trans, _kv("Fit", {"log-likelihood": m.loglik, "AIC": m.aic, "BIC": m.bic, "converged": m.converged,
+        "tables": [regimes, trans, kv_block("Fit", {"log-likelihood": m.loglik, "AIC": m.aic, "BIC": m.bic, "converged": m.converged,
                                                "n": m.n, "variance floor hit": m.floor_hit})],
-        "series": [_ser("Smoothed regime probabilities", {f"P(regime {k})": sm[:, k] for k in range(K)}, pr.index, x=x),
-                   _ser("Most likely regime", {"regime": state}, pr.index, x=x)],
+        "series": [series_block("Smoothed regime probabilities", {f"P(regime {k})": sm[:, k] for k in range(K)}, pr.index, x=x),
+                   series_block("Most likely regime", {"regime": state}, pr.index, x=x)],
         "text": pr.notes + ["Regimes are labels a Gaussian mixture-with-memory assigns to this series; they are model-based, "
                             "in-sample (smoothed) and not a forecast."],
         "missing": {"n_missing": pr.n_missing, "n_observations": pr.n_raw},
@@ -527,14 +190,14 @@ def a_var_es(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     pr = prep_series(res, p["input_kind"])
     r = pr.values
     w = p["window"]
-    _need(len(r), w + 100, f"VaR/ES back-test with window {w}")
+    need_rows(len(r), w + 100, f"VaR/ES back-test with window {w}")
     pl = p["p"]
     fc = rolling_forecasts(r, pl, p["method"], window=w, step=p["step"])
     losses = -r[fc.pos]
     hits = losses > fc.var
     cc = christoffersen_cc(hits, pl)
     z2 = acerbi_szekely_z2(losses, fc.var, fc.es, pl)
-    bt = _kv(f"Back-test of rolling 1-day {p['method']} VaR/ES at tail prob. {pl}", {
+    bt = kv_block(f"Back-test of rolling 1-day {p['method']} VaR/ES at tail prob. {pl}", {
         "out-of-sample days": int(len(hits)), "violations": int(hits.sum()), "expected violations": len(hits) * pl,
         "non-converged rolling fits": fc.meta.get("n_nonconverged_fits", 0),
         "violation rate": float(hits.mean()),
@@ -559,10 +222,10 @@ def a_var_es(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     errs = [f"{k}: {v}" for k, v in nxt.items() if not isinstance(v, list)]
     dates = None if pr.index is None else [pr.index[i] for i in fc.pos]
     return {
-        "tables": [bt, _tab(f"Next-day VaR / ES from the last {w} observations (loss fraction)", ["method", "VaR", "ES"], rows)],
-        "series": [_ser("Realised loss vs forecast VaR / ES", {"loss": losses, "VaR": fc.var, "ES": fc.es}, dates,
+        "tables": [bt, table_block(f"Next-day VaR / ES from the last {w} observations (loss fraction)", ["method", "VaR", "ES"], rows)],
+        "series": [series_block("Realised loss vs forecast VaR / ES", {"loss": losses, "VaR": fc.var, "ES": fc.es}, dates,
                         x=None if dates else list(range(len(losses)))),
-                   _ser("VaR violations (1 = loss exceeded VaR)", {"violation": hits.astype(int)}, dates,
+                   series_block("VaR violations (1 = loss exceeded VaR)", {"violation": hits.astype(int)}, dates,
                         x=None if dates else list(range(len(losses))))],
         "text": pr.notes + errs + ([f"model-meta: {fc.meta}"] if fc.meta else []),
         "missing": {"n_missing": pr.n_missing, "n_observations": pr.n_raw},
@@ -574,7 +237,7 @@ def a_evt(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
 
     pr = prep_series(res, p["input_kind"])
     r = pr.values
-    _need(len(r), 500, "EVT tail fit")
+    need_rows(len(r), 500, "EVT tail fit")
     losses = -r if p["tail"] == "loss" else r
     f = fit_pot(losses, quantile=p["threshold_quantile"])
     if f.n_u < 30:
@@ -605,10 +268,10 @@ def a_evt(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     exc = losses[losses > f.u] - f.u
     qm, qe = gpd_qq(exc, f.xi, f.beta)
     return {
-        "tables": [_kv(f"GPD peaks-over-threshold fit ({p['tail']} tail)", fit,
+        "tables": [kv_block(f"GPD peaks-over-threshold fit ({p['tail']} tail)", fit,
                        "xi > 0 = heavy (power-law) tail. Hill and POT agree only when the tail is Pareto-like."),
-                   _tab("Threshold stability (xi should be flat if the GPD holds)", ["quantile", "u", "exceedances", "xi", "xi s.e."], stab)],
-        "series": [_ser("GPD QQ plot of exceedances", {"empirical excess": qe, "model quantile": qm}, x=list(range(len(qe))),
+                   table_block("Threshold stability (xi should be flat if the GPD holds)", ["quantile", "u", "exceedances", "xi", "xi s.e."], stab)],
+        "series": [series_block("GPD QQ plot of exceedances", {"empirical excess": qe, "model quantile": qm}, x=list(range(len(qe))),
                         x_label="order statistic")],
         "text": pr.notes + ["The fitted tail is a model of this sample's extremes; extrapolation beyond its largest observation "
                             "is unverified."],
@@ -650,7 +313,7 @@ def a_forecast(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         y = np.log(y)
         notes.append("series modelled in natural logs")
     H, ho = p["horizon"], p["holdout"]
-    _need(len(y), 60 + ho, "forecasting")
+    need_rows(len(y), 60 + ho, "forecasting")
     models: dict[str, Any] = {"naive": Naive(), "drift": Drift(), "naive_empq": NaiveEmpQ(), "ar_aic": AR(pmax=5)}
     unavailable: list[dict[str, str]] = []
     if p["use_timesfm"]:
@@ -693,18 +356,18 @@ def a_forecast(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         notes.append("future dates are approximate: last date + median spacing of the history (no calendar applied)")
     ser = []
     tail_n = min(len(y), 120)
-    ser.append(_ser("History (tail)", {col: y[-tail_n:]}, _iso(idx[-tail_n:]), x=None if res.has_dates else list(range(tail_n))))
+    ser.append(series_block("History (tail)", {col: y[-tail_n:]}, iso_dates(idx[-tail_n:]), x=None if res.has_dates else list(range(tail_n))))
     for name, f in fcs.items():
-        ser.append(_ser(f"Forecast: {name} (median and 10%-90% band)",
+        ser.append(series_block(f"Forecast: {name} (median and 10%-90% band)",
                         {"median": f.point, "q10": f.quantiles[:, q_idx[0]], "q90": f.quantiles[:, q_idx[2]]},
                         fut_dates, x=None if fut_dates else list(range(1, H + 1)), x_label="steps ahead"))
     tabs = []
     if evals:
-        tabs.append(_tab(f"Hold-out evaluation (forecast the last {ho} observations from the data before them)",
+        tabs.append(table_block(f"Hold-out evaluation (forecast the last {ho} observations from the data before them)",
                          ["model", "MAE", "RMSE", "mean pinball loss", "80% band coverage"], evals,
                          "One window only: a small-sample comparison, not evidence a model is better."))
-    tabs.append(_tab("Unavailable / failed models", ["model", "reason"], [[u["model"], u["reason"]] for u in unavailable])
-                if unavailable else _tab("Unavailable / failed models", ["model", "reason"], [["(none)", ""]]))
+    tabs.append(table_block("Unavailable / failed models", ["model", "reason"], [[u["model"], u["reason"]] for u in unavailable])
+                if unavailable else table_block("Unavailable / failed models", ["model", "reason"], [["(none)", ""]]))
     return {
         "tables": tabs,
         "series": ser,
@@ -730,14 +393,14 @@ def a_portfolio(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     if N > 50:
         raise InvalidInputError("at most 50 columns")
     n_tr = int(T * p["train_fraction"])
-    _need(n_tr, max(60, 2 * N), "portfolio construction (training sample)")
-    _need(T - n_tr, 20, "portfolio construction (out-of-sample)")
+    need_rows(n_tr, max(60, 2 * N), "portfolio construction (training sample)")
+    need_rows(T - n_tr, 20, "portfolio construction (out-of-sample)")
     tr, te = R[:n_tr], R[n_tr:]
     cov = cov_estimate(tr, p["cov"])
     W = {"equal_weight (1/N)": np.full(N, 1.0 / N), "min_variance (long-only)": min_variance(cov, long_only=True),
          "hrp": hrp_weights(cov)["w"]}
     per = p["periods_per_year"]
-    wt = _tab("Weights (fitted on the training sample only)", ["asset"] + list(W), [[pr.names[i]] + [float(w[i]) for w in W.values()]
+    wt = table_block("Weights (fitted on the training sample only)", ["asset"] + list(W), [[pr.names[i]] + [float(w[i]) for w in W.values()]
                                                                              for i in range(N)])
     rows = []
     cum: dict[str, Any] = {}
@@ -748,13 +411,13 @@ def a_portfolio(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         cum[nm] = np.cumprod(1.0 + te @ w)
     dates = None if pr.index is None else pr.index[n_tr:]
     return {
-        "tables": [wt, _tab("Performance (constant weights, rebalanced every period, no costs)",
+        "tables": [wt, table_block("Performance (constant weights, rebalanced every period, no costs)",
                             ["method", "sample", "n", "ann. return (arith.)", "ann. vol", "Sharpe", "max drawdown"], rows,
                             f"Training rows {n_tr}, out-of-sample rows {T - n_tr}; covariance estimator: {p['cov']}. "
                             "Short out-of-sample windows make Sharpe differences statistically weak."),
-                   _kv("Split", {"train rows": n_tr, "test rows": T - n_tr, "assets": N,
+                   kv_block("Split", {"train rows": n_tr, "test rows": T - n_tr, "assets": N,
                                  "train end": (pr.index[n_tr - 1] if pr.index else None)})],
-        "series": [_ser("Out-of-sample wealth (start = 1)", cum, dates, x=None if dates else list(range(T - n_tr)))],
+        "series": [series_block("Out-of-sample wealth (start = 1)", cum, dates, x=None if dates else list(range(T - n_tr)))],
         "text": pr.notes + ["Weights use only data before the split (no look-ahead)."],
         "missing": {"n_missing": pr.n_missing, "n_observations": pr.n_raw},
     }
@@ -768,7 +431,7 @@ def a_rmt(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     T, N = R.shape
     if N < 3 or N > 300:
         raise InvalidInputError("RMT needs between 3 and 300 columns")
-    _need(T, max(60, N), "RMT eigen-spectrum (need rows >= columns so that q = N/T <= 1)")
+    need_rows(T, max(60, N), "RMT eigen-spectrum (need rows >= columns so that q = N/T <= 1)")
     if np.any(R.std(0, ddof=1) == 0):
         raise InvalidInputError("a selected column is constant after cleaning")
     q = N / T
@@ -781,16 +444,16 @@ def a_rmt(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     hist, edges = np.histogram(w, bins=min(40, max(8, N // 2)), density=True)
     cen = 0.5 * (edges[1:] + edges[:-1])
     ip = inverse_participation_ratio(V)
-    tab = _kv("Marchenko-Pastur comparison", {
+    tab = kv_block("Marchenko-Pastur comparison", {
         "rows T": T, "columns N": N, "q = N/T": q, "MP lower edge": lo, "MP upper edge": hi,
         "eigenvalues above upper edge": n_out, "largest eigenvalue": float(w[0]),
         "variance share of top 1": absorption_ratio(w, 1), f"variance share of top {max(1, n_out)}": absorption_ratio(w, max(1, n_out)),
         "IPR of top eigenvector (about 3/N = delocalised)": float(ip[0]), "3/N": 3.0 / N})
     return {
         "tables": [tab],
-        "series": [_ser("Sample-correlation eigenvalues (descending)", {"eigenvalue": w, "MP upper edge": np.full(N, hi)},
+        "series": [series_block("Sample-correlation eigenvalues (descending)", {"eigenvalue": w, "MP upper edge": np.full(N, hi)},
                         x=list(range(1, N + 1)), x_label="rank"),
-                   _ser("Eigenvalue density vs Marchenko-Pastur", {"empirical density": hist, "MP density": mp_pdf(cen, q)},
+                   series_block("Eigenvalue density vs Marchenko-Pastur", {"empirical density": hist, "MP density": mp_pdf(cen, q)},
                         x=cen, x_label="eigenvalue")],
         "text": pr.notes + ["MP edge assumes i.i.d. observations with finite variance; heavy tails and volatility clustering "
                             "push eigenvalues past it even for unstructured data."],
@@ -886,16 +549,16 @@ def paper_result(res: Resolved, p: dict[str, Any]) -> tuple[dict[str, Any], Any]
     px = s.to_numpy()[ok]
     idx = res.frame.index[ok]
     warm = max(p["slow"] if p["rule"] == "sma_cross" else p["lookback"], 2)
-    _need(len(px), warm + 60, f"paper trading of rule {p['rule']}")
+    need_rows(len(px), warm + 60, f"paper trading of rule {p['rule']}")
     out = paper_trade(px, p["rule"], fast=p["fast"], slow=p["slow"], lookback=p["lookback"], z_entry=p["z_entry"],
                       allow_short=p["allow_short"], cost_bps=p["cost_bps"], slippage_bps=p["slippage_bps"],
                       periods=p["periods_per_year"])
-    dates = _iso(idx[1:])
+    dates = iso_dates(idx[1:])
     x = None if dates else list(range(len(out["net"])))
     sn, sb = out["stats_net"], out["stats_benchmark"]
-    tab = _tab("Performance", ["metric", "rule (net of costs)", "buy and hold (no costs)"],
+    tab = table_block("Performance", ["metric", "rule (net of costs)", "buy and hold (no costs)"],
                [[k, sn[k], sb[k]] for k in ("n", "ann_return_arith", "cagr", "ann_vol", "sharpe", "sharpe_se_hac", "max_drawdown", "hit_rate")])
-    act = _kv("Activity and costs", {"rule": p["rule"], "position changes": out["n_trades"], "total turnover (units)": out["total_turnover"],
+    act = kv_block("Activity and costs", {"rule": p["rule"], "position changes": out["n_trades"], "total turnover (units)": out["total_turnover"],
                                     "total cost (fraction of capital)": out["total_cost"],
                                     "cost + slippage (bps per unit traded)": p["cost_bps"] + p["slippage_bps"],
                                     "gross cumulative return": float(np.prod(1 + out["gross"]) - 1),
@@ -903,9 +566,9 @@ def paper_result(res: Resolved, p: dict[str, Any]) -> tuple[dict[str, Any], Any]
                                     "buy-and-hold cumulative return": float(np.prod(1 + out["benchmark"]) - 1)})
     result = {
         "tables": [tab, act],
-        "series": [_ser("Equity (start = 1)", {"rule net": np.cumprod(1 + out["net"]), "rule gross": np.cumprod(1 + out["gross"]),
+        "series": [series_block("Equity (start = 1)", {"rule net": np.cumprod(1 + out["net"]), "rule gross": np.cumprod(1 + out["gross"]),
                                                 "buy and hold": np.cumprod(1 + out["benchmark"])}, dates, x=x),
-                   _ser("Position held over each bar", {"position": out["position"]}, dates, x=x)],
+                   series_block("Position held over each bar", {"position": out["position"]}, dates, x=x)],
         "text": list(res.notes) + [f"{n_missing} missing price(s) dropped for this computation" if n_missing else "no missing prices",
                                    "Signals use data up to the close of bar t and trade over bar t+1 (no look-ahead). "
                                    "Paper trade: no real orders; fills at the close price +/- the stated costs; "
@@ -924,80 +587,6 @@ def a_paper(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
 # --------------------------------------------------------------------------------------------------------------------
 
 
-@dataclass(frozen=True)
-class Analysis:
-    id: str
-    title: str
-    description: str
-    kind: str  # "series" | "panel"
-    min_rows: int
-    params: list[dict[str, Any]]
-    fn: Callable[[Resolved, dict[str, Any]], dict[str, Any]]
-
-    def meta(self) -> dict[str, Any]:
-        inp = {"name": "series" if self.kind == "series" else "panel", "kind": self.kind, "min_rows": self.min_rows}
-        if self.kind == "panel":
-            inp["min_columns"] = 2
-        return {"id": self.id, "title": self.title, "description": self.description, "inputs": [inp], "params": self.params}
-
-
-class _PackDict(dict):
-    """Dict that imports extension packs on first read, so pack modules may import axiom.app.strategy etc. without import cycles."""
-
-    def __init__(self, base: dict, loader_name: str) -> None:
-        super().__init__(base)
-        self._loader_name = loader_name
-        self._loading = False
-        self._loaded = False
-        self._lock = threading.RLock()
-
-    def _ensure(self) -> None:
-        if self._loaded:
-            return
-        with self._lock:
-            if self._loaded or self._loading:
-                return
-            self._loading = True
-            try:
-                globals()[self._loader_name](self)
-                self._loaded = True
-            finally:
-                self._loading = False
-
-    def __getitem__(self, k):
-        self._ensure()
-        return super().__getitem__(k)
-
-    def __contains__(self, k):
-        self._ensure()
-        return super().__contains__(k)
-
-    def __iter__(self):
-        self._ensure()
-        return super().__iter__()
-
-    def __len__(self):
-        self._ensure()
-        return super().__len__()
-
-    def get(self, k, d=None):
-        self._ensure()
-        return super().get(k, d)
-
-    def keys(self):
-        self._ensure()
-        return super().keys()
-
-    def values(self):
-        self._ensure()
-        return super().values()
-
-    def items(self):
-        self._ensure()
-        return super().items()
-
-
-_SEED_PARAM = SEED
 _BASE_ANALYSES: dict[str, Analysis] = {a.id: a for a in [
     Analysis("describe", "Descriptive statistics and returns",
              "Moments, tails, percentiles, normality and autocorrelation of the returns of one series.", "series", 30,
@@ -1039,48 +628,11 @@ _BASE_ANALYSES: dict[str, Analysis] = {a.id: a for a in [
 ]}
 
 
-def _load_extension_modules(target: dict) -> None:
-    """Analysis packs live in ``axiom/app/analyses_<pack>.py`` and expose ``ANALYSES_EXT: list[Analysis]``.
-
-    They are discovered at import time so that independent packs never edit this file.  A broken pack raises (it is never skipped
-    silently), and a duplicate analysis id is an error.
-    """
-    import importlib
-    import pkgutil
-
-    import axiom.app as _pkg
-
-    for mod in sorted(m.name for m in pkgutil.iter_modules(_pkg.__path__) if m.name.startswith("analyses_")):
-        ext = getattr(importlib.import_module(f"axiom.app.{mod}"), "ANALYSES_EXT", [])
-        for a in ext:
-            if dict.__contains__(target, a.id):
-                raise RuntimeError(f"duplicate analysis id {a.id!r} from {mod}")
-            dict.__setitem__(target, a.id, a)
-
-
-ANALYSES: dict[str, Analysis] = _PackDict(_BASE_ANALYSES, "_load_extension_modules")
+ANALYSES: dict[str, Analysis] = load_packs(_BASE_ANALYSES, "analyses_", "ANALYSES_EXT", "analysis")
 
 
 def list_meta() -> list[dict[str, Any]]:
     return [a.meta() for a in ANALYSES.values()]
-
-
-def dataset_provenance(ds: StoredDataset) -> dict[str, Any]:
-    return {**ds.provenance, "dataset_id": ds.id, "label": ds.label, "table_sha256": ds.table_sha256}
-
-
-def guarded(what: str, state: AppState, fn: Callable, *args: Any) -> Any:
-    """Run a computation; a failure on the user's data is a 422 (logged with a redacted traceback), never a 500."""
-    try:
-        return fn(*args)
-    except (InvalidInputError, InsufficientDataError, UnavailableError, NoDataError, KeyError):
-        raise
-    except MemoryError:
-        raise limits.TooLargeError(f"{what}: not enough memory for this input") from None
-    except (ArithmeticError, ValueError, TypeError, IndexError, RuntimeError, np.linalg.LinAlgError) as exc:
-        log.warning("%s failed on user data\n%s", what, format_redacted(exc, state.keys.scrub))
-        raise InvalidInputError(f"{what}: the computation failed on this data ({type(exc).__name__}). Check for constant, "
-                                "collinear, non-finite or extreme values, or too few distinct observations.") from None
 
 
 def run_analysis(state: AppState, analysis_id: str, body: dict[str, Any]) -> dict[str, Any]:
@@ -1089,7 +641,7 @@ def run_analysis(state: AppState, analysis_id: str, body: dict[str, Any]) -> dic
         raise KeyError(analysis_id)
     if not isinstance(body, dict):
         raise InvalidInputError("request body must be a JSON object")
-    _require_any_data(state)
+    require_any_data(state)
     params = validate_params(a.params, body.get("params"))
     res = resolve_series(state, body) if a.kind == "series" else resolve_panel(state, body, assets=not a.id.startswith(FIELD_ANALYSES))
     limits.check_size(a.id, len(res.frame), len(res.names), params, a.kind == "panel")

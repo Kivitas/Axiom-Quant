@@ -17,12 +17,7 @@ from scipy.integrate import quad
 from scipy.interpolate import RectBivariateSpline
 from scipy.optimize import minimize
 
-
-def _check_kind(kind: str) -> str:
-    k = kind.lower()
-    if k not in ("call", "put"):
-        raise ValueError("kind must be 'call' or 'put'")
-    return k
+from axiom.pricing.bs import _check_kind
 
 
 def _cos_chi(k: np.ndarray, a: float, b: float, c: float, d: float) -> np.ndarray:

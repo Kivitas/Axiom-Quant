@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from axiom.app import replay, strategy
-from axiom.app.simlab import Simulator
+from axiom.app.kernel import Simulator
 
 SIMULATORS_EXT = [
     Simulator(

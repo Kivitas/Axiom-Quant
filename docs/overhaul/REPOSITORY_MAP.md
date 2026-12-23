@@ -2,6 +2,8 @@
 
 Snapshot of commit `1ea729a` (version 0.2.0). Line counts are tracked `.py`/`.rs` lines.
 
+The package table's line counts are from the audit commit (`1ea729a`); the app layout below is current.
+
 ## Stack
 
 | Layer | Technology |
@@ -50,7 +52,7 @@ No package-level import cycles. No non-`app` package imports `axiom.app` (the la
 
 ## Entry points
 
-* `python -m axiom.app [--port 8765]` → `axiom/app/__main__.py` → `server.create_app()`. There is no console script.
+* `python -m axiom.app [--port 8765]` → `axiom/app/__main__.py` → `server.create_app()`. The package also declares the `axiom-app` console script.
 * `make test | test-fast | lint | engine | papers | docs | app | bench | reproduce | data | ci`
 * `engine/src/bin/axiom_engine.rs`, `axiom_bench.rs`; Python wrapper `axiom/lob/replay.py` (runs `cargo build` on demand).
 
@@ -62,8 +64,12 @@ No package-level import cycles. No non-`app` package imports `axiom.app` (the la
 (`app/saves.py`, `app/extras.py`). Simulators (`app/simlab*.py`) never write to the dataset store.
 TradingView webhooks go to a separate ring buffer.
 
-**Plugin discovery.** `analyses.ANALYSES` and `simlab.SIMULATORS` are `_PackDict`s that import every
-`app/analyses_*.py` / `app/simlab_*.py` on first read and collect `ANALYSES_EXT` / `SIMULATORS_EXT`.
+**App layout** (see [ARCHITECTURE.md](../ARCHITECTURE.md)). `app/server.py` assembles the app; `app/routes/` holds one
+`APIRouter` module per resource; `app/errors.py` the exception handlers; `app/kernel.py` the helpers shared by analyses
+and simulators. `core/stats.py` and `core/special.py` hold small shared numerics.
+
+**Plugin discovery.** `analyses.ANALYSES` and `simlab.SIMULATORS` are plain dicts built at import by `kernel.load_packs`,
+which collects `ANALYSES_EXT` / `SIMULATORS_EXT` from every `app/analyses_*.py` / `app/simlab_*.py`.
 
 **Research.** `data/store.py` downloads and pins hashes → `benchmarks/phase*.py` → `core/registry.record_run`
 → `benchmarks/results/*.json` → `viz/plots_*` and `scripts/report_*` → `docs/RESULTS.md`, `papers/`.

@@ -241,7 +241,8 @@ def test_app_package_has_no_literal_numeric_arrays_or_data_files():
 
 def test_server_and_analysis_layers_generate_no_random_numbers():
     """Randomness belongs to the labelled simulators only; the server, state and analysis layers never invent numbers."""
-    for name in ("server.py", "state.py", "analyses.py", "uploads.py", "__main__.py"):
+    routes = [f"routes/{p.name}" for p in sorted((APP / "routes").glob("*.py"))]
+    for name in ("server.py", "errors.py", "kernel.py", "state.py", "analyses.py", "uploads.py", "__main__.py", *routes):
         src = (APP / name).read_text()
         assert "default_rng" not in src and "np.random" not in src and "import random" not in src, name
 

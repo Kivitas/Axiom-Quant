@@ -27,7 +27,7 @@ import pandas as pd
 
 import axiom
 from axiom.app import branding, indicators, saves
-from axiom.app.analyses import CODE_VERSION, _date_index, _ser, _tab, clean, dataset_provenance
+from axiom.app.kernel import CODE_VERSION, clean, dataset_provenance, date_index, series_block, table_block
 from axiom.app.saves import SAVE_MARKER, _atomic_write, axiom_home, esc, md_block, md_text, safe_result
 from axiom.app.serialization import preview_rows
 from axiom.app.state import AppState, InsufficientDataError, InvalidInputError
@@ -337,7 +337,7 @@ def resample_dataset(state: AppState, body: Any) -> dict[str, Any]:
     if not isinstance(did, str):
         raise InvalidInputError("dataset_id (string) is required")
     ds = state.datasets.get(did)
-    dcol_s = _date_index(ds)
+    dcol_s = date_index(ds)
     if dcol_s is None:
         raise InvalidInputError("resampling needs a dataset with a date/time column (this one has none)")
     dname = str(dcol_s.name)
@@ -455,7 +455,7 @@ def compare(state: AppState, body: Any) -> dict[str, Any]:
         raise InvalidInputError("the first common value of a selected series is zero: cannot rebase to 100")
     idx = both.index
     lab = indicators.x_labels(idx)
-    series = [_ser(f"Percent change, rebased to 100 at {lab[0]}", {labels[k]: 100.0 * x[:, k] / x[0, k] for k in range(x.shape[1])},
+    series = [series_block(f"Percent change, rebased to 100 at {lab[0]}", {labels[k]: 100.0 * x[:, k] / x[0, k] for k in range(x.shape[1])},
                    dates=lab)]
     tables: list[dict[str, Any]] = []
     text = [f"{len(both)} common timestamps from {lab[0]} to {lab[-1]}; rows are matched on exact timestamps (nothing is interpolated)."]
@@ -481,10 +481,10 @@ def compare(state: AppState, body: Any) -> dict[str, Any]:
             rows.append([f"{labels[0]} vs {labels[k]}", beta, alpha, r2, float(s.mean()), float(s.std(ddof=1)), len(a)])
         else:
             rows.append([f"{labels[0]} vs {labels[k]}", None, None, None, None, None, len(a)])
-    series.append(_ser(f"Ratio (first / other) from {lab[0]}", ratio, dates=lab))
+    series.append(series_block(f"Ratio (first / other) from {lab[0]}", ratio, dates=lab))
     if spread:
-        series.append(_ser("Spread: A - beta x B (OLS beta)", spread, dates=lab))
-    tables.append(_tab("OLS hedge ratio (A on B, with intercept)", ["pair", "beta", "alpha (not in spread)", "R squared", "spread mean",
+        series.append(series_block("Spread: A - beta x B (OLS beta)", spread, dates=lab))
+    tables.append(table_block("OLS hedge ratio (A on B, with intercept)", ["pair", "beta", "alpha (not in spread)", "R squared", "spread mean",
                                                                      "spread std", "n"], rows,
                        "beta = cov(A, B) / var(B) over the whole common window (in sample). The spread is A - beta B. Because beta "
                        "uses the entire window it is descriptive, not a tradable signal; a stable-looking spread says nothing about "

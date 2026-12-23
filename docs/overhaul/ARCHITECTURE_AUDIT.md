@@ -199,3 +199,31 @@ or a JS framework are not justified by anything found here.
    ARCH-17 as files are touched.
 
 Gate for every step: ruff, non-slow tests, browser tests locally, golden outputs unchanged (or the change explained).
+
+## Resolution
+
+Status of each finding after the fix commits and the architecture refactor. The refactor was checked against golden
+output of the previous commit (every analysis and simulator, indicators, bundle, replay, saves, exports, route table on
+seeded uploads): identical once timestamps, ids and `code_version` are normalised. Contract: `tests/test_overhaul_arch.py`.
+
+| ID | Status | Notes |
+|---|---|---|
+| ARCH-01 | Fixed (earlier) | Package data declared; CI wheel job checks `GET /`. |
+| ARCH-02 | Fixed (earlier) | `core/paths.py`; data manifest shipped as package data. |
+| ARCH-03 | Fixed (earlier) | `decide` and `geometry` extras list what they import. |
+| ARCH-04 | Fixed (earlier) | `code_version` hashes all `axiom/**/*.py`, so it covers the files moved here. |
+| ARCH-05 | Fixed | `app/routes/` (one router per resource) and `app/errors.py`; `server.py` only assembles. |
+| ARCH-06 | Fixed, smaller than proposed | One module, `app/kernel.py` (not a `framework/` package); shared helpers have public names. `simlab_pairs` still imports two pairs-specific private helpers from `analyses_pairs`, and `extras` still uses `saves._atomic_write`. |
+| ARCH-07 | Fixed | No cycle in `axiom.app`; both `_PackDict` copies replaced by `kernel.load_packs` (plain dicts, built at import). |
+| ARCH-08 | Not fixed (deliberate) | Prices are bit-equal inside the domain, but at `T = 0`, `sigma = 0` and non-finite input the app returns NaN while `pricing.bs` returns intrinsic value or raises; theta also differs in the last bits. Both kept; a test pins this. |
+| ARCH-09 | Partly fixed | Merged: Bernoulli (`core/special.py`), the two app Wilson copies (`core/stats.py`), `_check_kind`, `_s`/`_ser2`. Kept: drawdown episodes (different inputs, units and rules); the three benchmark Wilson copies (two clip to [0, 1], and recorded results must not move); Vasicek/CIR wrappers (different models, only the shape repeats). |
+| ARCH-10 | Not fixed | Benchmark and report scaffolding: out of scope; changing it needs the reports regenerated and compared. |
+| ARCH-11 | Fixed (earlier) | Dataset count and size caps with an explicit error. |
+| ARCH-12 | Partly fixed (earlier) | Concurrency slots and size budgets (`limits.py`). No job queue, timeout or cancellation. |
+| ARCH-13 | Fixed (earlier) | CI has wheel and browser jobs. |
+| ARCH-14 | Not fixed | `analyses.py` and `simlab.py` shrank with the kernel extraction; the portfolio, structure, volatility, pairs, `fisher.py` and `kalman.py` modules are still large. Split when next changed. |
+| ARCH-15 | Not fixed | Repository weight: figures and results are recorded research output; history is not rewritten. |
+| ARCH-16 | Fixed | `Provider.use_credentials(key, secret)` replaces overwriting private methods (a method rather than constructor arguments, so injected provider factories are unchanged). Batch fetch still reads the resolvers to redact errors. |
+| ARCH-17 | Partly fixed | `axiom-app` script; version read from `axiom.__version__`. `matplotlib` stays a base dependency (moving it breaks installs; do it at a minor release). No `py.typed`: annotations are not type-checked. |
+
+The dead-code candidates were left in place: they may be public API.

@@ -35,7 +35,7 @@ import numpy as np
 import pandas as pd
 from numpy.lib.stride_tricks import sliding_window_view
 
-from axiom.app.analyses import P, Resolved, _date_index, _require_any_data, numeric_columns, validate_params
+from axiom.app.kernel import P, Resolved, date_index, numeric_columns, require_any_data, validate_params
 from axiom.app.state import AppState, InvalidInputError
 
 NAN = float("nan")
@@ -321,7 +321,7 @@ def load_bars(state: AppState, body: dict[str, Any]) -> Resolved:
     The close column is ``body['column']`` if given, else a column named 'close', else the only numeric column. Open/high/low/
     volume are used only when the close column is named 'close' and columns with those exact (case-insensitive) names exist.
     """
-    _require_any_data(state)
+    require_any_data(state)
     did = body.get("dataset_id")
     if not isinstance(did, str):
         raise InvalidInputError("dataset_id (string) is required")
@@ -346,7 +346,7 @@ def load_bars(state: AppState, body: dict[str, Any]) -> Resolved:
             if k in lower:
                 data[k] = ds.data[lower[k]].to_numpy(dtype=float)
     notes.append(f"price column {col!r}; other columns used: {sorted(k for k in data if k != 'close') or 'none'}")
-    d = _date_index(ds)
+    d = date_index(ds)
     if d is not None:
         if d.duplicated().any() or d.isna().any():
             raise InvalidInputError("the dataset has duplicate or missing dates; fix them before use")

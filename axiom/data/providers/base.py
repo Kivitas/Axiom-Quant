@@ -266,6 +266,15 @@ class Provider(ABC):
     def __init__(self, client: "httpx.Client | None" = None, timeout: float = 30.0):
         self._client = client
         self._timeout = timeout
+        self._session_key: str | None = None
+        self._session_secret: str | None = None
+
+    def use_credentials(self, key: str | None = None, secret: str | None = None) -> None:
+        """Use these instead of the environment / keyring for this instance. Never logged or included in ``repr``."""
+        if key:
+            self._session_key = key
+        if secret:
+            self._session_secret = secret
 
     def __repr__(self) -> str:
         return f"<{type(self).__name__} name={self.name!r} env_var={self.env_var!r}>"
@@ -283,6 +292,8 @@ class Provider(ABC):
         return val
 
     def _resolve_key(self) -> str:
+        if self._session_key:
+            return self._session_key
         key = self._lookup_env_keyring(self.env_var)
         if not key:
             raise MissingApiKeyError(
@@ -294,6 +305,8 @@ class Provider(ABC):
     def _resolve_secret(self) -> str | None:
         if not self.env_var_secondary:
             return None
+        if self._session_secret:
+            return self._session_secret
         sec = self._lookup_env_keyring(self.env_var_secondary)
         if not sec:
             raise MissingApiKeyError(

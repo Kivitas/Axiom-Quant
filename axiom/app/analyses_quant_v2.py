@@ -11,17 +11,17 @@ from typing import Any
 import numpy as np
 from scipy.stats import norm
 
-from axiom.app.analyses import (
+from axiom.app.kernel import (
     Analysis,
     P,
     Resolved,
-    _iso,
-    _kv,
-    _need,
-    _ser,
-    _tab,
+    iso_dates,
+    kv_block,
+    need_rows,
     prep_panel,
     prep_series,
+    series_block,
+    table_block,
 )
 from axiom.app.state import InvalidInputError
 from axiom.econometrics import cointegration as coint
@@ -46,8 +46,8 @@ def _raw_series(res: Resolved, min_rows: int) -> tuple[np.ndarray, list[str] | N
     notes.append("values used as given (no return transformation)")
     vals = arr[ok]
     idx = res.frame.index[ok]
-    _need(len(vals), min_rows, "usable observations")
-    return vals, _iso(idx), notes
+    need_rows(len(vals), min_rows, "usable observations")
+    return vals, iso_dates(idx), notes
 
 
 def _raw_panel(res: Resolved, min_rows: int, max_cols: int | None = None) -> tuple[np.ndarray, list[str], list[str] | None, list[str]]:
@@ -65,13 +65,13 @@ def _raw_panel(res: Resolved, min_rows: int, max_cols: int | None = None) -> tup
     notes.append("values used as given (no return transformation)")
     vals = arr[ok]
     idx = f.index[ok]
-    _need(len(vals), min_rows, "usable aligned rows")
-    return vals, list(res.names), _iso(idx), notes
+    need_rows(len(vals), min_rows, "usable aligned rows")
+    return vals, list(res.names), iso_dates(idx), notes
 
 
 def _ret_series(res: Resolved, kind: str, min_rows: int) -> tuple[np.ndarray, list[str] | None, list[str]]:
     pr = prep_series(res, "price" if kind == "price" else "return")
-    _need(len(pr.values), min_rows, "usable return observations")
+    need_rows(len(pr.values), min_rows, "usable return observations")
     return pr.values, pr.index, pr.notes
 
 
@@ -79,7 +79,7 @@ def _ret_panel(res: Resolved, kind: str, min_rows: int, max_cols: int | None = N
     if max_cols is not None and res.frame.shape[1] > max_cols:
         raise InvalidInputError(f"too many columns ({res.frame.shape[1]}); maximum supported is {max_cols}")
     pr = prep_panel(res, "price" if kind == "price" else "return")
-    _need(len(pr.values), min_rows, "usable aligned rows")
+    need_rows(len(pr.values), min_rows, "usable aligned rows")
     return pr.values, pr.names, pr.index, pr.notes
 
 
@@ -104,7 +104,7 @@ def _run_johansen_vecm(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     except (ValueError, RuntimeError) as exc:
         raise InvalidInputError(str(exc)) from None
     tables = [
-        _kv("Johansen Summary", {
+        kv_block("Johansen Summary", {
             "variables": ", ".join(names),
             "nobs": joh.nobs,
             "k_ar_diff": k_ar,
@@ -112,7 +112,7 @@ def _run_johansen_vecm(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
             "rank_trace_5pct": joh.rank_trace_5pct,
             "rank_max_eig_5pct": joh.rank_max_eig_5pct,
         }),
-        _tab("Rank Tests (5% Osterwald-Lenum CVs)",
+        table_block("Rank Tests (5% Osterwald-Lenum CVs)",
              ["r (H0: rank<=r)", "eigenvalue", "trace_stat", "trace_cv_95", "max_eig_stat", "max_eig_cv_95"],
              [[r, float(joh.eigenvalues[r]), float(joh.trace_stats[r]), float(joh.trace_cv_95[r]),
                float(joh.max_eig_stats[r]), float(joh.max_eig_cv_95[r])] for r in range(n)]),
@@ -125,15 +125,15 @@ def _run_johansen_vecm(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
             vecm = coint.fit_vecm(Y, rank=rank, k_ar_diff=k_ar, det_order=det)
         except (ValueError, RuntimeError) as exc:
             raise InvalidInputError(str(exc)) from None
-        tables.append(_tab(f"VECM Cointegrating Vectors beta (rank={rank})",
+        tables.append(table_block(f"VECM Cointegrating Vectors beta (rank={rank})",
                            ["variable", *[f"ec_{j + 1}" for j in range(rank)]],
                            [[names[i], *[float(vecm.beta[i, j]) for j in range(rank)]] for i in range(n)]))
-        tables.append(_tab(f"VECM Adjustment Speeds alpha (rank={rank})",
+        tables.append(table_block(f"VECM Adjustment Speeds alpha (rank={rank})",
                            ["variable", *[f"ec_{j + 1}" for j in range(rank)]],
                            [[names[i], *[float(vecm.alpha[i, j]) for j in range(rank)]] for i in range(n)]))
     if n == 2:
         eg = coint.engle_granger(Y[:, 0], Y[:, 1])
-        tables.append(_kv("Engle-Granger Cross-Check", {
+        tables.append(kv_block("Engle-Granger Cross-Check", {
             "adf_stat": eg.adf_stat,
             "cv_5pct": eg.critical_values["5%"],
             "reject_5pct": eg.reject_5pct,
@@ -162,7 +162,7 @@ def _run_factor_grs_fmb(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     except (ValueError, RuntimeError) as exc:
         raise InvalidInputError(str(exc)) from None
     tables = [
-        _tab("Time-Series Factor Regressions",
+        table_block("Time-Series Factor Regressions",
              ["asset", "alpha", "alpha_se_hac", "alpha_t", "alpha_p", "r2", "adj_r2", *[f"beta_{f}" for f in f_names]],
              [[a_names[i], float(reg.alphas[i]), float(reg.alpha_se[i]), float(reg.alpha_t[i]),
                float(reg.alpha_p[i]), float(reg.r2[i]), float(reg.adj_r2[i]),
@@ -170,7 +170,7 @@ def _run_factor_grs_fmb(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     ]
     if rets.shape[0] > R_assets.shape[1] + nf:
         grs = fac.grs_test(R_assets, F)
-        tables.append(_kv("Gibbons-Ross-Shanken (1989) Joint Alpha Test", {
+        tables.append(kv_block("Gibbons-Ross-Shanken (1989) Joint Alpha Test", {
             "f_stat": grs.f_stat,
             "p_value": grs.p_value,
             "df1": grs.df1,
@@ -181,7 +181,7 @@ def _run_factor_grs_fmb(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     if R_assets.shape[1] > nf + (1 if p["include_intercept"] else 0):
         fm = fac.fama_macbeth(R_assets, F, include_intercept=bool(p["include_intercept"]), hac_lags=int(p["hac_lags"]))
         labels = (["intercept"] if p["include_intercept"] else []) + f_names
-        tables.append(_tab("Fama-MacBeth (1973) + Shanken (1992) Cross-Section",
+        tables.append(table_block("Fama-MacBeth (1973) + Shanken (1992) Cross-Section",
                            ["factor", "lambda", "se_fm", "se_shanken", "t_shanken", "p_shanken"],
                            [[labels[j], float(fm.lambdas[j]), float(fm.se_fm[j]), float(fm.se_shanken[j]),
                              float(fm.t_shanken[j]), float(fm.p_shanken[j])] for j in range(len(labels))]))
@@ -214,7 +214,7 @@ def _run_har_rv(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     origin_end = origin_start + len(fit.fitted)
     x_tail = dates[origin_start:origin_end] if dates is not None and len(dates) >= origin_end else None
     tables = [
-        _kv("HAR-RV Summary", {
+        kv_block("HAR-RV Summary", {
             "horizon_h": h,
             "log_space": log_sp,
             "nobs": fit.nobs,
@@ -222,13 +222,13 @@ def _run_har_rv(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
             "qlike": fit.qlike,
             "next_forecast_variance_space": fit.next_forecast,
         }),
-        _tab("HAR-RV Coefficients (Newey-West HAC)",
+        table_block("HAR-RV Coefficients (Newey-West HAC)",
              ["term", "coef", "se_hac", "t_stat", "p_value"],
              [[param_names[j], float(fit.params[j]), float(fit.se[j]), float(fit.t_stats[j]), float(fit.p_values[j])]
               for j in range(len(param_names))]),
     ]
     stitle = "HAR-RV log(RV) Fitted vs Actual (origin dates)" if log_sp else "HAR-RV Fitted vs Actual (origin dates)"
-    series = [_ser(stitle, {"fitted": fit.fitted, "actual": fit.fitted + fit.residuals}, dates=x_tail)]
+    series = [series_block(stitle, {"fitted": fit.fitted, "actual": fit.fitted + fit.residuals}, dates=x_tail)]
     unit_note = "In log_space=True, fitted/actual series are in log(RV) space while next_forecast_variance_space is exponentiated back to variance space." if log_sp else "Fitted, actual, and next_forecast are in realized-variance space."
     return {"tables": tables, "series": series, "text": ["Corsi (2009) HAR-RV fit.", unit_note, *notes]}
 
@@ -247,7 +247,7 @@ def _run_dcc_garch(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         for j in range(i + 1, rets.shape[1]):
             cols[f"{names[i]}_{names[j]}"] = fit.corr_t[:, i, j]
     tables = [
-        _kv("DCC-GARCH(1,1) Summary", {
+        kv_block("DCC-GARCH(1,1) Summary", {
             "assets": ", ".join(names),
             "dcc_a": fit.a,
             "dcc_b": fit.b,
@@ -255,11 +255,11 @@ def _run_dcc_garch(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
             "loglik_corr_stage": fit.loglik,
             "converged": fit.success,
         }),
-        _tab("Unconditional Standardized Residual Correlation (Qbar)",
+        table_block("Unconditional Standardized Residual Correlation (Qbar)",
              ["asset", *names],
              [[names[i], *[float(fit.Qbar[i, j]) for j in range(len(names))]] for i in range(len(names))]),
     ]
-    series = [_ser("Dynamic Conditional Correlations", cols, dates=dates)]
+    series = [series_block("Dynamic Conditional Correlations", cols, dates=dates)]
     return {"tables": tables, "series": series, "text": ["Engle (2002) two-step QML DCC-GARCH(1,1).", *notes]}
 
 
@@ -291,7 +291,7 @@ def _run_iv_gmm(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     except (ValueError, RuntimeError) as exc:
         raise InvalidInputError(str(exc)) from None
     tables = [
-        _kv("IV / GMM Summary", {
+        kv_block("IV / GMM Summary", {
             "method": out.method,
             "cov_type": cov_t,
             "nobs": out.nobs,
@@ -302,7 +302,7 @@ def _run_iv_gmm(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
             "dwh_stat": out.dwh_stat,
             "dwh_p": out.dwh_p,
         }),
-        _tab("Estimated Parameters",
+        table_block("Estimated Parameters",
              ["regressor", "coef", "se", "t_stat", "p_value"],
              [[x_names[j], float(out.params[j]), float(out.se[j]), float(out.t_stats[j]), float(out.p_values[j])]
               for j in range(len(x_names))]),
@@ -326,19 +326,19 @@ def _run_macro_rules(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
             raise InvalidInputError(str(exc)) from None
         pnames = ["const", *names[1:]]
         tables = [
-            _kv("Probit Summary", {
+            kv_block("Probit Summary", {
                 "converged": pr.converged,
                 "mcfadden_r2": pr.mcfadden_r2,
                 "brier_score": pr.brier_score,
                 "roc_auc": pr.roc_auc,
                 "loglik": pr.loglik,
             }),
-            _tab("Probit Coefficients",
+            table_block("Probit Coefficients",
                  ["term", "coef", "se", "z_stat", "p_value", "avg_marginal_effect"],
                  [[pnames[j], float(pr.params[j]), float(pr.se[j]), float(pr.z_stats[j]),
                    float(pr.p_values[j]), float(pr.avg_marginal_effects[j])] for j in range(len(pnames))]),
         ]
-        series = [_ser("Predicted Recession Probability", {"prob": pr.pred_probs}, dates=dates)]
+        series = [series_block("Predicted Recession Probability", {"prob": pr.pred_probs}, dates=dates)]
         return {"tables": tables, "series": series, "text": ["Binary probit MLE.", *notes]}
     if mode == "taylor":
         if arr.shape[1] < 3:
@@ -347,14 +347,14 @@ def _run_macro_rules(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
             tr = rec.estimate_taylor_rule(arr[:, 0], arr[:, 1], arr[:, 2], inertial=bool(p["inertial"]))
         except (ValueError, RuntimeError) as exc:
             raise InvalidInputError(str(exc)) from None
-        return {"tables": [_kv("Taylor Rule Estimate", tr)], "series": [], "text": ["OLS Taylor rule.", *notes]}
+        return {"tables": [kv_block("Taylor Rule Estimate", tr)], "series": [], "text": ["OLS Taylor rule.", *notes]}
     if arr.shape[1] < 2:
         raise InvalidInputError("okun mode requires 2 columns: [delta_unemployment, gdp_growth]")
     try:
         ok = rec.estimate_okuns_law(arr[:, 0], arr[:, 1])
     except (ValueError, RuntimeError) as exc:
         raise InvalidInputError(str(exc)) from None
-    return {"tables": [_kv("Okun's Law Estimate", ok)], "series": [], "text": ["Difference-form Okun's law.", *notes]}
+    return {"tables": [kv_block("Okun's Law Estimate", ok)], "series": [], "text": ["Difference-form Okun's law.", *notes]}
 
 
 # ------------------------------------------------------------------------ Coherent / Spectral Risk & Kelly
@@ -379,15 +379,15 @@ def _run_coherent_risk(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     sd_ann = float(np.std(rs, ddof=1) * np.sqrt(ppy))
     kelly = crd.fractional_kelly(mu_ann, max(sd_ann, 1e-8), fraction=float(p["kelly_fraction"]), rf=float(p["rf_annual"]))
     tables = [
-        _kv("Tail & Spectral Risk Measures", {
+        kv_block("Tail & Spectral Risk Measures", {
             "alpha": alpha,
             "gaussian_var_loss": gauss_var,
             "cornish_fisher_var_loss": cf_var,
             "exponential_spectral_risk": sr_val,
             "spectral_gamma": gamma,
         }),
-        _kv("Coherence Axiom Checks (Acerbi 2002)", axioms),
-        _kv("Fractional Kelly Sizing (Annualized)", kelly),
+        kv_block("Coherence Axiom Checks (Acerbi 2002)", axioms),
+        kv_block("Fractional Kelly Sizing (Annualized)", kelly),
     ]
     return {"tables": tables, "series": [], "text": ["Coherent/spectral risk measures and fractional Kelly bounds.", *notes]}
 
@@ -412,7 +412,7 @@ def _run_cdar_portfolio(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     # Uncompounded cumulative return matches Chekhlov-Uryasev-Zabarankin (2005) drawdown definition directly
     cum_uncomp = 1.0 + np.cumsum(pr)
     tables = [
-        _kv("Minimum-CDaR Portfolio Summary", {
+        kv_block("Minimum-CDaR Portfolio Summary", {
             "alpha": float(p["alpha"]),
             "cdar_uncompounded": opt["cdar"],
             "dar_uncompounded": opt["dar"],
@@ -420,11 +420,11 @@ def _run_cdar_portfolio(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
             "ann_return": float(np.mean(pr) * ppy),
             "ann_vol": float(np.std(pr, ddof=1) * np.sqrt(ppy)),
         }),
-        _tab("Optimal Weights", ["asset", "weight"], [[names[i], float(w[i])] for i in range(len(names))]),
+        table_block("Optimal Weights", ["asset", "weight"], [[names[i], float(w[i])] for i in range(len(names))]),
     ]
     series = [
-        _ser("CDaR Portfolio Cumulative Return (uncompounded)", {"equity_uncompounded": cum_uncomp}, dates=dates),
-        _ser("CDaR Portfolio Drawdown (uncompounded)", {"drawdown_uncompounded": opt["drawdowns"]}, dates=dates),
+        series_block("CDaR Portfolio Cumulative Return (uncompounded)", {"equity_uncompounded": cum_uncomp}, dates=dates),
+        series_block("CDaR Portfolio Drawdown (uncompounded)", {"drawdown_uncompounded": opt["drawdowns"]}, dates=dates),
     ]
     return {"tables": tables, "series": series, "text": ["Chekhlov-Uryasev-Zabarankin (2005) sparse CDaR LP (uncompounded equity & drawdown).", *notes]}
 

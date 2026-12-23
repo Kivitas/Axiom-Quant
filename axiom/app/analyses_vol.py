@@ -1,7 +1,6 @@
 """Volatility analysis pack: realised-volatility estimators from OHLC and option-chain analytics from a user-uploaded chain.
 
-Auto-discovered by ``axiom.app.analyses`` (exposes ``ANALYSES_EXT``).  Import ``axiom.app.analyses`` first; importing this module
-on its own first would run the discovery before ``ANALYSES_EXT`` exists.
+Auto-discovered by ``axiom.app.analyses`` (exposes ``ANALYSES_EXT``).
 
 Data policy (docs/APP_DATA_POLICY.md): nothing here is data.  Every number is computed from the dataset the user fetched or
 uploaded (OHLC bars, or an option chain) and from parameters the user typed.  Missing values stay missing; rows that cannot be
@@ -77,7 +76,7 @@ import pandas as pd
 from scipy.optimize import brentq, least_squares
 from scipy.special import ndtr
 
-from axiom.app.analyses import PERIODS, Analysis, P, Resolved, _iso, _kv, _need, _ser, _tab
+from axiom.app.kernel import PERIODS, Analysis, P, Resolved, iso_dates, kv_block, need_rows, series_block, table_block
 from axiom.app.state import InsufficientDataError, InvalidInputError
 
 LN2 = math.log(2.0)
@@ -204,7 +203,7 @@ def _bars(res: Resolved) -> tuple[Terms, pd.Index, list[str], dict[str, np.ndarr
 def _x(idx: pd.Index, sel: np.ndarray | None = None) -> dict[str, Any]:
     ii = idx if sel is None else idx[sel]
     if isinstance(idx, pd.DatetimeIndex):
-        return {"dates": _iso(ii)}
+        return {"dates": iso_dates(ii)}
     return {"x": [int(v) for v in range(len(ii))] if sel is None else [int(v) for v in np.flatnonzero(sel)], "x_label": "bar"}
 
 
@@ -224,9 +223,9 @@ def _parse_ints(text: str, name: str, lo: int, hi: int, max_n: int = 20) -> list
 
 def a_rv_estimators(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     t, idx, notes, _ = _bars(res)
-    _need(len(t.cc) - 1, 20, "realised-volatility estimators")
+    need_rows(len(t.cc) - 1, 20, "realised-volatility estimators")
     ppy, w = p["periods_per_year"], p["window"]
-    _need(len(t.cc) - 1, w + 1, "rolling realised volatility")
+    need_rows(len(t.cc) - 1, w + 1, "rolling realised volatility")
     cc_vol = float(_ann(estimator_variance(t, "close_to_close"), ppy))
     rows, roll = [], {}
     for k in ESTIMATORS:
@@ -236,12 +235,12 @@ def a_rv_estimators(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     last = {k: float(v[-1]) for k, v in roll.items()}
     return {
         "tables": [
-            _tab("Full-sample annualised volatility by estimator", ["estimator", "annualised vol", "ratio to close-to-close",
+            table_block("Full-sample annualised volatility by estimator", ["estimator", "annualised vol", "ratio to close-to-close",
                                                                     "what it assumes"], rows,
                  f"{len(t.cc) - 1} return observations; annualised with sqrt({ppy})"),
-            _kv(f"Latest rolling volatility (window {w} bars)", last),
+            kv_block(f"Latest rolling volatility (window {w} bars)", last),
         ],
-        "series": [_ser(f"Rolling annualised volatility (window {w})", {k: v for k, v in roll.items()}, **_x(idx))],
+        "series": [series_block(f"Rolling annualised volatility (window {w})", {k: v for k, v in roll.items()}, **_x(idx))],
         "text": notes + [RV_ASSUMPTIONS],
     }
 
@@ -250,7 +249,7 @@ def a_rv_cone(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     t, idx, notes, _ = _bars(res)
     ppy, est = p["periods_per_year"], p["estimator"]
     n = len(t.cc) - 1
-    _need(n, 40, "volatility cone")
+    need_rows(n, 40, "volatility cone")
     horizons = _parse_ints(p["horizons"], "horizons", 2, 5000)
     bands = [float(s) for s in p["bands"].split(",") if s.strip()]
     if not bands or any(not 0 < b < 100 for b in bands):
@@ -289,13 +288,13 @@ def a_rv_cone(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         text.append(f"horizons skipped (fewer than {p['min_windows']} windows): {skipped}")
     return {
         "tables": [
-            _tab("Volatility cone (annualised)", cols, rows),
-            _tab("Term structure of realised volatility (latest window)", ["horizon (bars)", "annualised vol",
+            table_block("Volatility cone (annualised)", cols, rows),
+            table_block("Term structure of realised volatility (latest window)", ["horizon (bars)", "annualised vol",
                                                                           "ratio to longest horizon"],
                  [[h, v, v / longest if longest > 0 else None] for h, v in term]),
         ],
-        "series": [_ser("Volatility cone", cone, x=used, x_label="horizon (bars)"),
-                   _ser("Term structure of realised volatility", {"latest": [v for _, v in term]}, x=used, x_label="horizon (bars)")],
+        "series": [series_block("Volatility cone", cone, x=used, x_label="horizon (bars)"),
+                   series_block("Term structure of realised volatility", {"latest": [v for _, v in term]}, x=used, x_label="horizon (bars)")],
         "text": text,
     }
 
@@ -319,7 +318,7 @@ def vol_of_vol(rv: np.ndarray, w: int, ppy: float) -> dict[str, Any]:
 def a_rv_volofvol(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     t, idx, notes, _ = _bars(res)
     ppy, est, w = p["periods_per_year"], p["estimator"], p["window"]
-    _need(len(t.cc) - 1, 6 * w, "vol-of-vol (six non-overlapping windows)")
+    need_rows(len(t.cc) - 1, 6 * w, "vol-of-vol (six non-overlapping windows)")
     rv = _ann(rolling_variance(t, est, w), ppy)
     vv = vol_of_vol(rv, w, ppy)
     lnrv = np.log(np.where(np.isfinite(rv) & (rv > 0), rv, np.nan))
@@ -339,9 +338,9 @@ def a_rv_volofvol(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     else:
         note += " The floor is not subtracted for range-based estimators (their noise is smaller and not in closed form here)."
     return {
-        "tables": [_kv("Vol-of-vol of realised volatility", tab, note)],
-        "series": [_ser(f"Rolling annualised volatility ({est}, window {w})", {est: rv}, **_x(idx)),
-                   _ser("ln change of rolling volatility over one window", {"d ln vol": dlog}, **_x(idx))],
+        "tables": [kv_block("Vol-of-vol of realised volatility", tab, note)],
+        "series": [series_block(f"Rolling annualised volatility ({est}, window {w})", {est: rv}, **_x(idx)),
+                   series_block("ln change of rolling volatility over one window", {"d ln vol": dlog}, **_x(idx))],
         "text": notes + [f"estimator: {est} ({EST_NOTES[est]})", note,
                          "Vol-of-vol here is a statistic of the realised-volatility series (non-overlapping windows), not a "
                          "fitted stochastic-volatility parameter; it is biased upward by the noise floor.", RV_ASSUMPTIONS],
@@ -351,7 +350,7 @@ def a_rv_volofvol(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
 def a_rv_regimes(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     t, idx, notes, _ = _bars(res)
     ppy, est, w = p["periods_per_year"], p["estimator"], p["window"]
-    _need(len(t.cc) - 1, 4 * w, "volatility regimes")
+    need_rows(len(t.cc) - 1, 4 * w, "volatility regimes")
     if not 0 < p["low_q"] < p["high_q"] < 1:
         raise InvalidInputError("need 0 < low_q < high_q < 1")
     rv = _ann(rolling_variance(t, est, w), ppy)
@@ -378,14 +377,14 @@ def a_rv_regimes(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     prob = np.divide(trans, rs, out=np.full_like(trans, np.nan), where=rs > 0)
     return {
         "tables": [
-            _tab("Volatility regimes", ["regime", "bars", "share of time", "mean vol", "median vol", "mean close-to-close return "
+            table_block("Volatility regimes", ["regime", "bars", "share of time", "mean vol", "median vol", "mean close-to-close return "
                                         "(annualised)", "episodes", "mean episode length (bars)"], rows,
                  f"thresholds: low <= {lo:.6g} (quantile {p['low_q']}), high >= {hi:.6g} (quantile {p['high_q']})"),
-            _tab("One-bar regime transition frequencies", ["from \\ to"] + names,
+            table_block("One-bar regime transition frequencies", ["from \\ to"] + names,
                  [[names[i]] + [None if not np.isfinite(prob[i, j]) else float(prob[i, j]) for j in range(3)] for i in range(3)]),
         ],
-        "series": [_ser(f"Rolling volatility ({est}, window {w})", {est: rv}, **_x(idx)),
-                   _ser("Regime (0 low, 1 mid, 2 high; missing before the first full window)",
+        "series": [series_block(f"Rolling volatility ({est}, window {w})", {est: rv}, **_x(idx)),
+                   series_block("Regime (0 low, 1 mid, 2 high; missing before the first full window)",
                         {"regime": np.where(reg >= 0, reg, np.nan)}, **_x(idx))],
         "text": notes + [
             f"estimator: {est} ({EST_NOTES[est]}), window {w} bars; regimes are in-sample QUANTILE bands of the rolling volatility.",
@@ -651,7 +650,7 @@ def with_iv(prep: Prepared) -> pd.DataFrame:
 
 def _reject_table(rejects: list[list[Any]]) -> dict[str, Any]:
     rows = sorted(rejects, key=lambda r: r[0])
-    return _tab("Refused quotes (no value is invented for these)", ["row", "expiry", "strike", "type", "reason"], rows[:MAX_ROWS],
+    return table_block("Refused quotes (no value is invented for these)", ["row", "expiry", "strike", "type", "reason"], rows[:MAX_ROWS],
                 f"{len(rows)} quotes refused" + (f" (first {MAX_ROWS} shown)" if len(rows) > MAX_ROWS else ""))
 
 
@@ -684,7 +683,7 @@ def a_chain_iv(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     smile_series, term_rows = [], []
     for lab, g in otm.groupby("expiry", sort=False):
         g = g.sort_values("K")
-        smile_series.append(_ser(f"Smile (out-of-the-money quotes) expiry {lab}", {"implied vol": g["iv"].to_numpy(),
+        smile_series.append(series_block(f"Smile (out-of-the-money quotes) expiry {lab}", {"implied vol": g["iv"].to_numpy(),
                                                                                    "log-moneyness ln(K/F)": g["k"].to_numpy()},
                                  x=g["K"].to_numpy(), x_label="strike"))
         a = atm_vol(g["k"].to_numpy(), g["iv"].to_numpy())
@@ -694,14 +693,14 @@ def a_chain_iv(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     ok_term = [r for r in term_rows if r[4] is not None]
     series = smile_series
     if ok_term:
-        series = series + [_ser("ATM implied vol term structure", {"ATM implied vol": [r[4] for r in ok_term],
+        series = series + [series_block("ATM implied vol term structure", {"ATM implied vol": [r[4] for r in ok_term],
                                                                    "ATM total variance": [r[5] for r in ok_term]},
                                 x=[r[1] for r in ok_term], x_label="T (years)")]
     return {
         "tables": [
-            _tab("Implied volatilities", ["expiry", "T (years)", "strike", "type", "price used", "implied vol", "ln(K/F)"], rows[:MAX_ROWS],
+            table_block("Implied volatilities", ["expiry", "T (years)", "strike", "type", "price used", "implied vol", "ln(K/F)"], rows[:MAX_ROWS],
                  f"{len(rows)} inverted quotes" + (f" (first {MAX_ROWS} shown)" if len(rows) > MAX_ROWS else "")),
-            _tab("ATM term structure (OTM smile linearly interpolated in ln(K/F) at 0)",
+            table_block("ATM term structure (OTM smile linearly interpolated in ln(K/F) at 0)",
                  ["expiry", "T (years)", "forward F", "OTM quotes", "ATM implied vol", "ATM total variance", "note"], term_rows),
             _reject_table(prep.rejects),
         ],
@@ -749,11 +748,11 @@ def a_chain_parity(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
                              float(-math.log(b0) / T) if b0 > 0 else None, r0])
     return {
         "tables": [
-            _tab("Put-call parity by strike", ["expiry", "strike", "call", "put", "S e^-qT - K e^-rT", "C - P - parity",
+            table_block("Put-call parity by strike", ["expiry", "strike", "call", "put", "S e^-qT - K e^-rT", "C - P - parity",
                                               "bid-ask lower bound (Cbid - Pask)", "upper bound (Cask - Pbid)",
                                               "distance outside bounds (or |C-P-parity|)", "violation"], rows[:MAX_ROWS],
                  f"{viol} of {len(rows)} strikes violate parity beyond the tolerance {p['parity_tol']:g} x spot"),
-            _tab("Parity regression per expiry: C - P = A - B K (needs >= 3 strikes)",
+            table_block("Parity regression per expiry: C - P = A - B K (needs >= 3 strikes)",
                  ["expiry", "strikes", "A fitted", "S e^-qT assumed", "B fitted", "e^-rT assumed", "implied r from B", "assumed r"], reg_rows),
             _reject_table(prep.rejects),
         ],
@@ -777,7 +776,7 @@ def a_chain_greeks(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     cols = ["delta", "gamma", "vega", "theta", "rho", "vanna", "volga"]
     rows = [[r.expiry, r.K, "call" if r.cp > 0 else "put", r.iv] + [getattr(r, c) for c in cols] for r in d.itertuples()]
     return {
-        "tables": [_tab("Black-Scholes Greeks at each quote's implied vol",
+        "tables": [table_block("Black-Scholes Greeks at each quote's implied vol",
                         ["expiry", "strike", "type", "implied vol"] + cols, rows[:MAX_ROWS],
                         f"{len(rows)} rows. Units: delta per 1 of spot; gamma per 1 of spot^2; vega per 1.00 (=100 vol points) of vol; "
                         "theta per year of calendar time (dV/dt); rho per 1.00 of rate; vanna = d delta / d vol; volga = d vega / d vol."),
@@ -951,9 +950,9 @@ def a_chain_svi(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         bf_rows.append([s.label, c["min_g"], c["k_at_min"], c["n_bad_inside"], c["inside"], c["n_bad_wing"], c["wing"],
                         "VIOLATION" if (c["n_bad_inside"] or c["n_bad_wing"] or f["min_w"] < 0) else "pass"])
         grid = np.linspace(s.k.min() - p["extension"], s.k.max() + p["extension"], 60)
-        series.append(_ser(f"SVI fit vs market, expiry {s.label}",
+        series.append(series_block(f"SVI fit vs market, expiry {s.label}",
                            {"fitted implied vol": np.sqrt(np.maximum(svi_w(grid, *s.par()), 0) / s.T)}, x=grid, x_label="ln(K/F)"))
-        series.append(_ser(f"Market OTM implied vols, expiry {s.label}", {"market implied vol": s.iv}, x=s.k, x_label="ln(K/F)"))
+        series.append(series_block(f"Market OTM implied vols, expiry {s.label}", {"market implied vol": s.iv}, x=s.k, x_label="ln(K/F)"))
     cal_rows = []
     for a, b in zip(sl[:-1], sl[1:]):
         c = calendar_check(a, b, p["extension"], p["n_grid"])
@@ -963,15 +962,15 @@ def a_chain_svi(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     nc = sum(1 for r in cal_rows if r[-1] == "VIOLATION")
     return {
         "tables": [
-            _tab("Raw SVI parameters per expiry (total variance w = a + b(rho(k-m) + sqrt((k-m)^2 + s^2)), k = ln(K/F))",
+            table_block("Raw SVI parameters per expiry (total variance w = a + b(rho(k-m) + sqrt((k-m)^2 + s^2)), k = ln(K/F))",
                  ["expiry", "T", "points", "a", "b", "rho", "m", "s", "RMSE (total variance)", "RMSE (implied vol)", "min w",
                   "Lee wing bound b(1+|rho|) <= 4/T"], fit_rows),
-            _tab("Butterfly (density) check, Gatheral-Jacquier g(k) >= 0", ["expiry", "min g", "k at min", "violating points in data range",
+            table_block("Butterfly (density) check, Gatheral-Jacquier g(k) >= 0", ["expiry", "min g", "k at min", "violating points in data range",
                                                                             "grid points in data range", "violating points in wings",
                                                                             "grid points in wings", "status"], bf_rows),
-            _tab("Calendar-spread check, w(k, T_j) >= w(k, T_i) for consecutive expiries",
+            table_block("Calendar-spread check, w(k, T_j) >= w(k, T_i) for consecutive expiries",
                  ["earlier expiry", "later expiry", "grid points", "violations", "worst w(T_j)-w(T_i)", "k at worst", "status"], cal_rows),
-            _tab("Expiries not fitted", ["expiry", "reason"], skipped),
+            table_block("Expiries not fitted", ["expiry", "reason"], skipped),
             _reject_table(prep.rejects),
         ],
         "series": series,
@@ -1038,17 +1037,17 @@ def a_chain_localvol(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         for kk, KK, lv, iv, why in zip(r["k"], K, r["lv"], r["iv"], r["reasons"]):
             rows.append([f"{a.label} - {b.label}", r["Tm"], float(kk), float(KK), None if not np.isfinite(lv) else float(lv), float(iv),
                          why or None])
-        series.append(_ser(f"Local vol vs implied vol, T between {a.label} and {b.label}", {"local vol": r["lv"], "implied vol": r["iv"]},
+        series.append(series_block(f"Local vol vs implied vol, T between {a.label} and {b.label}", {"local vol": r["lv"], "implied vol": r["iv"]},
                            x=r["k"], x_label="ln(K/F)"))
     n_pass = sum(1 for r in rows if r[4] is not None)
     return {
         "tables": [
-            _tab("Local-vol estimate availability per expiry interval", ["from expiry", "to expiry", "grid points", "points passing all checks",
+            table_block("Local-vol estimate availability per expiry interval", ["from expiry", "to expiry", "grid points", "points passing all checks",
                                                                          "reasons for masked points"], summ),
-            _tab("Dupire local volatility (masked where arbitrage checks fail)",
+            table_block("Dupire local volatility (masked where arbitrage checks fail)",
                  ["interval", "T at mid", "ln(K/F)", "strike K = F(T mid) e^k", "local vol", "implied vol (interpolated)", "why masked"],
                  rows[:MAX_ROWS], f"{n_pass} of {len(rows)} grid points pass"),
-            _tab("Expiries not fitted", ["expiry", "reason"], skipped),
+            table_block("Expiries not fitted", ["expiry", "reason"], skipped),
             _reject_table(prep.rejects),
         ],
         "series": series,

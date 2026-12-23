@@ -25,6 +25,8 @@ from scipy.optimize import brentq
 from scipy.sparse.linalg import splu
 from scipy.special import expit, logsumexp
 
+from axiom.core.special import bernoulli
+
 __all__ = [
     "stormer_verlet",
     "ruth_forest_4",
@@ -36,23 +38,6 @@ __all__ = [
     "eyring_kramers_rate",
     "solve_fp_2d",
 ]
-
-
-def _bernoulli_scalar(z: np.ndarray) -> np.ndarray:
-    """Stable Bernoulli function B(z) = z / (exp(z) - 1)."""
-    z = np.asarray(z, dtype=float)
-    out = np.empty_like(z)
-    small = np.abs(z) < 1e-6
-    hi = z > 700.0
-    lo = z < -700.0
-    mid = ~(small | hi | lo)
-    out[small] = 1.0 - z[small] / 2.0 + z[small] ** 2 / 12.0
-    out[hi] = 0.0
-    out[lo] = -z[lo]
-    if np.any(mid):
-        zz = z[mid]
-        out[mid] = zz / np.expm1(zz)
-    return out
 
 
 # ----------------------------------------------------------------------------- symplectic integrators
@@ -562,11 +547,11 @@ def solve_fp_2d(
 
     if scheme == "chang_cooper":
         lam_x = fx_int * hx / Dx
-        Fl_x = _bernoulli_scalar(-lam_x) * (Dx / hx)
-        Fr_x = -_bernoulli_scalar(lam_x) * (Dx / hx)
+        Fl_x = bernoulli(-lam_x) * (Dx / hx)
+        Fr_x = -bernoulli(lam_x) * (Dx / hx)
         lam_y = fy_int * hy / Dy
-        Fl_y = _bernoulli_scalar(-lam_y) * (Dy / hy)
-        Fr_y = -_bernoulli_scalar(lam_y) * (Dy / hy)
+        Fl_y = bernoulli(-lam_y) * (Dy / hy)
+        Fr_y = -bernoulli(lam_y) * (Dy / hy)
     else:
         Fl_x = 0.5 * fx_int + Dx / hx
         Fr_x = 0.5 * fx_int - Dx / hx

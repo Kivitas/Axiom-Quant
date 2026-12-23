@@ -28,17 +28,18 @@ from numpy.lib.stride_tricks import sliding_window_view
 from scipy import optimize, stats
 from scipy.linalg import eigh
 
-from axiom.app.analyses import (
+from axiom.app.kernel import (
     SEED,
     Analysis,
     P,
     Resolved,
-    _iso,
-    _kv,
-    _need,
-    _ser,
-    _tab,
+    indexed_block,
+    iso_dates,
+    kv_block,
+    need_rows,
     prep_panel,
+    series_block,
+    table_block,
 )
 from axiom.app.state import InsufficientDataError, InvalidInputError
 
@@ -87,16 +88,7 @@ def levels_panel(res: Resolved, log: bool) -> tuple[np.ndarray, list[str] | None
         notes.append("levels: natural log of the selected columns")
     else:
         notes.append("levels: the selected columns as given (no log)")
-    return x, _iso(f.index[ok]), notes, nd, len(f)
-
-
-def _ax(index: list[str] | None, n: int) -> dict[str, Any]:
-    return {"dates": index} if index else {"x": list(range(n)), "x_label": "observation"}
-
-
-def _s(title: str, cols: dict[str, Any], index: list[str] | None, n: int) -> dict[str, Any]:
-    a = _ax(index, n)
-    return _ser(title, cols, a.get("dates"), x=a.get("x"), x_label=a.get("x_label", ""))
+    return x, iso_dates(f.index[ok]), notes, nd, len(f)
 
 
 def _ols(y: np.ndarray, X: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -151,7 +143,7 @@ def a_rolling_beta(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     ib = hits[0]
     T = R.shape[0]
     w = p["window"]
-    _need(T, w + 10, f"rolling beta with window {w}")
+    need_rows(T, w + 10, f"rolling beta with window {w}")
     others = [i for i in range(len(names)) if i != ib]
     betas, corrs, rows = {}, {}, []
     lags = int(4 * (T / 100) ** (2 / 9))
@@ -165,7 +157,7 @@ def a_rolling_beta(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         rows.append([names[i], float(coef[1]), float(math.sqrt(cov[1, 1])), se_h, float(coef[0]),
                      float(1 - e @ e / np.sum((R[:, i] - R[:, i].mean()) ** 2)), float(np.corrcoef(R[:, i], R[:, ib])[0, 1]),
                      float(rb.min()), float(np.median(rb)), float(rb.max()), float(rb[-1])])
-    tab = _tab(f"Beta and correlation versus {names[ib]}", ["column", "full-sample beta", "OLS s.e.", f"Newey-West s.e. ({lags} lags)",
+    tab = table_block(f"Beta and correlation versus {names[ib]}", ["column", "full-sample beta", "OLS s.e.", f"Newey-West s.e. ({lags} lags)",
                                                             "alpha per period", "R^2", "correlation", "rolling beta min",
                                                             "rolling beta median", "rolling beta max", "latest rolling beta"], rows,
                f"Rolling window {w} observations; the first {w - 1} are undefined.")
@@ -176,7 +168,7 @@ def a_rolling_beta(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         "a window of heavy-tailed returns is dominated by a few days.",
     ]
     return {"tables": [tab],
-            "series": [_s("Rolling beta", betas, pr.index, T), _s("Rolling correlation", corrs, pr.index, T)],
+            "series": [indexed_block("Rolling beta", betas, pr.index, T), indexed_block("Rolling correlation", corrs, pr.index, T)],
             "text": text, "missing": {"n_missing": pr.n_missing, "n_observations": pr.n_raw}}
 
 
@@ -227,7 +219,7 @@ def a_lead_lag(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     i, j = _pick_two(pr.names, p["series_a"], p["series_b"], ("series_a", "series_b"))
     a, b = pr.values[:, i], pr.values[:, j]
     K = p["max_lag"]
-    _need(len(a), 5 * K + 30, "lead-lag analysis")
+    need_rows(len(a), 5 * K + 30, "lead-lag analysis")
     ks, c, cnt = ccf(a, b, K)
     phi = ar_fit_bic(a, p["max_ar"])
     aw, bw = prewhiten(a, phi), prewhiten(b, phi)
@@ -236,11 +228,11 @@ def a_lead_lag(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     sig_raw, sig_w = np.abs(c) > band, np.abs(cw) > bandw
     best = int(np.argmax(np.abs(cw)))
     na, nb = pr.names[i], pr.names[j]
-    tab = _tab(f"Cross-correlation corr({na}_t, {nb}_t+k)", ["lag k", "ccf", "95% band", "significant", "pre-whitened ccf", "95% band (pw)",
+    tab = table_block(f"Cross-correlation corr({na}_t, {nb}_t+k)", ["lag k", "ccf", "95% band", "significant", "pre-whitened ccf", "95% band (pw)",
                                                               "significant (pw)"],
                [[int(k), float(c[m]), float(band[m]), bool(sig_raw[m]), float(cw[m]), float(bandw[m]), bool(sig_w[m])]
                 for m, k in enumerate(ks)], f"k > 0: {na} leads {nb} by k periods; k < 0: {nb} leads {na}.")
-    summ = _kv("Summary", {
+    summ = kv_block("Summary", {
         "n": len(a), "AR order used to pre-whiten (BIC, fitted on the first series)": len(phi),
         "lags with |ccf| outside the raw band": int(sig_raw.sum()), "lags with |ccf| outside the pre-whitened band": int(sig_w.sum()),
         "lags tested": len(ks), "expected outside the band by chance (5%)": 0.05 * len(ks),
@@ -254,7 +246,7 @@ def a_lead_lag(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         "predictability net of costs, and non-synchronous timestamps (different closing times) create apparent lags.",
     ]
     return {"tables": [summ, tab],
-            "series": [_ser("Cross-correlation", {"ccf": c, "upper 95%": band, "lower 95%": -band, "pre-whitened ccf": cw},
+            "series": [series_block("Cross-correlation", {"ccf": c, "upper 95%": band, "lower 95%": -band, "pre-whitened ccf": cw},
                             x=[int(k) for k in ks], x_label=f"lag k ({na} leads {nb} for k > 0)")],
             "text": text, "missing": {"n_missing": pr.n_missing, "n_observations": pr.n_raw}}
 
@@ -308,7 +300,7 @@ def a_granger(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     i, j = _pick_two(pr.names, p["series_a"], p["series_b"], ("series_a", "series_b"))
     a, b = pr.values[:, i], pr.values[:, j]
     L = p["max_lag"]
-    _need(len(a), 10 * L + 30, "Granger causality")
+    need_rows(len(a), 10 * L + 30, "Granger causality")
     lag = p["lag"] if p["lag"] > 0 else select_var_lag(a, b, L)
     na, nb = pr.names[i], pr.names[j]
     rows = []
@@ -319,10 +311,10 @@ def a_granger(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     for q in range(1, L + 1):
         g1, g2 = granger_f(b, a, q, L), granger_f(a, b, q, L)
         by_lag.append([q, var_bic(a, b, q, L), g1["p"], g2["p"]])
-    tab = _tab("Granger causality (F test; heteroskedasticity-robust Wald alongside)",
+    tab = table_block("Granger causality (F test; heteroskedasticity-robust Wald alongside)",
                ["direction", "lags", "F", "p (F)", "robust Wald chi2", "p (Wald)", "sum of cause coefficients", "n"], rows,
                "H0: the lags of the first series have no coefficient in the equation of the second (given the second's own lags).")
-    tl = _tab("Sensitivity to the lag order (common sample)", ["lags", "VAR BIC", f"p {na} -> {nb}", f"p {nb} -> {na}"], by_lag,
+    tl = table_block("Sensitivity to the lag order (common sample)", ["lags", "VAR BIC", f"p {na} -> {nb}", f"p {nb} -> {na}"], by_lag,
               f"Lag {lag} " + ("fixed by you." if p["lag"] > 0 else "minimises the VAR BIC over 1.." + str(L) + "."))
     text = pr.notes + [
         "Granger causality means 'past values help predict', nothing more: it is not causation (omitted common drivers, "
@@ -535,7 +527,7 @@ def a_cointegration(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     k = Y.shape[1]
     if k > 4:
         raise InvalidInputError("the cointegration analysis supports 2 to 4 columns")
-    _need(len(Y), 60, "cointegration tests")
+    need_rows(len(Y), 60, "cointegration tests")
     names = res.names
     tabs = []
     rows = []
@@ -545,20 +537,20 @@ def a_cointegration(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         rows.append([f"{names[order[0]]} on " + ", ".join(names[c] for c in order[1:]), e["stat"], e["lag"], e["p"],
                      e["crit"]["1%"], e["crit"]["5%"], e["crit"]["10%"], float(e["alpha"]),
                      ", ".join(f"{names[c]}: {b:.6g}" for c, b in zip(order[1:], e["beta"]))])
-    tabs.append(_tab("Engle-Granger residual-based test (H0: no cointegration)",
+    tabs.append(table_block("Engle-Granger residual-based test (H0: no cointegration)",
                      ["regression", "ADF t on residual", "lags (BIC)", "p-value (Monte Carlo)", "crit 1%", "crit 5%", "crit 10%",
                       "intercept", "hedge coefficient(s)"], rows,
                      f"Critical values simulated from independent random walks at length ~{e['null_n']} (this sample: {e['n']}); the "
                      "usual Dickey-Fuller values are NOT valid for residuals. The coefficient is super-consistent but has a non-standard "
                      "distribution: its OLS s.e. is not reported because it is not valid."))
     j = johansen(Y, p["k_ar_diff"], p["n_sim"])
-    tabs.append(_tab("Johansen trace and maximum-eigenvalue tests (H0: rank <= r)",
+    tabs.append(table_block("Johansen trace and maximum-eigenvalue tests (H0: rank <= r)",
                      ["r", "eigenvalue", "trace statistic", "5% critical (MC)", "p-value (MC)", "max-eigenvalue statistic"],
                      [[r, float(j["eig"][r]), float(j["trace"][r]), j["crit5_trace"][r], j["p_trace"][r], float(j["maxeig"][r])]
                       for r in range(k)],
                      f"{j['T']} effective observations, {p['k_ar_diff']} lagged difference(s), unrestricted constant; estimated "
                      f"rank (sequential 5% trace) = {j['rank']}."))
-    tabs.append(_tab("Johansen cointegrating vectors (columns normalised on the first variable)", ["variable"] + [f"beta_{r + 1}" for r in range(k)],
+    tabs.append(table_block("Johansen cointegrating vectors (columns normalised on the first variable)", ["variable"] + [f"beta_{r + 1}" for r in range(k)],
                      [[names[i]] + [float(j["beta"][i, r]) for r in range(k)] for i in range(k)],
                      "Only the first rank-many vectors are meaningful; the intercept of the relation is not identified here."))
     text = notes + [
@@ -627,7 +619,7 @@ def a_kalman_hedge(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     y, x = Y[:, i], Y[:, j]
     n = len(y)
     w = p["warmup"]
-    _need(n, w + 50, "Kalman hedge ratio")
+    need_rows(n, w + 50, "Kalman hedge ratio")
     if n > 5000:
         raise InvalidInputError("the Kalman hedge analysis supports at most 5000 rows (maximum-likelihood fit is O(n) per evaluation)")
     my, sy = float(y[:w].mean()), float(y[:w].std(ddof=1))
@@ -651,7 +643,7 @@ def a_kalman_hedge(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     ob, _, _ = _ols(y, np.column_stack([np.ones(n), x]))
     sub = None if idx is None else idx[w:]
     ols_beta = float(ob[1])
-    tab = _kv("Kalman filter hedge ratio", {
+    tab = kv_block("Kalman filter hedge ratio", {
         "static OLS hedge ratio (full sample)": ols_beta, "latest dynamic hedge ratio (predicted)": float(beta[-1]),
         "dynamic hedge ratio min": float(beta.min()), "dynamic hedge ratio max": float(beta.max()),
         "state noise variance, intercept (standardised units)": float(q[0]), "state noise variance, hedge ratio (standardised units)": float(q[1]),
@@ -669,9 +661,9 @@ def a_kalman_hedge(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         "changing relationship.  The z-score is the standardised one-step prediction error, usable as a causal spread signal.",
     ]
     return {"tables": [tab],
-            "series": [_s("Dynamic hedge ratio", {"Kalman (predicted)": beta, "static OLS": np.full(len(beta), ols_beta)}, sub, len(beta)),
-                       _s("Standardised innovation (spread z-score)", {"z": z}, sub, len(z)),
-                       _s("Dynamic intercept", {"alpha": alpha}, sub, len(alpha))],
+            "series": [indexed_block("Dynamic hedge ratio", {"Kalman (predicted)": beta, "static OLS": np.full(len(beta), ols_beta)}, sub, len(beta)),
+                       indexed_block("Standardised innovation (spread z-score)", {"z": z}, sub, len(z)),
+                       indexed_block("Dynamic intercept", {"alpha": alpha}, sub, len(alpha))],
             "text": text, "missing": {"n_missing": nd, "n_observations": nraw}}
 
 
@@ -773,7 +765,7 @@ def _ou_tables(x: np.ndarray, p: dict[str, Any], rng: np.random.Generator, dt: f
     zc = causal_zscore(x, win)
     zi = (x - f["mu"]) / f["sd_eq"] if math.isfinite(f["sd_eq"]) else np.full(len(x), np.nan)
     nl, ns, tim = signal_counts(zc, p["entry_z"], p["exit_z"])
-    tab = _kv("Ornstein-Uhlenbeck fit (AR(1) on the series)", {
+    tab = kv_block("Ornstein-Uhlenbeck fit (AR(1) on the series)", {
         "observations (pairs)": f["n"], "b = exp(-theta dt)": f["b"], "s.e. of b (OLS)": f["se_b"], "b bootstrap 95% CI (basic/pivotal)": f"[{bs['b_lo']:.5g}, {bs['b_hi']:.5g}]",
         "bootstrap share of b* >= 1 (no mean reversion)": bs["share_unit_root"], "b bias-corrected (2 b - mean b*)": bs["b_bias_corrected"],
         f"theta (per {unit})": f["theta"], "long-run mean mu": f["mu"], "equilibrium sd": f["sd_eq"], f"diffusion sigma (per sqrt {unit})": f["sigma"],
@@ -783,7 +775,7 @@ def _ou_tables(x: np.ndarray, p: dict[str, Any], rng: np.random.Generator, dt: f
         "short; the interval is a basic bootstrap that corrects this (coverage measured at ~90-95% for half-lives of 15-30 bars in "
         "500-1000 bars of an exact OU; it is approximate).  If the CI reaches infinity the data cannot distinguish this series from "
         "a random walk.")
-    sig = _kv("z-score signal", {
+    sig = kv_block("z-score signal", {
         f"causal rolling window ({unit}s)": win, f"entries long (z < -{p['entry_z']})": nl, f"entries short (z > {p['entry_z']})": ns,
         f"fraction of time in market (exit at |z| < {p['exit_z']})": tim,
         "fraction of bars with |causal z| > entry": float(np.nanmean(np.abs(zc) > p["entry_z"])) if np.any(~np.isnan(zc)) else None},
@@ -800,13 +792,13 @@ def a_ou_fit(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     notes = list(res.notes)
     if (~ok).any():
         notes.append(f"{int((~ok).sum())} missing observations dropped (stored data unchanged)")
-    _need(len(x), 50, "Ornstein-Uhlenbeck fit")
+    need_rows(len(x), 50, "Ornstein-Uhlenbeck fit")
     if p["log"]:
         if np.any(x <= 0):
             raise InvalidInputError("log=true needs strictly positive values")
         x = np.log(x)
         notes.append("natural log of the series taken before fitting")
-    idx = _iso(res.frame.index[ok])
+    idx = iso_dates(res.frame.index[ok])
     dt = 1.0
     unit = "bar"
     if res.has_dates and len(x) > 1:
@@ -820,8 +812,8 @@ def a_ou_fit(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         "assume a constant mean and speed over the sample; drift in the mean (a level shift) is read as slow reversion.",
     ]
     return {"tables": tabs,
-            "series": [_s("Series and OU long-run mean", {col: x, "mu": np.full(len(x), o["fit"]["mu"])}, idx, len(x)),
-                       _s("z-score: causal rolling and (look-ahead) in-sample", {"causal z": o["zc"], "in-sample z (look-ahead)": o["zi"]}, idx, len(x))],
+            "series": [indexed_block("Series and OU long-run mean", {col: x, "mu": np.full(len(x), o["fit"]["mu"])}, idx, len(x)),
+                       indexed_block("z-score: causal rolling and (look-ahead) in-sample", {"causal z": o["zc"], "in-sample z (look-ahead)": o["zi"]}, idx, len(x))],
             "text": text, "missing": {"n_missing": int((~ok).sum()), "n_observations": len(s)}}
 
 
@@ -874,14 +866,14 @@ def a_pairs_spread(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     i, j = _pick_two(res.names, p["y"], p["x"], ("y", "x"))
     sy, sx = Y[:, i], Y[:, j]
     n = len(sy)
-    _need(n, max(100, p["window"] + 50), "pairs spread")
+    need_rows(n, max(100, p["window"] + 50), "pairs spread")
     h = hedge_signals(sy, sx, p["hedge"], p["window"], p["kalman_q"], p["warmup"])
     spread = sy - h["beta"] * sx - h["alpha"]
     ok = ~np.isnan(spread)
     rng = np.random.default_rng(p["seed"])
     ou_tabs, o = _ou_tables(spread[ok], {**p, "n_boot": p["n_boot"]}, rng, 1.0, "bar")
     e = eg_test(sy, sx[:, None], n_sim=1000)
-    tab = _kv("Hedge ratio and Engle-Granger check", {
+    tab = kv_block("Hedge ratio and Engle-Granger check", {
         "method": p["hedge"], "latest hedge ratio": float(h["beta"][-1]), "hedge ratio min": float(np.nanmin(h["beta"])),
         "hedge ratio max": float(np.nanmax(h["beta"])), "Engle-Granger ADF t (full-sample OLS)": e["stat"], "Engle-Granger p-value (MC)": e["p"],
         "latest z-score": float(h["z"][-1]), "fraction of bars with |z| > entry": float(np.nanmean(np.abs(h["z"]) > p["entry_z"]))},
@@ -897,7 +889,7 @@ def a_pairs_spread(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     ]
     sub = idx
     return {"tables": [tab] + ou_tabs,
-            "series": [_s("Hedge ratio", {"beta": h["beta"]}, sub, n), _s("Spread and z-score", {"spread": spread, "z": h["z"]}, sub, n)],
+            "series": [indexed_block("Hedge ratio", {"beta": h["beta"]}, sub, n), indexed_block("Spread and z-score", {"spread": spread, "z": h["z"]}, sub, n)],
             "text": text, "missing": {"n_missing": nd, "n_observations": nraw}}
 
 

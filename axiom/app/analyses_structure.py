@@ -34,18 +34,19 @@ from scipy.sparse.csgraph import minimum_spanning_tree
 from scipy.spatial.distance import squareform
 from scipy.special import gammaln
 
-from axiom.app.analyses import (
+from axiom.app.kernel import (
     INPUT_KIND,
     SEED,
     Analysis,
     P,
     Resolved,
-    _kv,
-    _need,
-    _ser,
-    _tab,
+    indexed_block,
+    kv_block,
+    need_rows,
     prep_panel,
     prep_series,
+    series_block,
+    table_block,
 )
 from axiom.app.state import InvalidInputError
 
@@ -55,20 +56,11 @@ MAX_OBS = 20000
 # --------------------------------------------------------------------------------------------------------------------
 # helpers
 # --------------------------------------------------------------------------------------------------------------------
-def _xaxis(index: list[str] | None, n: int) -> dict[str, Any]:
-    return {"dates": index} if index else {"x": list(range(n)), "x_label": "observation"}
-
-
 def _cap(x: np.ndarray, index: list[str] | None, notes: list[str], limit: int = MAX_OBS) -> tuple[np.ndarray, list[str] | None]:
     if len(x) > limit:
         notes.append(f"{len(x)} observations: only the most recent {limit} are used (computational limit, stated, not silent)")
         return x[-limit:], (index[-limit:] if index else None)
     return x, index
-
-
-def _ser2(title: str, cols: dict[str, Any], index: list[str] | None, n: int) -> dict[str, Any]:
-    ax = _xaxis(index, n)
-    return _ser(title, cols, ax.get("dates"), x=ax.get("x"), x_label=ax.get("x_label", ""))
 
 
 def _holm(p: np.ndarray) -> np.ndarray:
@@ -157,7 +149,7 @@ def a_hurst(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     notes = list(pr.notes)
     x, idx = _cap(pr.values, pr.index, notes, 20000)
     n = len(x)
-    _need(n, 200, "Hurst exponent")
+    need_rows(n, 200, "Hurst exponent")
     rs_sizes = _geom_sizes(8, n // 2)
     dfa_sizes = _geom_sizes(10, n // 4)
     est = hurst_estimates(x, rs_sizes, dfa_sizes)
@@ -179,7 +171,7 @@ def a_hurst(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
             rows.append([labels[k], est[k], None, None, None, None])
     s1, rs = rs_curve(x, rs_sizes)
     s2, f = dfa_curve(x, dfa_sizes)
-    tab = _tab("Hurst exponent of the increments", ["method", "H", "iid-shuffle mean", "shuffle 2.5%", "shuffle 97.5%",
+    tab = table_block("Hurst exponent of the increments", ["method", "H", "iid-shuffle mean", "shuffle 2.5%", "shuffle 97.5%",
                                                     "permutation p (two-sided, H != shuffle mean)"], rows,
                "H = 0.5 no linear memory, > 0.5 persistent, < 0.5 anti-persistent.  The shuffle columns show what the same estimator "
                "returns on this sample's values in random order (finite-sample bias and noise under iid): compare H with them, not "
@@ -193,9 +185,9 @@ def a_hurst(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         "is not an increment series, e.g. prices passed as returns).  Estimates are not tests of 'market efficiency'.",
     ]
     return {"tables": [tab],
-            "series": [_ser("R/S log-log", {"log10 mean R/S": np.log10(rs), "log10 E[R/S] iid (Anis-Lloyd)": np.log10([anis_lloyd(int(s)) for s in s1])},
+            "series": [series_block("R/S log-log", {"log10 mean R/S": np.log10(rs), "log10 E[R/S] iid (Anis-Lloyd)": np.log10([anis_lloyd(int(s)) for s in s1])},
                             x=np.log10(s1), x_label="log10 block size"),
-                       _ser("DFA-1 log-log", {"log10 F(s)": np.log10(f)}, x=np.log10(s2), x_label="log10 box size")],
+                       series_block("DFA-1 log-log", {"log10 F(s)": np.log10(f)}, x=np.log10(s2), x_label="log10 box size")],
             "text": text, "missing": {"n_missing": pr.n_missing, "n_observations": pr.n_raw}}
 
 
@@ -235,7 +227,7 @@ def a_variance_ratio(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     pr = prep_series(res, p["input_kind"])
     r = pr.values
     qs = _parse_ints(p["horizons"], "horizons", 2, 500)
-    _need(len(r), max(60, 4 * max(qs)), "variance-ratio test (need at least 4 x the longest horizon)")
+    need_rows(len(r), max(60, 4 * max(qs)), "variance-ratio test (need at least 4 x the longest horizon)")
     rows, zr = [], []
     for q in qs:
         v = variance_ratio(r, q)
@@ -244,10 +236,10 @@ def a_variance_ratio(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         zr.append(abs(v["z_robust"]))
     m = len(qs)
     cd = float(1.0 - (2.0 * stats.norm.cdf(max(zr)) - 1.0) ** m)  # Chow-Denning (1993) Sidak bound
-    tab = _tab("Lo-MacKinlay variance ratios", ["q", "VR(q)", "z (iid)", "p (iid)", "z* (robust)", "p (robust)"], rows,
+    tab = table_block("Lo-MacKinlay variance ratios", ["q", "VR(q)", "z (iid)", "p (iid)", "z* (robust)", "p (robust)"], rows,
                "H0: increments are uncorrelated (random walk with possibly heteroskedastic increments for z*).  VR(q) ~ 1 + 2 "
                "sum of the first q-1 weighted autocorrelations: VR > 1 positive autocorrelation (momentum), < 1 mean reversion.")
-    joint = _kv("Chow-Denning joint test", {"horizons tested": m, "max |z*|": max(zr), "p-value (Sidak bound)": cd},
+    joint = kv_block("Chow-Denning joint test", {"horizons tested": m, "max |z*|": max(zr), "p-value (Sidak bound)": cd},
                 "Controls the size over the horizons tested; it is conservative.")
     text = pr.notes + [
         f"{len(r)} increments.  VR is computed on {p['input_kind']}-based increments as the 'one-period' series.",
@@ -256,7 +248,7 @@ def a_variance_ratio(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         "a rejection is evidence of serial correlation, not of an exploitable strategy (costs, capacity and data snooping).",
     ]
     return {"tables": [tab, joint],
-            "series": [_ser("Variance ratio by horizon", {"VR(q)": [x[1] for x in rows], "1 (random walk)": [1.0] * m},
+            "series": [series_block("Variance ratio by horizon", {"VR(q)": [x[1] for x in rows], "1 (random walk)": [1.0] * m},
                             x=qs, x_label="q")],
             "text": text, "missing": {"n_missing": pr.n_missing, "n_observations": pr.n_raw}}
 
@@ -359,7 +351,7 @@ def a_change_points(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     notes = list(pr.notes)
     x, idx = _cap(pr.values, pr.index, notes, 3000)
     n = len(x)
-    _need(n, 100, "change-point detection")
+    need_rows(n, 100, "change-point detection")
     med = float(np.median(x))
     mad = float(np.median(np.abs(x - med))) * 1.4826
     if mad == 0:
@@ -380,11 +372,11 @@ def a_change_points(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         return [[lab(b[i]), b[i + 1] - b[i], float(np.mean(x[b[i]:b[i + 1]])), float(np.std(x[b[i]:b[i + 1]], ddof=1))
                  if b[i + 1] - b[i] > 1 else None] for i in range(len(b) - 1)]
 
-    t1 = _tab("CUSUM binary segmentation: regimes", ["regime start", "length", "mean", "std"], seg_table(cps),
+    t1 = table_block("CUSUM binary segmentation: regimes", ["regime start", "length", "mean", "std"], seg_table(cps),
               f"target = {target}; permutation p-value threshold {p['alpha']} at every split ({len(info)} splits accepted).")
-    t1b = _tab("CUSUM splits", ["split at", "standardised CUSUM", "permutation p"],
+    t1b = table_block("CUSUM splits", ["split at", "standardised CUSUM", "permutation p"],
                [[lab(int(i['index'])), i["statistic"], i["p"]] for i in info])
-    t2 = _tab("Bayesian online change-point: regimes (back-traced MAP run length)", ["regime start", "length", "mean", "std"],
+    t2 = table_block("Bayesian online change-point: regimes (back-traced MAP run length)", ["regime start", "length", "mean", "std"],
               seg_table(bo), f"hazard 1/{p['expected_run_length']}; NIG prior with mean 0, scale 1 on the robustly standardised series.")
     text = notes + [
         f"{n} observations, standardised with the median and 1.4826 x MAD (the BOCPD prior is therefore data-derived, as stated).",
@@ -396,9 +388,9 @@ def a_change_points(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         "and prior, and the back-trace is a filtering (not smoothing) summary.  Both methods flag candidates, not confirmed regimes.",
     ]
     return {"tables": [t1, t1b, t2],
-            "series": [_ser2("Standardised series", {"z": z}, idx, n),
-                       _ser2("BOCPD MAP run length", {"MAP run length": map_rl}, idx, n),
-                       _ser2("BOCPD P(run length <= 5): recent-change probability", {"P(change within 5 obs)": recent}, idx, n)],
+            "series": [indexed_block("Standardised series", {"z": z}, idx, n),
+                       indexed_block("BOCPD MAP run length", {"MAP run length": map_rl}, idx, n),
+                       indexed_block("BOCPD P(run length <= 5): recent-change probability", {"P(change within 5 obs)": recent}, idx, n)],
             "text": text, "missing": {"n_missing": pr.n_missing, "n_observations": pr.n_raw},
             "change_points": {"cusum": [int(c) for c in cps], "bocpd": [int(c) for c in bo]}}
 
@@ -444,7 +436,7 @@ def a_entropy(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     x, idx = _cap(pr.values, pr.index, notes, 5000)
     n = len(x)
     order = p["pe_order"]
-    _need(n, max(100, 5 * math.factorial(order)), f"entropy (permutation order {order} needs about 5 x {order}! windows)")
+    need_rows(n, max(100, 5 * math.factorial(order)), f"entropy (permutation order {order} needs about 5 x {order}! windows)")
     rng = np.random.default_rng(p["seed"])
     se = sample_entropy(x, p["se_m"], p["se_r"] * float(x.std(ddof=1)))
     pe, ties = permutation_entropy(x, order, p["pe_delay"])
@@ -452,7 +444,7 @@ def a_entropy(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     pval = float((1 + np.sum(sur <= pe)) / (len(sur) + 1))
     r_abs = p["se_r"]
     ref = -math.log(math.erf(r_abs / 2.0)) if p["se_m"] >= 1 else None
-    tab = _kv("Entropy", {
+    tab = kv_block("Entropy", {
         "n": n, "sample entropy SampEn(m, r)": se, "m": p["se_m"], "r (fraction of sd)": p["se_r"],
         "SampEn of iid Gaussian noise (closed form -ln erf(r/2sd))": ref,
         f"permutation entropy (order {order}, delay {p['pe_delay']}, normalised to [0,1])": pe,
@@ -493,7 +485,7 @@ def a_tail_diagnostics(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     notes = list(pr.notes)
     x, _ = _cap(pr.values, pr.index, notes, MAX_OBS)
     n = len(x)
-    _need(n, 200, "distribution diagnostics")
+    need_rows(n, 200, "distribution diagnostics")
     mu, sd = float(x.mean()), float(x.std(ddof=1))
     zs = (x - mu) / sd
     srt = np.sort(zs)
@@ -504,11 +496,11 @@ def a_tail_diagnostics(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     sel = _qq_idx(n)
     tq_std = stats.t.ppf(pp, df)
     tq_std = tq_std * (sc / sd)  # fitted t quantiles expressed in units of the sample sd
-    qq = _ser("QQ plot vs normal and fitted Student-t (standardised by sample mean/sd)",
+    qq = series_block("QQ plot vs normal and fitted Student-t (standardised by sample mean/sd)",
               {"sample": srt[sel], "normal": stats.norm.ppf(pp)[sel], "Student-t fit": ((loc - mu) / sd + tq_std)[sel]},
               x=stats.norm.ppf(pp)[sel], x_label="normal theoretical quantile")
     jb = stats.jarque_bera(x)
-    summary = _kv("Distribution summary", {
+    summary = kv_block("Distribution summary", {
         "n": n, "mean": mu, "std": sd, "skewness": float(stats.skew(x)), "excess kurtosis": float(stats.kurtosis(x)),
         "Jarque-Bera": float(jb.statistic), "Jarque-Bera p": float(jb.pvalue),
         "Student-t fit: degrees of freedom": float(df), "Student-t fit: location": float(loc), "Student-t fit: scale": float(sc),
@@ -531,9 +523,9 @@ def a_tail_diagnostics(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         lo, hi = max(5, k0 // 2), min(kmax, 2 * k0)
         win = a_k[(ks >= lo) & (ks <= hi)]
         hill_rows.append([name, len(pos), k0, a0, a0 / math.sqrt(k0), float(np.std(win) / np.mean(win)) if len(win) > 1 else None])
-        out_series.append(_ser(f"Hill stability plot, {name}", {"alpha(k)": a_k, f"alpha at k={k0}": np.full(len(ks), a0)},
+        out_series.append(series_block(f"Hill stability plot, {name}", {"alpha(k)": a_k, f"alpha at k={k0}": np.full(len(ks), a0)},
                                x=ks, x_label="k (number of upper order statistics)"))
-    out_tabs.append(_tab(f"Hill tail index (k = {kfrac:.0%} of the positive deviations from the median)",
+    out_tabs.append(table_block(f"Hill tail index (k = {kfrac:.0%} of the positive deviations from the median)",
                          ["tail", "positive observations", "k", "alpha (Hill)", "asymptotic s.e. alpha/sqrt(k)",
                           "instability: CV of alpha(k) for k in [k/2, 2k]"], hill_rows,
                          "Tail index alpha: P(X > x) ~ x^-alpha.  alpha near 2-4 is typical of daily returns (UNVERIFIED as a statement "
@@ -589,7 +581,7 @@ def a_seasonality(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         raise InvalidInputError("seasonality needs a date column in the dataset")
     pr = prep_series(res, p["input_kind"])
     r = pr.values
-    _need(len(r), 100, "seasonality")
+    need_rows(len(r), 100, "seasonality")
     ts = pd.DatetimeIndex(pd.to_datetime(pr.index, format="ISO8601"))
     y = np.abs(r - r.mean()) if p["statistic"] == "abs_return" else r
     rng = np.random.default_rng(p["seed"])
@@ -614,11 +606,11 @@ def a_seasonality(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     for j, i in enumerate(where):
         rows[i][7] = float(adj[j])
     m = len(all_p)
-    tab = _tab(f"Seasonality of {'mean absolute deviation (volatility proxy)' if p['statistic'] == 'abs_return' else 'mean return'}",
+    tab = table_block(f"Seasonality of {'mean absolute deviation (volatility proxy)' if p['statistic'] == 'abs_return' else 'mean return'}",
                ["family", "bucket", "n", "bucket mean", "mean minus overall", "permutation p (raw)",
                 "p adjusted within family (max-|t|)", f"Holm-adjusted p over all {m} buckets"], rows,
                "Permutation p: share of random relabellings giving a bucket mean at least this far from the overall mean.")
-    om = _kv("Omnibus permutation tests (any difference between buckets)", omni)
+    om = kv_block("Omnibus permutation tests (any difference between buckets)", omni)
     floor_note = []
     if m / (p["n_perm"] + 1) > 0.05:
         floor_note = [f"With n_perm = {p['n_perm']} and {m} tests the smallest possible Holm-adjusted p-value is "
@@ -691,7 +683,7 @@ def a_drawdowns(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
             raise InvalidInputError("drawdowns need strictly positive prices/levels")
         w = v
         notes.append("drawdown measured on the series itself (price / running maximum - 1)")
-    _need(len(w), 10, "drawdown analytics")
+    need_rows(len(w), 10, "drawdown analytics")
     dd, peak = drawdown_path(w)
     if isinstance(idx_all, pd.DatetimeIndex):
         lab = [t.strftime("%Y-%m-%d") if (t.hour, t.minute, t.second) == (0, 0, 0) else t.isoformat() for t in idx_all]
@@ -702,25 +694,25 @@ def a_drawdowns(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     def L(i: int | None) -> Any:
         return None if i is None else (lab[i] if lab else int(i))
 
-    tab = _tab(f"Worst {len(eps)} drawdown episodes", ["peak", "trough", "recovery", "depth", "bars peak to trough",
+    tab = table_block(f"Worst {len(eps)} drawdown episodes", ["peak", "trough", "recovery", "depth", "bars peak to trough",
                                                        "bars trough to recovery", "bars peak to recovery (or to the last bar)",
                                                        "recovered"],
                [[L(e["peak"]), L(e["trough"]), L(e["recovery"]), e["depth"], e["to_trough"], e["to_recover"], e["length"],
                  e["recovery"] is not None] for e in eps],
                "Durations are in bars of the dataset (not calendar time).  An episode without recovery is still open at the last bar.")
     allep = drawdown_episodes(w)
-    summ = _kv("Drawdown summary", {
+    summ = kv_block("Drawdown summary", {
         "bars": len(w), "maximum drawdown": float(dd.min()), "mean drawdown (incl. zeros)": float(dd.mean()),
         "Ulcer index (percent)": ulcer_index(w), "pain index (mean |drawdown|)": float(-dd.mean()),
         "fraction of bars under water": float(np.mean(dd < 0)), "episodes": len(allep),
         "longest episode (bars)": max((e["length"] for e in allep), default=0),
         "currently under water": bool(dd[-1] < 0), "current drawdown": float(dd[-1])},
         "Ulcer index = sqrt(mean of squared percentage drawdowns) (Martin & McCann 1989).")
-    ax = _ser2("Underwater curve (drawdown from running maximum)", {"drawdown": dd}, lab, len(dd))
+    ax = indexed_block("Underwater curve (drawdown from running maximum)", {"drawdown": dd}, lab, len(dd))
     text = notes + ["Drawdowns are path-dependent and sample-dependent: the maximum drawdown of a finite sample understates what the "
                     "process can produce, and depends on the sampling frequency and on whether prices include dividends."]
     return {"tables": [summ, tab],
-            "series": [ax, _ser2("Series and running maximum", {col: w, "running maximum": peak}, lab, len(w))],
+            "series": [ax, indexed_block("Series and running maximum", {col: w, "running maximum": peak}, lab, len(w))],
             "text": text, "missing": {"n_missing": n_missing, "n_observations": int(len(s))}}
 
 
@@ -767,7 +759,7 @@ def a_acf_arch(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     pr = prep_series(res, p["input_kind"])
     r = pr.values
     lags = p["lags"]
-    _need(len(r), max(50, 4 * lags), "autocorrelation / ARCH diagnostics")
+    need_rows(len(r), max(50, 4 * lags), "autocorrelation / ARCH diagnostics")
     n = len(r)
     a1, a2, a3 = acf(r, lags), acf(r**2, lags), acf(np.abs(r), lags)
     band = 1.96 / math.sqrt(n)
@@ -775,9 +767,9 @@ def a_acf_arch(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     qr, pr_ = robust_portmanteau(r, lags)
     q2, p2 = ljung_box(r**2, lags)
     lm = arch_lm(r, min(lags, p["arch_lags"]))
-    tab = _tab("Autocorrelation function", ["lag", "ACF returns", "ACF squared returns", "ACF absolute returns"],
+    tab = table_block("Autocorrelation function", ["lag", "ACF returns", "ACF squared returns", "ACF absolute returns"],
                [[k + 1, a1[k], a2[k], a3[k]] for k in range(lags)], f"Approximate 95% band under iid: +/- {band:.4f}.")
-    tests = _kv("Portmanteau and ARCH tests", {
+    tests = kv_block("Portmanteau and ARCH tests", {
         "n": n, "lags": lags, f"Ljung-Box Q({lags}) returns": q1, "p-value": p1,
         f"heteroskedasticity-robust Q({lags}) returns": qr, "robust p-value": pr_,
         f"Ljung-Box Q({lags}) squared returns": q2, "p-value (squared)": p2,
@@ -790,9 +782,9 @@ def a_acf_arch(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         "about the direction of future returns.  With many lags some bars exceed the band by chance (about 5%).",
     ]
     return {"tables": [tests, tab],
-            "series": [_ser("ACF of returns", {"ACF returns": a1, "upper 95%": np.full(lags, band), "lower 95%": np.full(lags, -band)},
+            "series": [series_block("ACF of returns", {"ACF returns": a1, "upper 95%": np.full(lags, band), "lower 95%": np.full(lags, -band)},
                             x=list(range(1, lags + 1)), x_label="lag"),
-                       _ser("ACF of squared returns", {"ACF squared": a2, "upper 95%": np.full(lags, band),
+                       series_block("ACF of squared returns", {"ACF squared": a2, "upper 95%": np.full(lags, band),
                                                        "lower 95%": np.full(lags, -band)}, x=list(range(1, lags + 1)), x_label="lag")],
             "text": text, "missing": {"n_missing": pr.n_missing, "n_observations": pr.n_raw}}
 
@@ -814,7 +806,7 @@ def a_corr_network(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     T, N = R.shape
     if N < 3 or N > 200:
         raise InvalidInputError("the correlation network needs between 3 and 200 columns")
-    _need(T, max(30, N), "correlation network")
+    need_rows(T, max(30, N), "correlation network")
     if np.any(R.std(0, ddof=1) == 0):
         raise InvalidInputError("a selected column is constant after cleaning")
     C = np.corrcoef(R, rowvar=False)
@@ -832,17 +824,17 @@ def a_corr_network(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     k = p["absorption_k"] if p["absorption_k"] > 0 else max(1, int(math.ceil(N / 5)))
     k = min(k, N)
     mp_hi = (1.0 + math.sqrt(N / T)) ** 2
-    ev = _kv("Eigen / absorption summary", {
+    ev = kv_block("Eigen / absorption summary", {
         "rows T": T, "columns N": N, "largest eigenvalue": float(w[0]), "share of variance in largest eigenvalue": float(w[0] / N),
         f"absorption ratio (top {k} eigenvectors)": float(w[:k].sum() / N), "eigenvalues above Marchenko-Pastur edge": int(np.sum(w > mp_hi)),
         "MP upper edge (iid, q = N/T)": mp_hi, "mean off-diagonal correlation": float((C.sum() - N) / (N * (N - 1))),
         "participation ratio (sum w)^2 / sum w^2": float(w.sum() ** 2 / np.sum(w**2))},
         "Absorption ratio (Kritzman et al. 2011) = share of total variance carried by the top k eigenvectors of the correlation matrix.")
-    et = _tab("Minimum spanning tree edges", ["a", "b", "correlation", "distance sqrt(2(1-rho))"],
+    et = table_block("Minimum spanning tree edges", ["a", "b", "correlation", "distance sqrt(2(1-rho))"],
               [[names[i], names[j], c, math.sqrt(max(2 * (1 - c), 0))] for i, j, c in sorted(edges, key=lambda e: -e[2])],
               f"{len(edges)} edges for {N} nodes (N - 1).")
-    dt = _tab("Node degree in the tree", ["column", "degree"], [[names[i], int(deg[i])] for i in np.argsort(-deg)])
-    ot = _tab("Hierarchical clustering order (" + p["linkage"] + " linkage on the same distance)", ["position", "column"],
+    dt = table_block("Node degree in the tree", ["column", "degree"], [[names[i], int(deg[i])] for i in np.argsort(-deg)])
+    ot = table_block("Hierarchical clustering order (" + p["linkage"] + " linkage on the same distance)", ["position", "column"],
               [[i + 1, names[j]] for i, j in enumerate(order)])
     text = pr.notes + [
         "The MST keeps only N-1 of the N(N-1)/2 correlations: it is a filter, and it is unstable (small changes in the sample reorder "
@@ -850,7 +842,7 @@ def a_corr_network(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         "with volatility; the Marchenko-Pastur edge assumes iid data, so heavy tails and clustering push eigenvalues above it.",
         "Hubs and clusters describe this sample only; they are not evidence of causal links.",
     ]
-    return {"tables": [ev, et, dt, ot], "series": [_ser("Eigenvalues of the correlation matrix (descending)",
+    return {"tables": [ev, et, dt, ot], "series": [series_block("Eigenvalues of the correlation matrix (descending)",
                                                          {"eigenvalue": w, "MP upper edge": np.full(N, mp_hi)},
                                                          x=list(range(1, N + 1)), x_label="rank")],
             "text": text, "missing": {"n_missing": pr.n_missing, "n_observations": pr.n_raw}}
@@ -969,7 +961,7 @@ def a_microstructure(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         raise InvalidInputError("volume must be non-negative")
     if px is not None and n >= 30:
         r = roll_spread(px)
-        tabs.append(_kv("Roll (1984) effective spread", {
+        tabs.append(kv_block("Roll (1984) effective spread", {
             "serial covariance of price changes": r["serial_cov"], "s.e. of the covariance": r["se_cov"],
             "Roll spread 2 sqrt(-cov) (price units)": r["spread"],
             "Roll spread / mean price": None if r["spread"] is None else r["spread"] / float(px.mean()),
@@ -979,7 +971,7 @@ def a_microstructure(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         skipped.append("Roll: needs 'price' and at least 30 rows")
     if px is not None and vol is not None and n >= 30:
         a = amihud(px, vol)
-        tabs.append(_kv("Amihud (2002) illiquidity", {"mean |return| / dollar volume": a["amihud"],
+        tabs.append(kv_block("Amihud (2002) illiquidity", {"mean |return| / dollar volume": a["amihud"],
                                                        "x 10^6 (per million currency units traded)": a["amihud"] * 1e6,
                                                        "bars used": a["bars"]},
                         "Dollar volume = price x volume in the dataset's own units; bars with zero volume are excluded."))
@@ -999,7 +991,7 @@ def a_microstructure(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
             basis = ("the change of the TRADE price (no quotes given): the bid-ask bounce is correlated with trade direction and "
                      "biases lambda upwards; supply bid/ask columns to use the quote midpoint instead")
         k = kyle_lambda(dpk, sv[1:])
-        tabs.append(_kv("Kyle-lambda regression  dp_t = a + lambda x_t + e_t", {
+        tabs.append(kv_block("Kyle-lambda regression  dp_t = a + lambda x_t + e_t", {
             "lambda (price change per unit signed volume)": k["lambda"], "Newey-West s.e.": k["se"],
             "t-statistic": k["lambda"] / k["se"] if k["se"] > 0 else None, "R^2": k["r2"], "observations": k["n"]},
             "x_t is the signed volume of trade t (the dataset's own sign convention); dp_t is " + basis + ".  It is a regression "
@@ -1011,7 +1003,7 @@ def a_microstructure(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         if np.any(used["low"] <= 0) or np.any(used["high"] < used["low"]):
             raise InvalidInputError("high/low must be positive with high >= low")
         c = corwin_schultz(used["high"], used["low"])
-        tabs.append(_kv("Corwin-Schultz (2012) high-low spread", {
+        tabs.append(kv_block("Corwin-Schultz (2012) high-low spread", {
             "mean of two-bar estimates (raw, negatives kept)": c["mean_raw"], "mean with negatives set to 0": c["mean_floored"],
             "share of negative estimates": c["share_negative"], "s.e. of the raw mean (naive)": c["se_raw"], "two-bar windows": c["n"]},
             "Relative spread (fraction of price).  Assumes the bar covers a continuously traded period; overnight gaps inflate the "
@@ -1038,7 +1030,7 @@ def a_microstructure(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         bv = p["bucket_volume"] if p["bucket_volume"] > 0 else float(vol.sum()) / p["n_buckets"]
         v = vpin(vol, bf, bv, p["vpin_window"])
         if len(v["vpin"]):
-            tabs.append(_kv("VPIN (volume-synchronised probability of informed trading)", {
+            tabs.append(kv_block("VPIN (volume-synchronised probability of informed trading)", {
                 "bucket volume": bv, "buckets formed": v["buckets"], "window (buckets)": p["vpin_window"],
                 "mean VPIN": float(v["vpin"].mean()), "last VPIN": float(v["vpin"][-1]), "max VPIN": float(v["vpin"].max()),
                 "classification": how}, "Bucketing: equal-volume buckets, bars split proportionally across boundaries."))
@@ -1055,7 +1047,7 @@ def a_microstructure(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         sgn = used.get("side")
         if sgn is not None:
             q["mean effective spread / mid  2 side (p - mid) / mid"] = float(np.mean(2.0 * sgn * (px - mid) / mid))
-        tabs.append(_kv("Quoted and effective spread", q, "Effective spread needs the trade sign from your 'side' column."))
+        tabs.append(kv_block("Quoted and effective spread", q, "Effective spread needs the trade sign from your 'side' column."))
         done.append("quoted/effective spread")
     if not tabs:
         raise InvalidInputError("no measure could be computed. " + "; ".join(skipped) + f". Documented columns: {COLUMN_DOC}")

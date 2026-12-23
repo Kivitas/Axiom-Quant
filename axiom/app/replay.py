@@ -29,16 +29,7 @@ from typing import Any
 import numpy as np
 
 from axiom.app import indicators, strategy
-from axiom.app.analyses import (
-    CODE_VERSION,
-    PERIODS,
-    P,
-    Resolved,
-    _ser,
-    _tab,
-    clean,
-    dataset_provenance,
-)
+from axiom.app.kernel import CODE_VERSION, PERIODS, P, Resolved, clean, dataset_provenance, series_block, table_block
 from axiom.app.state import AppState, InsufficientDataError, InvalidInputError
 
 REAL_MARK = "SIMULATED ON REAL DATA - no real orders"
@@ -397,7 +388,7 @@ def s_manual_replay(p: dict[str, Any], seed: int, res: Resolved | None) -> dict[
         return [name, m[key], bm[key]]
 
     n_bars = end - start
-    metrics = _tab("Metrics: session vs buy-and-hold", ["metric", "your session", "buy and hold"], [
+    metrics = table_block("Metrics: session vs buy-and-hold", ["metric", "your session", "buy and hold"], [
         row("final equity", "final_equity"), row("total return", "total_return"), row("CAGR", "cagr"),
         row("annualised volatility", "volatility"), row("Sharpe ratio (risk-free rate 0)", "sharpe"),
         row("maximum drawdown", "max_drawdown"), row("closed trades", "trades_closed"), row("win rate (closed trades)", "win_rate"),
@@ -407,12 +398,12 @@ def s_manual_replay(p: dict[str, Any], seed: int, res: Resolved | None) -> dict[
     tl = [labels[i] for i in range(len(labels))]
     trade_rows = [[i + 1, t["side"], tl[t["entry_idx"]], t["entry_price"], tl[t["exit_idx"]], t["exit_price"], t["shares"], t["pnl"],
                    t["return"], t["exit_idx"] - t["entry_idx"], t["reason"]] for i, t in enumerate(book.trades[:2000])]
-    trades_tab = _tab("Trades", ["#", "side", "entry date", "entry price", "exit date", "exit price", "shares", "net P&L",
+    trades_tab = table_block("Trades", ["#", "side", "entry date", "entry price", "exit date", "exit price", "shares", "net P&L",
                                  "net return on entry notional", "bars held", "exit reason"], trade_rows,
                       "P&L is net of fees and slippage. An open position is marked at the last replayed close and shows no exit cost.")
     log_rows = [[x["id"], tl[x["bar"]], x["side"], x["qty"], x["status"], tl[x["fill_bar"]] if x["fill_bar"] is not None else None,
                  x["fill_price"], x["fee"], x["reason"]] for x in r["orders"]]
-    log_tab = _tab("Order log", ["#", "placed at bar", "side", "shares", "status", "filled at bar", "fill price", "fee", "note"], log_rows,
+    log_tab = table_block("Order log", ["#", "placed at bar", "side", "shares", "status", "filled at bar", "fill price", "fee", "note"], log_rows,
                    "Orders fill at the open of the bar after they were placed (close if the dataset has no open), after slippage.")
     markers = [{"x": tl[fl["idx"]], "side": "buy" if fl["shares"] > 0 else "sell", "price": fl["price"]} for fl in book.fills]
     dates = tl[start: end + 1]
@@ -422,9 +413,9 @@ def s_manual_replay(p: dict[str, Any], seed: int, res: Resolved | None) -> dict[
     peak_b = np.maximum.accumulate(full_bh)
     price_cols = {k: f[k].to_numpy(float)[start: end + 1] for k in ("open", "high", "low", "close", "volume") if k in f.columns}
     series = [
-        _ser("Equity: your session vs buy-and-hold", {"your session": full_eq, "buy and hold": full_bh}, dates=dates),
-        _ser("Drawdown", {"your session": full_eq / peak - 1.0, "buy and hold": full_bh / peak_b - 1.0}, dates=dates),
-        {**_ser("Price and trades", price_cols, dates=dates), "markers": markers, "raw_data": True},
+        series_block("Equity: your session vs buy-and-hold", {"your session": full_eq, "buy and hold": full_bh}, dates=dates),
+        series_block("Drawdown", {"your session": full_eq / peak - 1.0, "buy and hold": full_bh / peak_b - 1.0}, dates=dates),
+        {**series_block("Price and trades", price_cols, dates=dates), "markers": markers, "raw_data": True},
     ]
     n_rej = sum(x["status"] == "rejected" for x in r["orders"])
     n_pend = sum(x["status"] == "pending" for x in r["orders"])
