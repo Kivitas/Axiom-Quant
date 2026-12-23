@@ -129,6 +129,7 @@ def create_app(provider_factory: ProviderFactory | None = None, static_dir: path
     app = FastAPI(title="AXIOM app", version=axiom.__version__, docs_url=None, redoc_url=None, openapi_url=None)
     state = AppState(provider_factory)
     app.state.axiom = state
+    app.add_middleware(security.RemoteGZip)  # added first, so it runs inside the security checks
     app.add_middleware(
         security.SecurityMiddleware,
         allowed_hosts=[*(allowed_hosts or []), *security.env_hosts("AXIOM_ALLOWED_HOSTS")],

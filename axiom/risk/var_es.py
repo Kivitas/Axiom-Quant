@@ -33,6 +33,15 @@ from scipy import optimize, signal, stats
 
 from .evt import fit_pot
 
+try:  # the C filter behind signal.lfilter without its per-call Python wrapper (the fit calls it ~1e5 times)
+    from scipy.signal._sigtools import _linear_filter
+
+    def _ar1(b: float, u: np.ndarray) -> np.ndarray:
+        return _linear_filter(np.array([1.0]), np.array([1.0, -b]), u, -1)
+except ImportError:  # pragma: no cover - private module moved
+    def _ar1(b: float, u: np.ndarray) -> np.ndarray:
+        return signal.lfilter([1.0], [1.0, -b], u)
+
 
 # ----------------------------------------------------------------------------------- single-sample estimators
 def hist_var_es(losses, p: float) -> tuple[float, float]:
@@ -81,17 +90,21 @@ class Garch11:
         u = np.empty(len(e) + 1)
         u[0] = s20
         u[1:] = w + a * e**2
-        return signal.lfilter([1.0], [1.0, -b], u)
+        return _ar1(b, u)
 
-    def _nll(self, th: np.ndarray, r: np.ndarray) -> float:
+    def _nll(self, th: np.ndarray, r: np.ndarray, s20: float | None = None) -> float:
         mu, w, a, b = th
         if w <= 0 or a < 0 or b < 0 or a + b >= 0.9999:
             return 1e10
         e = r - mu
-        s2 = self._s2(e, w, a, b, r.var())[:-1]
-        if np.any(s2 <= 0):
+        e2 = e**2
+        u = np.empty(len(e))  # the variances of days 0..len(e)-1 (no one-step-ahead entry)
+        u[0] = r.var() if s20 is None else s20
+        u[1:] = w + a * e2[:-1]
+        s2 = _ar1(b, u)
+        if s2.min() <= 0:
             return 1e10
-        return 0.5 * float(np.sum(np.log(s2) + e**2 / s2))
+        return 0.5 * float((np.log(s2) + e2 / s2).sum())
 
     def fit(self, returns) -> "Garch11":
         r = np.asarray(returns, dtype=float) * 100.0
@@ -99,7 +112,7 @@ class Garch11:
         best = None
         for a0, b0 in [(0.08, 0.90), (0.15, 0.80), (0.05, 0.93)]:
             th0 = np.array([r.mean(), v * (1 - a0 - b0), a0, b0])
-            res = optimize.minimize(self._nll, th0, args=(r,), method="Nelder-Mead",
+            res = optimize.minimize(self._nll, th0, args=(r, v), method="Nelder-Mead",
                                     options={"xatol": 1e-7, "fatol": 1e-9, "maxiter": 3000, "maxfev": 3000})
             if best is None or res.fun < best.fun:
                 best = res

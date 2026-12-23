@@ -9,11 +9,13 @@ Implements:
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 import numpy as np
 from scipy import stats
 from scipy.optimize import minimize
+from scipy.signal import lfilter
 
 from .garch import fit_garch
 
@@ -170,30 +172,41 @@ def _cdcc_qbar(z: np.ndarray, a: float, b: float) -> tuple[np.ndarray, np.ndarra
 def _dcc_filter(
     z: np.ndarray, Qbar: np.ndarray, a: float, b: float, consistent: bool = False
 ) -> tuple[np.ndarray, float, np.ndarray]:
+    """Q recursion, correlations and the correlation log-likelihood, computed for all t at once (same arithmetic per
+    element and the same LAPACK routines per matrix as a loop over t).  If some R_t is not positive definite the
+    likelihood is -1e18."""
     T, N = z.shape
     c = 1.0 - a - b
     if consistent:
         Q_target, _ = _cdcc_qbar(z, a, b)
+        # cDCC rescales z_t by sqrt(diag Q_t), so the diagonal recursion is run first (scalar, one series at a time)
+        z_eff = np.empty((T, N))
+        base = (c * Q_target).diagonal().tolist()
+        for i in range(N):
+            q, out = float(Q_target[i, i]), []
+            for zi in z[:, i].tolist():
+                e = math.sqrt(max(q, 1e-12)) * zi
+                out.append(e)
+                q = base[i] + a * (e * e) + b * q
+            z_eff[:, i] = out
     else:
         Q_target = Qbar
-    Q = Q_target.copy()
-    R_t = np.empty((T, N, N), dtype=float)
-    ll = 0.0
-    for t in range(T):
-        qd = np.maximum(np.diag(Q), 1e-12)
-        d = np.sqrt(qd)
-        R = Q / np.outer(d, d)
-        R = 0.5 * (R + R.T)
-        np.fill_diagonal(R, 1.0)
-        R_t[t] = R
-        sign, logdet = np.linalg.slogdet(R)
-        if sign <= 0 or not np.isfinite(logdet):
-            return R_t, -1e18, Q_target
-        zt = z[t]
-        quad = float(zt @ np.linalg.solve(R, zt))
-        ll -= 0.5 * (logdet + quad)
-        zt_eff = d * zt if consistent else zt
-        Q = c * Q_target + a * np.outer(zt_eff, zt_eff) + b * Q
+        z_eff = z
+    # Q_t = (c Qbar + a z_{t-1} z_{t-1}') + b Q_{t-1}, a linear filter in t
+    u = np.empty((T, N, N))
+    u[0] = Q_target
+    u[1:] = c * Q_target + a * (z_eff[:-1, :, None] * z_eff[:-1, None, :])
+    Q = lfilter([1.0], [1.0, -b], u, axis=0)
+    d = np.sqrt(np.maximum(np.diagonal(Q, axis1=1, axis2=2), 1e-12))
+    R_t = Q / (d[:, :, None] * d[:, None, :])
+    R_t = 0.5 * (R_t + R_t.transpose(0, 2, 1))
+    R_t[:, np.arange(N), np.arange(N)] = 1.0
+    sign, logdet = np.linalg.slogdet(R_t)
+    if np.any(sign <= 0) or not np.all(np.isfinite(logdet)):
+        return R_t, -1e18, Q_target
+    x = np.linalg.solve(R_t, z[:, :, None])
+    quad = (z[:, None, :] @ x)[:, 0, 0]
+    ll = np.cumsum(-0.5 * (logdet + quad))[-1]  # sequential sum, in time order
     return R_t, float(ll), Q_target
 
 
@@ -252,10 +265,7 @@ def dcc_garch_fit(returns: np.ndarray, demean: bool = True, consistent: bool = F
         b_hat *= sc
 
     R_t, ll, Q_target = _dcc_filter(z, Qbar, a_hat, b_hat, consistent=consistent)
-    H_t = np.empty((T, N, N), dtype=float)
-    for t in range(T):
-        D = vol[t]
-        H_t[t] = R_t[t] * np.outer(D, D)
+    H_t = R_t * (vol[:, :, None] * vol[:, None, :])
 
     return DCCGARCHResult(
         a=a_hat,

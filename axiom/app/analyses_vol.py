@@ -817,11 +817,35 @@ def svi_fit(k: np.ndarray, w: np.ndarray) -> dict[str, Any]:
     lo = [-wmax, 0.0, -0.999, float(k.min()) - span, 1e-4]
     hi = [wmax * 2.0, max(10.0, 20.0 * wmax / span), 0.999, float(k.max()) + span, max(5.0, 5.0 * span)]
 
+    n = len(k)
+    lb, ub = np.array(lo), np.array(hi)
+
     def resid(x: np.ndarray) -> np.ndarray:
-        a, b, rho, m, s = x
-        r = svi_w(k, a, b, rho, m, s) - w
+        a, b, rho, m, s = x.tolist()
+        out = np.empty(n + 1)
+        d = k - m
+        out[:n] = a + b * (rho * d + np.sqrt(d**2 + s * s)) - w
         wmin = a + b * s * math.sqrt(1.0 - rho * rho)  # positivity of the whole slice
-        return np.append(r, 1e3 * min(wmin, 0.0))
+        out[n] = 1e3 * min(wmin, 0.0)
+        return out
+
+    def jac(x: np.ndarray) -> np.ndarray:
+        # scipy's bounded "2-point" finite difference (same steps), with the six points evaluated in one array operation
+        h = np.sqrt(np.finfo(float).eps) * np.where(x >= 0, 1.0, -1.0) * np.maximum(1.0, np.abs(x))
+        below, above = x - lb, ub - x
+        violated = (x + h < lb) | (x + h > ub)
+        fits = np.abs(h) <= np.maximum(below, above)
+        h = np.where(violated & fits, -h, h)
+        h = np.where((above >= below) & ~fits, above, h)
+        h = np.where((above < below) & ~fits, -below, h)
+        pts = np.tile(x, (6, 1))
+        pts[np.arange(1, 6), np.arange(5)] = x + h
+        a, b, rho, m, s = (pts[:, i : i + 1] for i in range(5))
+        d = k - m
+        f = np.empty((6, n + 1))
+        f[:, :n] = a + b * (rho * d + np.sqrt(d**2 + s * s)) - w
+        f[:, n:] = 1e3 * np.minimum(a + b * s * np.sqrt(1.0 - rho * rho), 0.0)
+        return np.asfortranarray(((f[1:] - f[0]) / ((x + h) - x)[:, None]).T)
 
     best, best_cost = None, np.inf
     for m0 in np.quantile(k, (0.25, 0.5, 0.75)):
@@ -830,7 +854,7 @@ def svi_fit(k: np.ndarray, w: np.ndarray) -> dict[str, Any]:
                 x0 = np.array([0.5 * float(w.min()), 0.5 * wmax / span, r0, m0, max(s0, 2e-4)])
                 x0 = np.clip(x0, np.array(lo) + 1e-9, np.array(hi) - 1e-9)
                 try:
-                    sol = least_squares(resid, x0, bounds=(lo, hi), xtol=1e-14, ftol=1e-14, gtol=1e-14, max_nfev=400)
+                    sol = least_squares(resid, x0, jac=jac, bounds=(lo, hi), xtol=1e-14, ftol=1e-14, gtol=1e-14, max_nfev=400)
                 except (ValueError, FloatingPointError):  # pragma: no cover
                     continue
                 if sol.cost < best_cost:

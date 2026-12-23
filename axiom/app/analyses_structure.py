@@ -23,6 +23,7 @@ Panel
 from __future__ import annotations
 
 import math
+from functools import lru_cache
 from typing import Any
 
 import numpy as np
@@ -117,6 +118,7 @@ def rs_curve(x: np.ndarray, sizes: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return np.array(out_s), np.array(out_rs)
 
 
+@lru_cache(maxsize=512)
 def anis_lloyd(n: int) -> float:
     """E[R/S]_n for iid Gaussian increments (Anis & Lloyd 1976): Gamma((n-1)/2) / (sqrt(pi) Gamma(n/2)) * sum_i sqrt((n-i)/i)."""
     i = np.arange(1, n)
@@ -134,9 +136,8 @@ def dfa_curve(x: np.ndarray, sizes: np.ndarray, order: int = 1) -> tuple[np.ndar
             continue
         t = np.arange(s, dtype=float)
         X = np.vander((t - t.mean()) / s, order + 1)
-        Q = np.eye(s) - X @ np.linalg.pinv(X)
         b = y[: m * s].reshape(m, s)
-        res = b @ Q
+        res = b - (b @ X) @ np.linalg.pinv(X)  # b (I - X X+) without forming the s x s projector
         out_s.append(s)
         out_f.append(math.sqrt(float(np.mean(res**2))))
     return np.array(out_s), np.array(out_f)
@@ -428,7 +429,7 @@ def permutation_entropy(x: np.ndarray, order: int = 5, delay: int = 1, normalise
     x = np.asarray(x, float)
     n = len(x) - (order - 1) * delay
     win = np.stack([x[i * delay:i * delay + n] for i in range(order)], axis=1)
-    ties = float(np.mean([len(np.unique(w)) < order for w in win[: min(n, 5000)]])) if n > 0 else 0.0
+    ties = float(np.mean((np.diff(np.sort(win[:5000], axis=1), axis=1) == 0).any(axis=1))) if n > 0 else 0.0
     perm = np.argsort(win, axis=1, kind="stable")
     code = (perm * (order ** np.arange(order))).sum(1)
     _, cnt = np.unique(code, return_counts=True)

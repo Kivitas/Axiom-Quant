@@ -244,7 +244,7 @@ def test_dataset_cap_refuses_without_evicting():
 
 
 # ------------------------------------------------------------------------------------------------ 4. compute limits
-@pytest.mark.parametrize("aid,n", [("regimes", 6000), ("hurst", 12_000), ("dcc_garch", 4000), ("cdar_portfolio", 12_000),
+@pytest.mark.parametrize("aid,n", [("regimes", 11_000), ("dcc_garch", 11_000), ("cdar_portfolio", 12_000),
                                    ("ou_fit", 25_000)])
 def test_oversized_analysis_refused_quickly(aid, n):
     c = client()

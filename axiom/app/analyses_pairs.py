@@ -399,6 +399,21 @@ def _crit(null: np.ndarray) -> dict[str, float]:
     return {"1%": float(np.quantile(null, 0.01)), "5%": float(np.quantile(null, 0.05)), "10%": float(np.quantile(null, 0.10))}
 
 
+def _nested_rss(X: np.ndarray, y: np.ndarray) -> list[float]:
+    """Residual sum of squares of ``y`` on the first 1, 2, ..., k columns of ``X``, from one QR of ``[X, y]``.  Falls back
+    to one least-squares solve per model when ``X`` is (nearly) rank deficient."""
+    k = X.shape[1]
+    R = np.linalg.qr(np.column_stack([X, y]), mode="r")
+    if len(y) > k and np.all(np.abs(np.diag(R)[:k]) > 1e-8 * np.linalg.norm(X, axis=0)):
+        tail = np.cumsum((R[:, -1] ** 2)[::-1])[::-1]
+        return [float(v) for v in tail[1 : k + 1]]
+    out = []
+    for j in range(1, k + 1):
+        e = y - X[:, :j] @ np.linalg.lstsq(X[:, :j], y, rcond=None)[0]
+        out.append(float(e @ e))
+    return out
+
+
 def adf_resid(u: np.ndarray, max_lag: int | None = None, fixed_lag: int | None = None) -> tuple[float, int]:
     """No-deterministics ADF t-statistic on ``u`` with the lag chosen by BIC on a common sample (or ``fixed_lag``)."""
     n = len(u)
@@ -407,13 +422,11 @@ def adf_resid(u: np.ndarray, max_lag: int | None = None, fixed_lag: int | None =
     if fixed_lag is not None:
         return float(_adf_batch(u[None], fixed_lag)[0]), fixed_lag
     du = np.diff(u)
+    y = du[pmax:]
+    X = np.column_stack([u[pmax:n - 1]] + [du[pmax - i:n - 1 - i] for i in range(1, pmax + 1)])
     best, bic_best = 0, math.inf
-    for p in range(0, pmax + 1):
-        y = du[pmax:]
-        X = np.column_stack([u[pmax:n - 1]] + [du[pmax - i:n - 1 - i] for i in range(1, p + 1)])
-        b = np.linalg.lstsq(X, y, rcond=None)[0]
-        e = y - X @ b
-        bic = len(y) * math.log(float(e @ e) / len(y)) + (p + 1) * math.log(len(y))
+    for p, rss in enumerate(_nested_rss(X, y)):
+        bic = len(y) * math.log(rss / len(y)) + (p + 1) * math.log(len(y))
         if bic < bic_best:
             best, bic_best = p, bic
     return float(_adf_batch(u[None], best)[0]), best
@@ -692,14 +705,18 @@ def ou_bootstrap(x: np.ndarray, n_boot: int, rng: np.random.Generator, dt: float
     e = x[1:] - X @ np.array([a, b])
     e = e - e.mean()
     n = len(x)
-    draws = rng.choice(e, size=(n_boot, n - 1))
-    path = np.empty((n_boot, n))
-    path[:, 0] = x[0]
-    for t in range(n - 1):
-        path[:, t + 1] = a + b * path[:, t] + draws[:, t]
-    xl, xn = path[:, :-1], path[:, 1:]
-    xlc, xnc = xl - xl.mean(1, keepdims=True), xn - xn.mean(1, keepdims=True)
-    bs = (xlc * xnc).sum(1) / (xlc * xlc).sum(1)
+    bs = np.empty(n_boot)
+    chunk = max(16, 2_000_000 // n)  # replicates held in memory at once; the random stream is the same for any chunk
+    for lo in range(0, n_boot, chunk):
+        m = min(chunk, n_boot - lo)
+        draws = rng.choice(e, size=(m, n - 1))
+        path = np.empty((m, n))
+        path[:, 0] = x[0]
+        for t in range(n - 1):
+            path[:, t + 1] = a + b * path[:, t] + draws[:, t]
+        xl, xn = path[:, :-1], path[:, 1:]
+        xlc, xnc = xl - xl.mean(1, keepdims=True), xn - xn.mean(1, keepdims=True)
+        bs[lo : lo + m] = (xlc * xnc).sum(1) / (xlc * xlc).sum(1)
 
     def half_life(v: np.ndarray | float) -> np.ndarray:
         v = np.asarray(v, float)
@@ -722,9 +739,12 @@ def causal_zscore(x: np.ndarray, window: int) -> np.ndarray:
     """z_t = (x_t - mean of the last ``window`` values incl. t) / their sd (ddof 1); NaN for the first window-1 points."""
     z = np.full(len(x), np.nan)
     w = sliding_window_view(x, window)
-    sd = w.std(1, ddof=1)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        z[window - 1:] = (x[window - 1:] - w.mean(1)) / sd
+    step = max(1, 2_000_000 // window)  # windows expanded in memory at once
+    for lo in range(0, len(w), step):
+        part = w[lo : lo + step]
+        sd = part.std(1, ddof=1)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            z[window - 1 + lo : window - 1 + lo + len(part)] = (x[window - 1 + lo : window - 1 + lo + len(part)] - part.mean(1)) / sd
     return z
 
 

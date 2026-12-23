@@ -178,3 +178,45 @@ Suggested order: PERF-02 (also fixes most of 06), 11 (cheap, exact), 04, 03, 05,
 | bundle | 0.570/0.677 (165 kB; n=5) | 10.351/10.351 (3.2 MB; n=1) | >60 s |
 | replay_start | 0.004/0.005 (5 kB; n=3) | 0.016/0.018 (5 kB; n=3) | 0.214/0.220 (5 kB; n=3) |
 | resample:1w | 0.007/0.007 (5 kB; n=3) | 0.015/0.017 (5 kB; n=3) | 0.025/0.032 (5 kB; n=3) |
+
+## Results (after optimisation)
+
+### Conditions
+Same 4-core VM, `OMP/OPENBLAS/MKL_NUM_THREADS=1`, Python 3.13, numpy 2.5.5, scipy 1.18.1. Before = a copy of the tree at `a2611bd`; after = working tree. Each case is one process calling the analysis in-process (no HTTP), 1 to 7 repeats, `scratchpad/perf/ab.sh` / `ab.py`. Seconds are `min` (median where it differs much). 1-minute load was about 1 for most runs and 3 for the final ones; single runs on this VM still vary by up to 1.5x, so small differences are not claimed. These numbers are not comparable with the HTTP table in section 4.
+
+| case (rows) | before | after |
+|---|---|---|
+| regimes 250 | 0.62 | 0.19 |
+| regimes 5,000 | 18.6 to 21.3 | 3.1 to 3.6 (one noisy run 9.7) |
+| dcc_garch 5 assets, 250 / 1,000 / 3,000 | 1.40 / 5.8 / 17.8 | 0.17 / 0.52 / 1.0 to 1.3 |
+| var_es garch_n 5,000 | 16.4 to 20.2 | 8.2 to 15.2 (typically about 1.3x to 2x faster) |
+| var_es fhs 5,000 | 15.4 to 19.4 | 7.9 to 15.0 (same) |
+| hurst 5,000 / 10,000 (peak RSS) | 1.20 / 4.2 (345 MB) | 0.22 / 0.35 (186 MB) |
+| entropy 5,000 | 3.3 | 0.83 to 0.91 |
+| chain_svi / chain_localvol, 250 quotes | 1.95 to 2.1 / 2.0 | 1.48 to 1.52 |
+| pairs_tester 250 / 5,000 | 0.21 / 4.7 | 0.14 / 1.9 to 2.4 |
+| rb_bootstrap 50,000, peak RSS | 2,887 MB | 347 MB (time unchanged within noise) |
+| rb_kelly 50,000, peak RSS / time | 2,172 MB / 3.8 | 302 MB / 2.3 to 2.5 |
+| ou_fit 20,000, peak RSS | 886 MB | 304 MB (time unchanged) |
+| upload / table hash, 100,000 | 0.6 | unchanged |
+
+### What changed
+- Regimes: scalar Hamilton filter and Kim smoother for 2 and 3 regimes (numpy loop kept for more). The fused multiply-add order matches BLAS here.
+- DCC: the Q recursion is one `lfilter`, correlations / `slogdet` / `solve` are batched over time. Optimiser and starts unchanged.
+- GARCH QML (var_es): cheaper objective (sample variance computed once, direct call of scipy's C filter with a `signal.lfilter` fallback). Same Nelder-Mead fits.
+- Hurst: DFA without the s x s projector; cached Anis-Lloyd. Entropy: tie fraction by sorting. ADF lag choice: one QR instead of one `lstsq` per lag (per-lag fallback if rank deficient).
+- SVI: a `jac` that reproduces scipy's bounded 2-point difference in one array operation.
+- Bootstraps and the causal z-score: processed in chunks from the same random stream. Derived datasets are hashed once instead of twice.
+- gzip level 1 above 100 kB, only for non-loopback `Host` names, inside the security middleware (6.2 MB of JSON to 2.9 MB in 0.12 s). No effect on local use.
+
+### Equivalence
+`tests/test_overhaul_perf.py` compares each kernel with a copy of the old code. Additionally, a dump of all optimised analyses on seeded data from both trees (about 46,000 numbers) was bit-identical on this machine. On other CPUs/BLAS builds or Python < 3.13 (no `math.fma`) the regime recursions can differ by rounding; because the maximum-likelihood step uses numerical gradients, later digits of fitted values may then differ.
+
+### Row caps (`axiom/app/limits.py`)
+regimes 5,000 -> 10,000 (2 regimes: 5.7 to 10.8 s over three seeds; one seed reached 17.6 s at 15,000, so not raised further); 3 regimes stays at 3,333 (about 28 to 39 s at 6,666). dcc_garch 3,000 -> 10,000 (5.6 s with 5 columns, 11.6 s with 8). hurst 10,000 -> the 100,000 default (0.9 s; 4.6 s with 500 shuffles). Other caps unchanged: rb_* memory is now bounded but 20,000 resamples would still be slow above 50,000 rows; ou_fit / pairs_spread / cointegration / chains were not re-measured for a higher cap.
+
+### Not optimised
+- var_es still refits GARCH every `step` bars (warm starts would change results); 100,000 rows remains far too slow.
+- chain_svi keeps up to 27 starts per expiry at tolerance 1e-14, so large chains (PERF-04) are still slow; chain_iv/greeks/parity (PERF-09), tail dependence (PERF-10), Kalman / CDaR / cointegration loops (PERF-12), full-resolution series and clean() (PERF-13, 14, 16), static caching and candles (PERF-17 to 19) are untouched.
+- CSV hashing on upload: a faster serialiser was prototyped (0.51 -> 0.35 s at 100,000 rows) and rejected: small gain and a risk of changing the published `table_sha256`.
+- Trade Monte Carlo, `portfolio/study.py` and `backtest/validation.py` bootstraps still hold all resamples in memory.

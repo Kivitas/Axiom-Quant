@@ -136,11 +136,12 @@ class DatasetStore:
 
     def add_derived(self, label: str, df: pd.DataFrame, prov: dict[str, Any]) -> StoredDataset:
         """A dataset computed from a stored one (e.g. a resample). ``prov['sha256']`` is set to the derived table's hash."""
-        prov = {**prov, "kind": "derived", "sha256": table_sha256(df), "rows": int(df.shape[0]), "cols": int(df.shape[1])}
-        return self._add(label, "derived", df.copy(), prov)
+        digest = table_sha256(df)
+        prov = {**prov, "kind": "derived", "sha256": digest, "rows": int(df.shape[0]), "cols": int(df.shape[1])}
+        return self._add(label, "derived", df.copy(), prov, digest)
 
-    def _add(self, label: str, kind: str, df: pd.DataFrame, prov: dict[str, Any]) -> StoredDataset:
-        ds = StoredDataset("ds_" + uuid.uuid4().hex[:12], label, kind, df, prov, table_sha256(df))
+    def _add(self, label: str, kind: str, df: pd.DataFrame, prov: dict[str, Any], digest: str | None = None) -> StoredDataset:
+        ds = StoredDataset("ds_" + uuid.uuid4().hex[:12], label, kind, df, prov, digest or table_sha256(df))
         size = int(df.memory_usage(index=True, deep=True).sum())
         with self._lock:
             self._check_budget(size)

@@ -979,15 +979,43 @@ def boot_indices(T: int, B: int, method: str, block: float, rng: np.random.Gener
     return val.stationary_bootstrap_indices(T, B, max(1.0, block), rng)
 
 
+def iter_boot_indices(T: int, B: int, method: str, block: float, rng: np.random.Generator, chunk: int | None = None):
+    """The rows of ``boot_indices(T, B, method, block, rng)`` in pieces, from the same random stream, so that resamples
+    need not all be held in memory.  ``rng`` ends in the same state as after the single call."""
+    chunk = chunk or max(1, 2_000_000 // max(T, 1))
+    sizes = [min(chunk, B - lo) for lo in range(0, B, chunk)]
+    if method in ("iid", "circular_block"):
+        for m in sizes:
+            yield boot_indices(T, m, method, block, rng)
+        return
+    # stationary bootstrap: the single call draws all B x T uniforms (one 64-bit output each), then all the starts
+    bg = rng.bit_generator
+    state = bg.state
+    later = type(bg)()
+    later.state = state
+    later.advance(B * T)
+    later.state = {**later.state, "has_uint32": state["has_uint32"], "uinteger": state["uinteger"]}
+    starts = np.random.Generator(later)
+    prob = 1.0 / max(1.0, block)
+    for m in sizes:
+        new = rng.random((m, T)) < prob
+        new[:, 0] = True
+        start = starts.integers(0, T, size=(m, T))
+        pos = np.broadcast_to(np.arange(T), (m, T))
+        last = np.maximum.accumulate(np.where(new, pos, 0), axis=1)
+        yield (np.take_along_axis(start, last, axis=1) + (pos - last)) % T
+    bg.state = later.state
+
+
 def a_bootstrap(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     r, dates, notes, bt = series_returns(res, p, 60)
     ppy, B, alpha = p["periods_per_year"], p["n_boot"], p["alpha"]
     n = len(r)
     block = p["block_length"] if p["block_length"] > 0 else max(2.0, n ** (1.0 / 3.0))
     rng = np.random.default_rng(p["seed"])
-    idx = boot_indices(n, B, p["method"], block, rng)
     obs = {k: float(v[0]) for k, v in metrics_rows(r, ppy).items()}
-    bs = metrics_rows(r[idx], ppy)
+    parts = [metrics_rows(r[idx], ppy) for idx in iter_boot_indices(n, B, p["method"], block, rng)]
+    bs = {k: np.concatenate([q[k] for q in parts]) for k in obs}
     rows = []
     for k, label in (("sharpe", "Sharpe ratio (ann., rf=0)"), ("cagr", "CAGR"), ("max_drawdown", "maximum drawdown")):
         v = bs[k][np.isfinite(bs[k])]
@@ -1268,9 +1296,12 @@ def a_kelly(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     f_lcb = max(mu - z * se_mu, 0.0) / var if var > 0 else 0.0
     rng = np.random.default_rng(p["seed"])
     block = max(2.0, n ** (1.0 / 3.0))
-    idx = val.stationary_bootstrap_indices(n, p["n_boot"], block, rng)
-    Rb = r[idx]
-    f_boot = Rb.mean(1) / Rb.var(1, ddof=1)
+    moments = []
+    for idx in iter_boot_indices(n, p["n_boot"], "stationary", block, rng):
+        Rb = r[idx]
+        moments.append((Rb.mean(1), Rb.var(1, ddof=1)))
+    b_mean, b_var = (np.concatenate(v) for v in zip(*moments))
+    f_boot = b_mean / b_var
     fq = np.quantile(f_boot, [0.05, 0.5, 0.95])
     rows = []
     for mult in sorted({k / 4 for k in range(1, 5)} | {p["fraction"]}):
@@ -1278,7 +1309,7 @@ def a_kelly(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         g = growth_at(r, f)
         eq = np.cumprod(1.0 + f * r)
         mdd = float(np.max(1.0 - eq / np.maximum.accumulate(eq))) if f > 0 else 0.0
-        gb = Rb.mean(1) * f - 0.5 * f * f * Rb.var(1, ddof=1)  # Gaussian-approx growth on each resample
+        gb = b_mean * f - 0.5 * f * f * b_var  # Gaussian-approx growth on each resample
         rows.append([f"{mult:g} x Kelly", f, g, g * ppy, float(f * r.std(ddof=1) * math.sqrt(ppy)), mdd,
                      float(np.mean(gb <= 0)) if f > 0 else None])
     rows.append(["lower-confidence-bound Kelly", f_lcb, growth_at(r, f_lcb), growth_at(r, f_lcb) * ppy,

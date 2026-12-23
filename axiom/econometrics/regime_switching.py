@@ -55,6 +55,77 @@ def _check_P(P: np.ndarray) -> None:
         raise ValueError("P must be a row-stochastic matrix")
 
 
+# Scalar recursions for K = 2 and 3: a Python-float loop avoids the per-step overhead of 2x2 / 3x3 numpy calls.  The fused
+# multiply-add order reproduces the BLAS ``f @ P`` / ``P @ v`` used for other K bit for bit (measured on x86-64, numpy 2.5);
+# without ``math.fma`` (Python < 3.13) the results differ by about one ulp per step.
+_fma = getattr(math, "fma", None) or (lambda a, b, c: a * b + c)
+
+
+def _forward2(E, p, P):
+    """Returns the flat rows (pred0, pred1, filt0, filt1, sum)."""
+    (a, b), (c, d) = P
+    p0, p1 = p
+    out: list[float] = []
+    ext = out.extend
+    for e0, e1 in zip(*E):
+        f0, f1 = p0 * e0, p1 * e1
+        s = f0 + f1
+        if s == 0.0:
+            f0 = f1 = math.nan
+        else:
+            f0, f1 = f0 / s, f1 / s
+        ext((p0, p1, f0, f1, s))
+        p0, p1 = _fma(f1, c, f0 * a), _fma(f1, d, f0 * b)
+    return out
+
+
+def _forward3(E, p, P):
+    """Returns the flat rows (pred0..2, filt0..2, sum)."""
+    (a, b, c), (d, e, f), (g, h, i) = P
+    p0, p1, p2 = p
+    out: list[float] = []
+    ext = out.extend
+    for e0, e1, e2 in zip(*E):
+        f0, f1, f2 = p0 * e0, p1 * e1, p2 * e2
+        s = f0 + f1 + f2
+        if s == 0.0:
+            f0 = f1 = f2 = math.nan
+        else:
+            f0, f1, f2 = f0 / s, f1 / s, f2 / s
+        ext((p0, p1, p2, f0, f1, f2, s))
+        p0 = _fma(f2, g, _fma(f1, d, f0 * a))
+        p1 = _fma(f2, h, _fma(f1, e, f0 * b))
+        p2 = _fma(f2, i, _fma(f1, f, f0 * c))
+    return out
+
+
+def _backward2(filt, inv_pred, P):
+    """``filt`` / ``inv_pred`` are lists of columns, last time first.  Returns flat smoothed rows, last time first."""
+    (a, b), (c, d) = P
+    s0, s1 = filt[0][0], filt[1][0]
+    out = [s0, s1]
+    ext = out.extend
+    for f0, f1, i0, i1 in zip(filt[0][1:], filt[1][1:], *inv_pred):
+        v0, v1 = s0 * i0, s1 * i1
+        s0, s1 = f0 * _fma(a, v0, b * v1), f1 * _fma(c, v0, d * v1)
+        ext((s0, s1))
+    return out
+
+
+def _backward3(filt, inv_pred, P):
+    (a, b, c), (d, e, f), (g, h, i) = P
+    s0, s1, s2 = filt[0][0], filt[1][0], filt[2][0]
+    out = [s0, s1, s2]
+    ext = out.extend
+    for f0, f1, f2, i0, i1, i2 in zip(filt[0][1:], filt[1][1:], filt[2][1:], *inv_pred):
+        v0, v1, v2 = s0 * i0, s1 * i1, s2 * i2
+        s0 = f0 * _fma(c, v2, _fma(a, v0, b * v1))
+        s1 = f1 * _fma(f, v2, _fma(d, v0, e * v1))
+        s2 = f2 * _fma(i, v2, _fma(g, v0, h * v1))
+        ext((s0, s1, s2))
+    return out
+
+
 def _log_dens(y: np.ndarray, mu: np.ndarray, sigma2: np.ndarray) -> np.ndarray:
     return -0.5 * (math.log(2 * math.pi) + np.log(sigma2)[None, :] + (y[:, None] - mu[None, :]) ** 2 / sigma2[None, :])
 
@@ -73,18 +144,24 @@ def hamilton_filter(y, mu, sigma2, P, pi0=None) -> dict:
     mx = ld.max(1)
     E = np.exp(ld - mx[:, None])
     E[~obs] = 1.0  # missing: no information, filtered = predicted
-    pred = np.zeros((n, K))
-    filt = np.zeros((n, K))
-    ssum = np.ones(n)
     p = ergodic_distribution(P) if pi0 is None else np.asarray(pi0, float)
-    for t in range(n):
-        pred[t] = p
-        f = p * E[t]
-        s = f.sum()
-        ssum[t] = s
-        f /= s
-        filt[t] = f
-        p = f @ P
+    if K in (2, 3) and n:
+        fwd = _forward2 if K == 2 else _forward3
+        flat = fwd([E[:, k].tolist() for k in range(K)], p.tolist(), P.tolist())
+        rows = np.fromiter(flat, float, len(flat)).reshape(n, 2 * K + 1)
+        pred, filt, ssum = rows[:, :K].copy(), rows[:, K : 2 * K].copy(), rows[:, 2 * K].copy()
+    else:
+        pred = np.zeros((n, K))
+        filt = np.zeros((n, K))
+        ssum = np.ones(n)
+        for t in range(n):
+            pred[t] = p
+            f = p * E[t]
+            s = f.sum()
+            ssum[t] = s
+            f /= s
+            filt[t] = f
+            p = f @ P
     llt = np.where(obs, mx + np.log(ssum), 0.0)
     return {"pred": pred, "filt": filt, "loglik": float(llt.sum()), "loglik_t": llt}
 
@@ -92,11 +169,18 @@ def hamilton_filter(y, mu, sigma2, P, pi0=None) -> dict:
 def kim_smoother(filt: np.ndarray, pred: np.ndarray, P: np.ndarray, return_pairs: bool = False):
     """Kim (1994) backward smoother: Pr(s_t=j|y_{1:n}) = filt[t,j] sum_k P[j,k] sm[t+1,k] / pred[t+1,k]."""
     n, K = filt.shape
-    sm = np.zeros((n, K))
-    sm[-1] = filt[-1]
     inv_pred = 1.0 / np.maximum(pred, 1e-300)
-    for t in range(n - 2, -1, -1):
-        sm[t] = filt[t] * (P @ (sm[t + 1] * inv_pred[t + 1]))
+    if K in (2, 3):
+        bwd = _backward2 if K == 2 else _backward3
+        rev_filt = [filt[::-1, k].tolist() for k in range(K)]
+        rev_inv = [inv_pred[:0:-1, k].tolist() for k in range(K)]  # t = n-1 down to 1
+        flat = bwd(rev_filt, rev_inv, np.asarray(P, float).tolist())
+        sm = np.fromiter(flat, float, len(flat)).reshape(n, K)[::-1].copy()
+    else:
+        sm = np.zeros((n, K))
+        sm[-1] = filt[-1]
+        for t in range(n - 2, -1, -1):
+            sm[t] = filt[t] * (P @ (sm[t + 1] * inv_pred[t + 1]))
     if not return_pairs:
         return sm
     ratio = sm[1:] * inv_pred[1:]

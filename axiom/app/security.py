@@ -14,6 +14,8 @@ import traceback
 import uuid
 from typing import Any, Callable, Iterable
 
+from starlette.middleware.gzip import GZipMiddleware
+
 log = logging.getLogger("axiom.app")
 
 LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "[::1]")
@@ -79,6 +81,19 @@ async def _send_error(send: Callable, status: int, type_: str, message: str, **e
                (b"cache-control", b"no-store"), *[(k.encode(), v.encode()) for k, v in SECURITY_HEADERS]]
     await send({"type": "http.response.start", "status": status, "headers": headers})
     await send({"type": "http.response.body", "body": body})
+
+
+class RemoteGZip:
+    """gzip (level 1) for large responses to non-loopback host names only: on loopback it costs CPU and saves nothing.
+    Response side only; request bodies and their limits are untouched.  Install it INSIDE ``SecurityMiddleware``."""
+
+    def __init__(self, app: Callable, minimum_size: int = 100_000) -> None:
+        self.app = app
+        self.gzip = GZipMiddleware(app, minimum_size=minimum_size, compresslevel=1)
+
+    async def __call__(self, scope: dict[str, Any], receive: Callable, send: Callable) -> None:
+        remote = scope["type"] == "http" and host_name(_header(scope, b"host")) not in LOOPBACK_HOSTS
+        await (self.gzip if remote else self.app)(scope, receive, send)
 
 
 class SecurityMiddleware:

@@ -1,7 +1,9 @@
 """Compute budget: per-analysis row caps and a bound on concurrent heavy jobs. Inputs are refused, never truncated.
 
 Row caps were set from single-core timings on random data so that one request stays in the order of 10 s:
-regimes 5 000 rows ~16 s; dcc_garch 1 000 rows ~7 s; hurst 20 000 ~15 s; cdar_portfolio 20 000 > 30 s.
+regimes (2 regimes) 10 000 rows 6-11 s over three seeds, (3 regimes) 3 333 rows ~15 s; dcc_garch 10 000 rows 6 s with
+5 columns, 12 s with 8; cdar_portfolio 20 000 > 30 s. hurst needs no cap of its own (100 000 rows ~1 s, ~5 s with 500
+shuffles; it analyses at most the last 20 000).
 """
 
 from __future__ import annotations
@@ -21,12 +23,12 @@ _ITERATIVE = ("cointegration", "johansen_vecm", "st_tail_dependence", "entropy",
 MAX_ROWS = {
     **dict.fromkeys(_ITERATIVE, 50_000),
     **dict.fromkeys(("ou_fit", "pairs_spread", *_CHAINS), 20_000),
-    **dict.fromkeys(("hurst", "cdar_portfolio"), 10_000),
-    "regimes": 5_000,
-    "dcc_garch": 3_000,
+    "cdar_portfolio": 10_000,
+    "regimes": 10_000,
+    "dcc_garch": 10_000,
 }
 MAX_COLUMNS = {"dcc_garch": 8}
-REGIMES_BUDGET = 5_000 * 3 * 2  # rows x restarts x regimes
+REGIMES_BUDGET = 10_000 * 3 * 2  # rows x restarts x regimes (3 regimes count double: several times slower)
 
 SLOTS = threading.BoundedSemaphore(3)
 SLOT_WAIT_S = 30.0
@@ -44,7 +46,8 @@ def check_size(analysis_id: str, rows: int, columns: int, params: dict[str, Any]
     cap = MAX_ROWS.get(analysis_id, DEFAULT_MAX_ROWS)
     why = ""
     if analysis_id == "regimes":
-        per_row = max(int(params.get("n_starts") or 3), 3) * int(params.get("n_regimes") or 2)
+        k = int(params.get("n_regimes") or 2)
+        per_row = max(int(params.get("n_starts") or 3), 3) * k * (2 if k > 2 else 1)
         cap = min(cap, REGIMES_BUDGET // per_row)
         why = " with these n_starts / n_regimes"
     if panel:
