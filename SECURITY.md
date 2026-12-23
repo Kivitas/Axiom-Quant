@@ -20,3 +20,9 @@ AXIOM is a local quantitative research platform and dashboard. It is **not** pro
 ## Reporting a Vulnerability
 
 Please report security issues privately via GitHub Security Advisories on [Kivitas/Axiom-Quant](https://github.com/Kivitas/Axiom-Quant/security/advisories) rather than opening a public issue. Include a minimal reproduction and affected file paths.
+
+## Known dependency exception
+
+CVE-2026-137940 (integer overflow in Pillow's `ImageMath`) has no fixed release as of 2026-12-23. Pillow arrives through
+matplotlib; neither AXIOM nor matplotlib calls `ImageMath`. CI's `audit` job ignores only this identifier; remove the
+exception when a fixed version is published.

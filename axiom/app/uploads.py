@@ -16,6 +16,7 @@ import re
 import zipfile
 from dataclasses import dataclass, field
 
+import numpy as np
 import pandas as pd
 
 MAX_BYTES = 50 * 1024 * 1024
@@ -104,6 +105,14 @@ def _check_parquet_schema(pf, md) -> None:
                                   "bounded in advance; re-save the file with plain or dictionary encoding")
 
 
+def _check_surplus_fields(content: bytes, width: int) -> None:
+    """Only empty fields may follow the last named column; anything else would shift values between columns."""
+    with io.TextIOWrapper(io.BytesIO(content), encoding="utf-8-sig", errors="replace", newline="") as tf:
+        for n, row in enumerate(csv.reader(tf)):
+            if any(v.strip() for v in row[width:]):
+                raise UploadError(f"row {n} has more fields than the header; nothing was loaded")
+
+
 def _read_parquet(content: bytes) -> pd.DataFrame:
     """Check the footer first, then decode in small batches with strings kept dictionary-encoded while their size is counted."""
     import pyarrow as pa
@@ -126,8 +135,15 @@ def _read_parquet(content: bytes) -> pd.DataFrame:
                 n = pc.sum(pc.take(lengths, col.indices)).as_py() or 0
                 total += n
                 text += n
+            elif str(col.type) in ("string_view", "binary_view"):
+                n = pc.sum(pc.binary_length(col.cast(pa.large_string() if str(col.type) == "string_view"
+                                                     else pa.large_binary()))).as_py() or 0
+                total += n
+                text += n
             else:
                 total += col.nbytes
+            if text > _text_limit():
+                raise _too_much_text()
         if text > _text_limit():
             raise _too_much_text()
         if total > MAX_EXPANDED_BYTES:
@@ -165,11 +181,20 @@ def _check_xlsx(content: bytes, sheet: str | int | None) -> None:
         wb.close()
 
 
-_DMY = re.compile(r"^\s*(\d{1,2})([/.\-])(\d{1,2})\2(\d{4}|\d{2})((?:[ T].*)?)$")
+_DMY = re.compile(r"^\s*(\d{1,2})([/.\-])(\d{1,2})\2(\d{4}|\d{2})((?:(?:, ?| - |[ T\-]).*)?)$")
+# A day/month/year group anywhere in a value (ISO year-first dates do not match).
+_ANY_DMY = re.compile(r"(?<![\d/.\-])\d{1,2}\s*([/.\-])\s*\d{1,2}\s*\1\s*(\d{4}|\d{2})(?!\d)")
 _THOUSANDS = re.compile(r"^\s*[+-]?\d{1,3}(,\d{3})+(\.\d+)?\s*$")
 
 
 def _parse_dates(s: pd.Series, column: str, date_order: str | None) -> tuple[pd.Series, str]:
+    """Values are handled by position, so repeated row labels cannot overwrite one another."""
+    out, note = _parse_by_position(s.reset_index(drop=True), column, date_order)
+    out.index = s.index
+    return out, note
+
+
+def _parse_by_position(s: pd.Series, column: str, date_order: str | None) -> tuple[pd.Series, str]:
     """``s`` as datetimes, plus a note on how it was read. Day/month order is never guessed: if every value can be read both
     ways and the readings differ, the file is refused unless ``date_order`` says which is meant."""
     bad = UploadError(f"column {column!r} could not be parsed as dates")
@@ -181,6 +206,11 @@ def _parse_dates(s: pd.Series, column: str, date_order: str | None) -> tuple[pd.
         except (ValueError, TypeError):
             raise bad from None
     hits = {i: m for i, v in present.items() if isinstance(v, str) and (m := _DMY.match(v))} if s.dtype.kind not in "iufM" else {}
+    if s.dtype.kind not in "iufM":
+        unread = next((v for i, v in present.items() if isinstance(v, str) and i not in hits and _ANY_DMY.search(v)), None)
+        if unread is not None:
+            raise UploadError(f"column {column!r} has dates whose day/month order cannot be checked, such as {unread.strip()!r}; "
+                              "use YYYY-MM-DD or DD/MM/YYYY")
     if not hits:
         try:
             return pd.to_datetime(s), note
@@ -211,7 +241,8 @@ def _parse_dates(s: pd.Series, column: str, date_order: str | None) -> tuple[pd.
         if len(m[4]) == 2:
             year += 2000 if year < 69 else 1900
         day, month = (a, b) if order == "dmy" else (b, a)
-        iso[i] = f"{year:04d}-{month:02d}-{day:02d}{m[5]}"
+        rest = m[5].lstrip(" ,-") if m[5][:1] != "T" else m[5]
+        iso[i] = f"{year:04d}-{month:02d}-{day:02d}" + (rest if rest[:1] == "T" else f" {rest}" if rest else "")
     try:
         out = pd.to_datetime(iso)
     except (ValueError, TypeError, OverflowError):
@@ -250,14 +281,21 @@ def _check_text_columns(df: pd.DataFrame, steps: list[str]) -> list[str]:
         sure = bool((grouped & (text.str.count(",").ge(2) | text.str.contains(".", regex=False))).any())
         if numeric.all() and sure:
             values = pd.to_numeric(text.str.replace(",", "", regex=False))
-            df[c] = values.reindex(df.index)
+            mask = df[c].notna().to_numpy()
+            if not mask.all():  # by position: row labels may repeat
+                filled = np.full(len(df), np.nan)
+                filled[mask] = values.to_numpy(dtype=float)
+                df[c] = filled
+            else:
+                df[c] = values.to_numpy()
             steps.append(f"column {str(c)!r}: removed thousands separators (commas) and read it as numbers")
         elif numeric.all():
             warnings.append(f"column {str(c)!r} was left as text: a comma as in {text[grouped].iloc[0]!r} could be a thousands "
                             "or a decimal separator")
         else:
             rows = text[~numeric]
-            shown = ", ".join(f"row {df.index.get_loc(i) + 1} {v[:40]!r}" for i, v in rows.head(5).items())
+            positions = df[c].notna().to_numpy().nonzero()[0][(~numeric).to_numpy()]
+            shown = ", ".join(f"row {p + 1} {v[:40]!r}" for p, v in zip(positions[:5], rows.head(5), strict=True))
             warnings.append(f"column {str(c)!r} is text, not numbers: {len(rows)} value(s) are not numbers ({shown})")
     kinds = column_types(df).values()
     if "numeric" not in kinds:
@@ -311,6 +349,10 @@ def parse_upload(
             _check_shape(0, len(header))
             nrows = min(MAX_ROWS, MAX_CELLS // max(len(header), 1)) + 1  # read one extra row to detect excess
             df = pd.read_csv(io.BytesIO(content), nrows=nrows)  # default NA tokens only; nothing is filled
+            if not isinstance(df.index, pd.RangeIndex):  # pandas took surplus leading fields as row labels
+                _check_surplus_fields(content, len(header))
+                df = pd.read_csv(io.BytesIO(content), nrows=nrows, index_col=False)
+                steps.append("ignored empty trailing fields after the last column")
             steps.append("parsed CSV with pandas defaults (empty / 'NA' / 'NaN' / 'null' cells become missing)")
         elif ext == ".parquet":
             df = _read_parquet(content)
@@ -348,7 +390,7 @@ def parse_upload(
                 parsed_t = pd.to_datetime(raw_t, unit=unit, utc=True).dt.tz_localize(None)
                 steps.append(f"parsed {time_col!r} as UTC unix {unit} -> 'date'")
             else:
-                if raw_t.astype(str).str.match(_DMY).any():
+                if raw_t.astype(str).str.contains(_ANY_DMY.pattern, regex=True).any():
                     raw_t, note = _parse_dates(raw_t, str(time_col), date_order)
                     steps.append(note)
                 parsed_t = pd.to_datetime(raw_t, utc=True).dt.tz_localize(None)

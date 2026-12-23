@@ -43,7 +43,7 @@ _SECRET_KV = re.compile(r"(?i)\b([\w-]*(?:key|token|secret|password|authorizatio
 _SCHEME = re.compile(r"(?i)\b(?:(bearer|basic)(\s+)(?=[A-Za-z0-9._~+/=-]{8})|(token)(\s+)(?=[A-Za-z._~+/=-]{0,200}\d|"
                      r"[A-Za-z0-9._~+/=-]{16}))(?=[A-Za-z0-9._~+/=-]{8})[A-Za-z0-9._~+/=-]+")
 # headers a tunnel or reverse proxy adds; with a loopback Host they mean the request did not come from this computer
-_FORWARDED = frozenset({b"forwarded", b"x-forwarded-for", b"x-forwarded-host", b"x-real-ip", b"cf-connecting-ip",
+_FORWARDED = frozenset({b"forwarded", b"x-forwarded-for", b"x-forwarded-host", b"x-forwarded-proto", b"via", b"x-real-ip", b"cf-connecting-ip",
                         b"true-client-ip"})
 
 

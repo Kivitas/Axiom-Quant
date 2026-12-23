@@ -173,6 +173,7 @@ def _provider_names(prov: Any) -> list[str]:
 
 
 _WINDOW = 5  # the shortest list that is compared (see _numlist)
+MAX_SCAN_BYTES = 2_000_000_000  # total of the linear searches in one save
 _SEPARATOR = np.array([0x7FF8DEADBEEF0001], np.uint64)  # a NaN payload that no canonicalised value has
 _MULTIPLIER = np.uint64(0x9E3779B97F4A7C15)
 
@@ -200,6 +201,7 @@ class _RawIndex:
         self.data: np.ndarray | None = None
         self.bytes: bytes | None = None
         self.seen = 0
+        self.scanned = 0
 
     def contains(self, arr: np.ndarray) -> bool:
         """True if ``arr`` is a contiguous run of one of the columns (NaN matches NaN)."""
@@ -222,6 +224,9 @@ class _RawIndex:
         if hi - lo <= 64:
             return any(np.array_equal(self.data[i : i + m], need) for i in self.order[lo:hi])
         self.bytes = self.bytes if self.bytes is not None else self.data.tobytes()  # very common run: one linear search
+        self.scanned += len(self.bytes)
+        if self.scanned > MAX_SCAN_BYTES:
+            raise InvalidInputError("the save holds too many lists to compare with the raw data; save a smaller result")
         needle, at = need.tobytes(), 0
         while (at := self.bytes.find(needle, at)) >= 0:
             if at % 8 == 0:
