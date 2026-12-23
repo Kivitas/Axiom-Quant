@@ -4,6 +4,13 @@ All notable changes to **Axiom-Quant** are documented here.
 
 ## [0.2.1] - Unreleased
 
+### Changed: behaviour you may notice (engineering review, 2026-12)
+- The app refuses inputs over per-analysis size limits, bounds concurrent work ("busy"), and checks `Host`, `Origin` and proxy headers. A tunnel that exposed the whole API no longer does; use `--webhook-host`.
+- Uploads never guess day/month order (`date_order`), sort newest-first files (stated), and refuse numbers that are neither `YYYYMMDD` nor unix time as dates. `.xls` is not accepted.
+- Some results changed because they were wrong: see `docs/overhaul/QUANT_RESEARCH_AUDIT.md` and `docs/overhaul/FINAL_CRITIQUE/MATHEMATICS_CRITIQUE.md` (Kelly sizing on simple returns, HAR-RV default, unit-root and rank tests, event studies, McCrary, and others).
+- Renamed result keys: drawdown probabilities are now `prob_ever_below_start_*`.
+- Higher minimum versions for the `app` extra (security fixes); installed wheels now include the web front end.
+
 ### Added — Deep Quant / Math / Physics pillars
 - `axiom/pricing/fourier_and_surfaces.py`: COS method, Carr-Madan FFT, Lewis (2001) pricing, SVI surface with butterfly `g(k)` check, exact SVI risk-neutral density, Dupire local-vol (Crank-Nicolson).
 - `axiom/stochastic/jumps_and_svj.py`: Merton, Kou, Bates (SVJ) characteristic functions, COS calibration.

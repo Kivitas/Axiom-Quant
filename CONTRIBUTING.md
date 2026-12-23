@@ -26,7 +26,8 @@ Optional extras in `pyproject.toml`:
 - `decide`: `torch`, `transformers` (RHEN & Arlo decision engines)
 - `forecast`: `torch`, `timesfm`, `huggingface_hub`
 - `verify`: `hypothesis`, `z3-solver` (risk gate & matching-engine proofs)
-- `app`: `fastapi`, `uvicorn`, `pandas`, `pyarrow`, `openpyxl`, `httpx`, `playwright`
+- `app`: `fastapi`, `uvicorn`, `pandas`, `pyarrow`, `openpyxl`, `httpx`
+- `dev`: `pytest`, `ruff`, `playwright`, cross-check libraries
 - `quantum`: `sympy`
 - `geometry`: `POT`, `ripser`, `gudhi`
 - `crosscheck`: `iisignature`
@@ -42,6 +43,9 @@ make docs        # build static docs site into docs/site/
 ```
 
 Run the full CI check locally with `make ci`.
+
+Browser and slow tests, configuration and troubleshooting: [docs/OPERATIONS.md](docs/OPERATIONS.md). Layering of the app:
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Pull Requests
 

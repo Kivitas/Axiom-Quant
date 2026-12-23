@@ -9,6 +9,18 @@
 
 > **Status: v0.2.0 (Phases 1-9 + Phase 3 quant/econ deepening).** Simulated benchmarks are flagged `synthetic=True`; real-data studies use public series (FRED/ALFRED, Fama-French, ECB) pinned by SHA-256 in `data/MANIFEST.json` and flagged `synthetic=False`. Nothing here is financial advice. See [LIMITATIONS.md](LIMITATIONS.md), [CHANGELOG.md](CHANGELOG.md), and the [roadmap](docs/PLAN.md).
 
+## Run the dashboard
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -e '.[app]'
+.venv/bin/python -m axiom.app   # then open http://127.0.0.1:8765
+```
+
+It starts empty: add your own provider key or upload a CSV, Parquet or `.xlsx` file. It is a single-user local tool with **no login**.
+Configuration, testing, deployment and troubleshooting: [docs/OPERATIONS.md](docs/OPERATIONS.md). Models and their limits:
+[docs/METHODOLOGY.md](docs/METHODOLOGY.md).
+
 ## What is implemented in v0.2.0
 
 | Area | What exists | How it is validated |
@@ -85,7 +97,7 @@ make data         # (optional) pre-fetch core pinned FRED/Fama-French subset
 make reproduce    # re-run all benchmarks, rebuild figures and docs/RESULTS.md
 ```
 
-Optional extras defined in `pyproject.toml`: `dev`, `econ`, `forecast`, `bayes` (`jax`), `decide` (`torch`, `transformers`), `verify` (`hypothesis`, `z3-solver`), `app` (`fastapi`, `uvicorn`, `pyarrow`, `openpyxl`, `httpx`, `playwright`), `quantum` (`sympy`), `geometry` (`POT`, `ripser`, `gudhi`), `crosscheck` (`iisignature`). See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+Optional extras defined in `pyproject.toml`: `dev`, `econ`, `forecast`, `bayes` (`jax`), `decide` (`torch`, `transformers`), `verify` (`hypothesis`, `z3-solver`), `app` (`fastapi`, `uvicorn`, `pyarrow`, `openpyxl`, `httpx`), `dev` (tests, lint, `playwright`), `quantum` (`sympy`), `geometry` (`POT`, `ripser`, `gudhi`), `crosscheck` (`iisignature`). See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
 ## Screenshots
 
@@ -139,15 +151,6 @@ Optional extras defined in `pyproject.toml`: `dev`, `econ`, `forecast`, `bayes` 
 | <a href="docs/figures/app_v3_realserver_testfile_report_390.png"><img src="docs/figures/app_v3_realserver_testfile_report_390.png" width="240" alt="Combined research report builder"></a><br><sub>Combined research report builder</sub> | <a href="docs/figures/app_v3_realserver_testfile_palette_390.png"><img src="docs/figures/app_v3_realserver_testfile_palette_390.png" width="240" alt="Command palette (Ctrl/Cmd+K)"></a><br><sub>Command palette (Ctrl/Cmd+K)</sub> |
 | <a href="docs/figures/app_v3_realserver_testfile_shortcuts_390.png"><img src="docs/figures/app_v3_realserver_testfile_shortcuts_390.png" width="240" alt="Keyboard shortcuts"></a><br><sub>Keyboard shortcuts</sub> |  |
 
-## Running the dashboard
-
-```bash
-pip install -e '.[app]'   # or: pip install fastapi uvicorn python-multipart pandas pyarrow openpyxl
-python -m axiom.app --port 8765   # then open http://127.0.0.1:8765
-```
-
-It starts empty. Add a provider key (or set its environment variable, e.g. `FRED_API_KEY`) or upload a CSV/Parquet/Excel file. See [docs/APP_DATA_POLICY.md](docs/APP_DATA_POLICY.md).
-
 ## Design rules (enforced by tests where possible)
 
 1. **No fabricated data.** Simulator output is flagged `synthetic=True` in the run record and in every figure footer.
@@ -186,7 +189,7 @@ axiom/
   games/         Nash solvers, replicator, Kyle, Glosten-Milgrom, auctions, ABM, quantum games
   gauge/         FX triangle holonomy, perturbative anharmonic expansion
   paper/         number-bound LaTeX/Markdown/HTML paper builder and linter
-  app/           FastAPI dashboard server, uploads, 49 analyses, 17 simulators, dependency-free JS frontend
+  app/           FastAPI dashboard server, uploads, 57 analyses, 21 simulators, dependency-free JS frontend
   viz/           figures generated strictly from recorded JSON
 engine/          Rust price-time-priority LOB matching engine, lock-free queues, AVX2 SIMD, loom/proptest/fuzz
 benchmarks/      run_all.py, phase2_*.py through phase7_*.py, and recorded results (JSON)
@@ -194,7 +197,7 @@ data/            MANIFEST.json (139 hash-pinned public datasets; raw files gitig
 papers/          templates, specs, and generated number-bound papers
 scripts/         build_report.py, build_papers.py, build_docs_site.py, and 29 report_*.py scripts
 tests/           pytest suite (unit, statistical, formal, policy, frontend, and E2E tests)
-docs/            PLAN.md, RESULTS.md, APP_API.md, APP_DATA_POLICY.md, CONTRIBUTING.md, figures/
+docs/            OPERATIONS.md, METHODOLOGY.md, ARCHITECTURE.md, APP_API.md, APP_DATA_POLICY.md, PLAN.md, RESULTS.md, figures/
 third_party/     rhen git submodule (MIT, unmodified)
 ```
 

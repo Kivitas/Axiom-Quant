@@ -11,3 +11,6 @@ data/decisions/
 engine/target/
 *.whl
 docs/site/
+
+# local environment variables
+.env

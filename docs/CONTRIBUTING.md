@@ -1,7 +1,9 @@
 # Contributing to AXIOM (module contract)
 
-Python env: `/home/user/axiom/.venv/bin/python` (numpy, scipy, matplotlib, pytest, scikit-learn, ruff installed; do not pip install anything else unless essential, and say so).
-Run from `/home/user/axiom`. Use `PYTHONPATH=.` when running scripts.
+Historical instructions for adding research modules in parallel. General contribution rules: [../CONTRIBUTING.md](../CONTRIBUTING.md).
+
+Python env: `.venv/bin/python` (numpy, scipy, matplotlib, pytest, scikit-learn, ruff installed; do not pip install anything else unless essential, and say so).
+Run from the repository root. Use `PYTHONPATH=.` when running scripts.
 
 ## Integrity rules (non-negotiable)
 1. **No fabricated data.** Everything here is simulated: every `record_run` uses `Provenance(synthetic=True, ...)`.
