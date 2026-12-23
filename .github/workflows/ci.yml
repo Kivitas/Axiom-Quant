@@ -106,6 +106,33 @@ jobs:
           assert store.MANIFEST.exists(), "data pins missing from the wheel"
           PY
 
+  ml:
+    # Tests that need torch / jax / ripser / transformers skip themselves elsewhere, so they run here.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install CPU torch first (avoids the CUDA wheels)
+        run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Install dependencies
+        run: pip install -e ".[dev,verify,app,quantum,geometry,decide,bayes]"
+      - name: Run the ML-dependent tests
+        env:
+          OMP_NUM_THREADS: "1"
+          HF_HUB_OFFLINE: "1"
+        run: |
+          pytest tests/test_arlo_head.py tests/test_audit_fixes_econ.py tests/test_bayes_dsge.py \
+            tests/test_decide_data.py tests/test_decision_pipeline.py tests/test_fisher_geometry.py \
+            tests/test_rhen_engine.py tests/test_rhen_import.py tests/test_tda.py \
+            tests/test_wasserstein.py tests/test_signatures.py
+
   rust-engine:
     runs-on: ubuntu-latest
     timeout-minutes: 20

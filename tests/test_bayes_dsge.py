@@ -128,9 +128,11 @@ def test_banana_known_moments():
 
 
 def test_funnel_centered_diverges_noncentered_does_not():
-    rc = N.nuts(H.funnel_target(10, centered=True), np.zeros(10), 1000, 500, seed=1)
+    # One centred chain may see no divergence (seed 1 sees none), so judge the pathology over several chains.
+    centred = [N.nuts(H.funnel_target(10, centered=True), np.zeros(10), 1000, 500, seed=s) for s in range(1, 9)]
     rn = N.nuts(H.funnel_target(10, centered=False), np.zeros(10), 1000, 500, seed=1)
-    assert rc.n_div > 0
+    assert sum(r.n_div for r in centred) > 0
+    assert np.mean([r.samples[:, 0].var() for r in centred]) < 0.75 * 9.0  # the neck and mouth are under-explored
     assert rn.n_div == 0
     # non-centred variable v is exactly N(0, 9)
     v = rn.samples[:, 0]
