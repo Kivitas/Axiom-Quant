@@ -108,11 +108,18 @@ def _crit_left(null_sorted: np.ndarray) -> dict:
     return {f"{int(q * 100)}%": float(np.quantile(null_sorted, q)) for q in (0.01, 0.05, 0.10)}
 
 
+def _require_variation(y: np.ndarray) -> None:
+    """Unit-root/stationarity statistics of a (numerically) constant series are rounding noise: refuse them."""
+    if y.size and np.ptp(y) <= 1e-12 * np.max(np.abs(y)):
+        raise ValueError("y is constant (zero variance relative to its scale); the test is undefined")
+
+
 def adf(y, regression: str = "c", maxlag: int | None = None, autolag: str | None = "aic") -> UnitRootResult:
     """Augmented Dickey-Fuller test. H0: unit root. ``autolag`` in {"aic", "bic", "tstat", None (use maxlag)}."""
     y = np.asarray(y, float).ravel()
     if np.any(~np.isfinite(y)):
         raise ValueError("y must be finite")
+    _require_variation(y)
     if regression not in ("n", "c", "ct"):
         raise ValueError("regression must be 'n', 'c' or 'ct'")
     n = y.size
@@ -213,6 +220,7 @@ def kpss(y, regression: str = "c", lags: int | None = None) -> UnitRootResult:
     y = np.asarray(y, float).ravel()
     if np.any(~np.isfinite(y)):
         raise ValueError("y must be finite")
+    _require_variation(y)
     if regression not in ("c", "ct"):
         raise ValueError("regression must be 'c' or 'ct'")
     n = y.size
@@ -233,6 +241,7 @@ def pp(y, regression: str = "c", lags: int | None = None) -> UnitRootResult:
     y = np.asarray(y, float).ravel()
     if np.any(~np.isfinite(y)):
         raise ValueError("y must be finite")
+    _require_variation(y)
     if regression not in ("n", "c", "ct"):
         raise ValueError("regression must be 'n', 'c' or 'ct'")
     n_all = y.size

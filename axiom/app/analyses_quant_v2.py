@@ -117,9 +117,33 @@ def _run_johansen_vecm(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
              [[r, float(joh.eigenvalues[r]), float(joh.trace_stats[r]), float(joh.trace_cv_95[r]),
                float(joh.max_eig_stats[r]), float(joh.max_eig_cv_95[r])] for r in range(n)]),
     ]
+    caveats: list[str] = []
+    mc = None
+    if det == 0 and len(Y) >= 40 + 5 * k_ar:
+        from .analyses_pairs import johansen as johansen_mc
+
+        mc = johansen_mc(Y, k_ar, lagged_null=True)
+        tables.append(table_block("Drift-invariant trace test (Monte Carlo 5% CVs)",
+             ["r (H0: rank<=r)", "trace_stat", "trace_cv_95_mc", "p_value_mc"],
+             [[r, float(mc["trace"][r]), mc["crit5_trace"][r], mc["p_trace"][r]] for r in range(n)]))
+        caveats.append("Osterwald-Lenum values (constant case) are asymptotic and assume drifting data; without drift they "
+                       "over-reject.  The auto-selected VECM rank and 'rank_used' come from the Monte Carlo test, which does not "
+                       "depend on drift; it is simulated at this sample size and lag order with no true short-run dynamics, so strong "
+                       "dynamics in small samples can still distort its size.")
+    else:
+        caveats.append("Rank uses asymptotic Osterwald-Lenum 5% values" + (" that assume drifting data" if det == 0 else "")
+                       + "; in small samples the actual rejection rate can be well above 5%.")
+        if det == 0:
+            caveats.append("Too few observations for the Monte Carlo cross-check at this lag order.")
+    auto_rank = mc["rank"] if mc else joh.rank_trace_5pct
+    tables[0] = kv_block("Johansen Summary", {
+        "variables": ", ".join(names), "nobs": joh.nobs, "k_ar_diff": k_ar, "det_order": det,
+        "rank_trace_5pct": joh.rank_trace_5pct, "rank_max_eig_5pct": joh.rank_max_eig_5pct,
+        "rank_used": int(p["rank"]) or auto_rank,
+    })
     rank = int(p["rank"])
     if rank == 0:
-        rank = max(joh.rank_trace_5pct, 0)
+        rank = max(auto_rank, 0)
     if 1 <= rank <= n:
         try:
             vecm = coint.fit_vecm(Y, rank=rank, k_ar_diff=k_ar, det_order=det)
@@ -143,7 +167,8 @@ def _run_johansen_vecm(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     return {
         "tables": tables,
         "series": [],
-        "text": [f"Detected rank (trace 5%): {joh.rank_trace_5pct}; (max-eigenvalue 5%): {joh.rank_max_eig_5pct}.", *notes],
+        "text": [f"Detected rank (trace 5%, Osterwald-Lenum): {joh.rank_trace_5pct}; (max-eigenvalue 5%): {joh.rank_max_eig_5pct}."
+                 + (f" Monte Carlo trace rank: {mc['rank']}." if mc else ""), *caveats, *notes],
     }
 
 
@@ -188,7 +213,10 @@ def _run_factor_grs_fmb(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     return {
         "tables": tables,
         "series": [],
-        "text": [f"Assets: {', '.join(a_names)}. Factors: {', '.join(f_names)}.", *notes],
+        "text": [f"Assets: {', '.join(a_names)}. Factors: {', '.join(f_names)}.",
+                 "Alphas, GRS and Fama-MacBeth assume every column is an EXCESS return (factors: excess or zero-cost returns); "
+                 "no risk-free rate is subtracted here.  input_kind applies to all columns: with 'price' every column, factors "
+                 "included, is differenced, so columns that are already returns must be given with input_kind='return'.", *notes],
     }
 
 
@@ -229,7 +257,10 @@ def _run_har_rv(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     ]
     stitle = "HAR-RV log(RV) Fitted vs Actual (origin dates)" if log_sp else "HAR-RV Fitted vs Actual (origin dates)"
     series = [series_block(stitle, {"fitted": fit.fitted, "actual": fit.fitted + fit.residuals}, dates=x_tail)]
-    unit_note = "In log_space=True, fitted/actual series are in log(RV) space while next_forecast_variance_space is exponentiated back to variance space." if log_sp else "Fitted, actual, and next_forecast are in realized-variance space."
+    unit_note = ("In log_space=True, fitted/actual series are in log(RV) space; next_forecast_variance_space is back-transformed with Duan smearing."
+                 if log_sp else "Fitted, actual, and next_forecast are in realized-variance space.")
+    if not log_sp and fit.next_forecast <= 0:
+        notes.append("WARNING: the linear HAR forecast is not positive and is not a usable variance.")
     return {"tables": tables, "series": series, "text": ["Corsi (2009) HAR-RV fit.", unit_note, *notes]}
 
 
@@ -467,7 +498,7 @@ ANALYSES_EXT: list[Analysis] = [
         params=[
             P("h", "int", 1, 1, 22),
             P("hac_lags", "int", 5, 0, 30),
-            P("log_space", "bool", True),
+            P("log_space", "bool", False, description="log-HAR (smearing-corrected); needs strictly positive RV, so zero returns are refused"),
             P("input_kind", "str", "price", choices=["price", "rv"]),
         ],
         fn=_run_har_rv,

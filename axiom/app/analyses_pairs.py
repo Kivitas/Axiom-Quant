@@ -441,10 +441,10 @@ def eg_test(y: np.ndarray, X: np.ndarray, max_lag: int | None = None, fixed_lag:
 
 
 @lru_cache(maxsize=16)
-def johansen_null(n: int, m: int, n_sim: int = 1000, seed: int = 4242) -> np.ndarray:
+def johansen_null(n: int, m: int, n_sim: int = 1000, seed: int = 4242, lags: int = 0) -> np.ndarray:
     """Sorted null distribution of the Johansen trace statistic for ``m`` common stochastic trends (= k - r): m independent Gaussian
-    random walks of length ``n``, VECM with an unrestricted constant and no lagged differences (the statistic is invariant to
-    drift because Y_{t-1} is detrended)."""
+    random walks of length ``n``, VECM with an unrestricted constant and ``lags`` lagged differences (the statistic is invariant
+    to drift because Y_{t-1} is detrended)."""
     rng = np.random.default_rng(seed + 101 * m)
     out = []
     chunk = max(1, int(3e6 // (n * m)))
@@ -452,7 +452,7 @@ def johansen_null(n: int, m: int, n_sim: int = 1000, seed: int = 4242) -> np.nda
     while left > 0:
         s = min(chunk, left)
         Y = np.cumsum(rng.standard_normal((s, n, m)), axis=1)
-        out.append(_trace_batch(Y))
+        out.append(_trace_batch(Y, lags))
         left -= s
     return np.sort(np.concatenate(out))
 
@@ -463,14 +463,23 @@ def _detrend_basis(n: int) -> np.ndarray:
     return np.linalg.qr(np.column_stack([np.ones(n), t - t.mean()]))[0]
 
 
-def _trace_batch(Y: np.ndarray) -> np.ndarray:
+def _trace_batch(Y: np.ndarray, p: int = 0) -> np.ndarray:
     S, n, m = Y.shape
     dY = np.diff(Y, axis=1)
-    R0 = dY - dY.mean(1, keepdims=True)
-    Q = _detrend_basis(n - 1)
-    Y1 = Y[:, :-1, :]
-    R1 = Y1 - np.einsum("ni,sij->snj", Q, np.einsum("ni,snj->sij", Q, Y1))
-    T = n - 1
+    T = n - 1 - p
+    Y1 = Y[:, p:-1, :]
+    if p == 0:
+        R0 = dY - dY.mean(1, keepdims=True)
+        Q = _detrend_basis(n - 1)
+        R1 = Y1 - np.einsum("ni,sij->snj", Q, np.einsum("ni,snj->sij", Q, Y1))
+    else:
+        lagd = np.concatenate([dY[:, p - i : n - 1 - i] for i in range(1, p + 1)], axis=2)
+        const = np.ones((S, T, 1))
+        trend = np.broadcast_to((np.arange(T) - (T - 1) / 2.0)[None, :, None], (S, T, 1))
+        Q0 = np.linalg.qr(np.concatenate([const, lagd], axis=2))[0]
+        Q1 = np.linalg.qr(np.concatenate([const, trend, lagd], axis=2))[0]
+        R0 = dY[:, p:] - Q0 @ (Q0.transpose(0, 2, 1) @ dY[:, p:])
+        R1 = Y1 - Q1 @ (Q1.transpose(0, 2, 1) @ Y1)
     S00 = np.einsum("sni,snj->sij", R0, R0) / T
     S01 = np.einsum("sni,snj->sij", R0, R1) / T
     S11 = np.einsum("sni,snj->sij", R1, R1) / T
@@ -479,7 +488,7 @@ def _trace_batch(Y: np.ndarray) -> np.ndarray:
     return -T * np.log1p(-lam).sum(1)
 
 
-def johansen(Y: np.ndarray, k_ar_diff: int = 1, n_sim: int = 1000) -> dict[str, Any]:
+def johansen(Y: np.ndarray, k_ar_diff: int = 1, n_sim: int = 1000, lagged_null: bool = False) -> dict[str, Any]:
     """Johansen (1988, 1991) trace and maximum-eigenvalue tests for the cointegrating rank of the k columns of ``Y`` (levels).
 
     VECM dY_t = c + Pi Y_{t-1} + sum_{i<=k_ar_diff} G_i dY_{t-i} + e_t; the constant is unrestricted and Y_{t-1} is detrended so
@@ -487,7 +496,8 @@ def johansen(Y: np.ndarray, k_ar_diff: int = 1, n_sim: int = 1000) -> dict[str, 
     tables, which assume non-zero drift: e.g. ~11.6 vs 3.8 for one trend, ~24 vs 15.5 for two).  Critical values and p-values for H0: rank <= r are Monte Carlo (see
     ``johansen_null``) for k - r common trends at the bucketed sample size, with no lagged differences (asymptotically
     irrelevant; in finite samples lags make the test over-reject).  Returns eigenvalues, statistics, p-values and the
-    cointegrating vectors (columns of beta, normalised on the first variable)."""
+    cointegrating vectors (columns of beta, normalised on the first variable).  ``lagged_null=True`` simulates the null at the
+    exact sample size with the same number of lagged differences instead."""
     n, k = Y.shape
     p = k_ar_diff
     if n < 40 + 5 * p:
@@ -508,10 +518,10 @@ def johansen(Y: np.ndarray, k_ar_diff: int = 1, n_sim: int = 1000) -> dict[str, 
     lam, V = np.clip(lam[order], 1e-12, 1 - 1e-12), V[:, order]
     trace = np.array([-T * np.log1p(-lam[r:]).sum() for r in range(k)])
     maxeig = -T * np.log1p(-lam)
-    nb = _bucket(T + 1)
+    nb = n if lagged_null else _bucket(T + 1)
     p_trace, crit5 = [], []
     for r in range(k):
-        nl = johansen_null(nb, k - r, n_sim)
+        nl = johansen_null(nb, k - r, n_sim, lags=p if lagged_null else 0)
         p_trace.append(float((1 + np.sum(nl >= trace[r])) / (len(nl) + 1)))
         crit5.append(float(np.quantile(nl, 0.95)))
     rank = 0

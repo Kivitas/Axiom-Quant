@@ -49,7 +49,12 @@ class HARRVResult:
 
 
 def har_rv_fit(rv: np.ndarray, h: int = 1, hac_lags: int = 5, log_space: bool = False) -> HARRVResult:
-    """Fit Corsi (2009) HAR-RV: RV_{t+h}^{(h)} = c + b_d RV_t + b_w RV_t^{(5)} + b_m RV_t^{(22)} + eps."""
+    """Fit Corsi (2009) HAR-RV: RV_{t+h}^{(h)} = c + b_d RV_t + b_w RV_t^{(5)} + b_m RV_t^{(22)} + eps.
+
+    With ``log_space=True`` regressors are averages of ln RV, the target is ln of the h-period average RV, and
+    ``next_forecast`` (and the QLIKE forecast) use Duan (1983) smearing, exp(x'b) * mean(exp(resid)), so they estimate the
+    conditional mean of RV rather than its median.  ``fitted``/``residuals`` stay in log space.  RV must then be strictly positive.
+    """
     raw = np.asarray(rv, dtype=float)
     if raw.ndim != 1 or len(raw) < 30:
         raise ValueError("rv must be a 1-D series with at least 30 observations")
@@ -57,7 +62,9 @@ def har_rv_fit(rv: np.ndarray, h: int = 1, hac_lags: int = 5, log_space: bool = 
         raise ValueError("h must be >= 1")
     if np.any(raw < 0) or not np.all(np.isfinite(raw)):
         raise ValueError("rv must be finite and non-negative")
-    y_src = np.log(np.maximum(raw, 1e-12)) if log_space else raw
+    if log_space and np.any(raw <= 0):
+        raise ValueError(f"log_space=True needs strictly positive RV ({int(np.sum(raw <= 0))} zero values); use log_space=False")
+    y_src = np.log(raw) if log_space else raw
 
     T = len(y_src)
     rows_X, rows_y = [], []
@@ -66,7 +73,8 @@ def har_rv_fit(rv: np.ndarray, h: int = 1, hac_lags: int = 5, log_space: bool = 
         rv_w = float(np.mean(y_src[t - 4 : t + 1]))
         rv_m = float(np.mean(y_src[t - 21 : t + 1]))
         rows_X.append([1.0, rv_d, rv_w, rv_m])
-        rows_y.append(float(np.mean(y_src[t + 1 : t + 1 + h])))
+        ahead = float(np.mean(raw[t + 1 : t + 1 + h]))
+        rows_y.append(float(np.log(ahead)) if log_space else ahead)
     X = np.asarray(rows_X, dtype=float)
     y = np.asarray(rows_y, dtype=float)
     b, _, _, _ = np.linalg.lstsq(X, y, rcond=None)
@@ -79,9 +87,10 @@ def har_rv_fit(rv: np.ndarray, h: int = 1, hac_lags: int = 5, log_space: bool = 
     sst = float(np.sum((y - y.mean()) ** 2))
     r2 = 1.0 - float(np.sum(resid**2)) / sst if sst > 0 else np.nan
 
-    # QLIKE loss on variance scale (in log_space, exp(fitted) is the conditional median forecast)
+    # QLIKE loss on variance scale
+    smear = float(np.mean(np.exp(resid))) if log_space else 1.0
     if log_space:
-        yh = np.exp(np.clip(fitted, -30.0, 30.0))
+        yh = smear * np.exp(np.clip(fitted, -30.0, 30.0))
         yt = np.exp(np.clip(y, -30.0, 30.0))
     else:
         yh = np.maximum(fitted, 1e-12)
@@ -91,7 +100,7 @@ def har_rv_fit(rv: np.ndarray, h: int = 1, hac_lags: int = 5, log_space: bool = 
     last = np.array([1.0, y_src[-1], np.mean(y_src[-5:]), np.mean(y_src[-22:])])
     fc = float(last @ b)
     if log_space:
-        fc = float(np.exp(np.clip(fc, -30.0, 30.0)))
+        fc = smear * float(np.exp(np.clip(fc, -30.0, 30.0)))
     return HARRVResult(
         params=b,
         se=se,

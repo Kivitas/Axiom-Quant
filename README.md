@@ -68,7 +68,7 @@
 
 - Compiling the generated LaTeX papers to PDF (no TeX engine in CI).
 - Live verification of the 10 market-data provider adapters (requires user API keys).
-- Covariate doubly-robust Callaway-Sant'Anna ATT(g, t) and local-polynomial McCrary density smoothing (current versions use unconditional parallel trends and linear histogram regression respectively).
+- Covariate doubly-robust Callaway-Sant'Anna ATT(g, t) (the current version uses unconditional parallel trends). The McCrary test uses a rule-of-thumb bandwidth without undersmoothing, so it can be somewhat over-sized in small samples.
 
 ## Quickstart
 

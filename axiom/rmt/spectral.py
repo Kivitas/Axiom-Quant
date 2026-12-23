@@ -265,7 +265,8 @@ def lw_nonlinear_shrink(X: np.ndarray) -> np.ndarray:
         b = np.pi * Hf_tilde * lam_pos
         d_pos = lam_pos / (a * a + b * b)
         d_pos = _pav(np.maximum(d_pos, scale_floor))
-        # LW (2020) Eq. (3.8) for the null-space eigenvalues
+        # Null-space eigenvalues: h -> 0 limit of the LW (2020) formula, i.e. the unsmoothed Stieltjes value at zero.  The
+        # authors' estimator may smooth it with bandwidth h; that was not verified against their code, so this is not claimed exact.
         m_under_0 = float(np.mean(1.0 / lam_pos))
         d0 = 1.0 / ((c - 1.0) * m_under_0)
         d_hat = np.empty(p, dtype=float)

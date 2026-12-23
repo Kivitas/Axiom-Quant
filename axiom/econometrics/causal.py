@@ -194,7 +194,7 @@ def callaway_santanna(
             if control_group == "never_treated":
                 ctrl_mask = ~np.isfinite(G_u)
             else:
-                ctrl_mask = (~np.isfinite(G_u)) | (G_u > max(t, times[b_idx]) + anticipation)
+                ctrl_mask = (~np.isfinite(G_u)) | ((G_u > max(t, times[b_idx]) + anticipation) & (G_u != g))
 
             dy = Y[:, ti] - Y[:, b_idx]
             tr_dy = dy[tr_mask]
@@ -279,6 +279,8 @@ def sun_abraham(
     groups = np.sort(np.unique(g_norm[treated_mask]))
     if groups.size == 0:
         raise ValueError("No treated cohorts found")
+    if treated_mask.all():
+        raise ValueError("sun_abraham needs never-treated units as the control cohort (cohort <= 0 or NaN); all units are treated")
 
     rel_t = np.where(treated_mask, np.rint(t_a - g_norm), 0).astype(int)
     # Build cohort x relative-time cells (excluding reference period)
@@ -308,6 +310,8 @@ def sun_abraham(
         D_c[(g_norm == g) & (rel_t == e), j] = 1.0
 
     X = np.hstack([D_c, D_u, D_t])
+    if np.linalg.matrix_rank(X) < X.shape[1]:
+        raise ValueError("cohort x relative-time effects are not identified (collinear design, e.g. a cohort treated in every period)")
     beta, se, _ = _ols_cluster_se(X, y_a, clusters=u_idx)
 
     catt: dict[tuple[float, int], float] = {}
@@ -547,50 +551,60 @@ def fuzzy_rdd(
     }
 
 
-def mccrary_density_test(x: np.ndarray, cutoff: float = 0.0, n_bins: int = 20) -> dict:
-    """McCrary (2008)-style sorting/manipulation test for running-variable density jump at ``cutoff``.
+def mccrary_density_test(x: np.ndarray, cutoff: float = 0.0, n_bins: int | None = None) -> dict:
+    """McCrary (2008) test for a density discontinuity of the running variable at ``cutoff``.
 
-    Computes log-density discontinuity via linear histogram fit on each side with asymptotic SE.
+    Histogram with no bin straddling the cutoff (width 2*sd/sqrt(n), or range/``n_bins``), then a triangular-kernel local
+    linear fit of the bin heights on each side (empty bins enter as zeros), bandwidth by McCrary's rule of thumb, and the
+    asymptotic s.e. of theta = ln f(c+) - ln f(c-).  The rule-of-thumb bandwidth does not undersmooth, so small samples can
+    be somewhat over-sized.
     """
     xc = np.asarray(x, dtype=float).ravel() - cutoff
-    if xc.size < 40:
+    n = xc.size
+    if n < 40:
         raise ValueError("Need at least 40 observations for density discontinuity test")
     lo, hi = float(np.min(xc)), float(np.max(xc))
-    span = min(abs(lo), abs(hi))
-    if span <= 0:
+    if not (lo < 0 < hi):
         raise ValueError("Observations must fall strictly on both sides of the cutoff")
-    half_bins = max(int(n_bins // 2), 4)
-    edges = np.linspace(-span, span, 2 * half_bins + 1)
+    bw = float(2.0 * np.std(xc, ddof=1) / np.sqrt(n)) if n_bins is None else (hi - lo) / max(int(n_bins), 8)
+    edges = bw * np.arange(np.floor(lo / bw), np.floor(hi / bw) + 2)
     counts, _ = np.histogram(xc, bins=edges)
     centers = 0.5 * (edges[:-1] + edges[1:])
-    bw = edges[1] - edges[0]
-    dens = np.maximum(counts / (xc.size * bw), 1e-12)
-    log_d = np.log(dens)
+    dens = counts / (n * bw)
+    sides = (centers < 0, centers > 0)
 
-    # Local linear intercept on each side (weighted by sqrt(count))
-    def _side_fit(mask: np.ndarray) -> tuple[float, float]:
-        xm = centers[mask]
-        ym = log_d[mask]
-        cm = np.maximum(counts[mask].astype(float), 1.0)
-        X = np.column_stack([np.ones_like(xm), xm])
-        W = np.diag(cm)
-        XtWX_inv = np.linalg.pinv(X.T @ W @ X)
-        b = XtWX_inv @ (X.T @ W @ ym)
-        # Under Poisson counts, Var(log c) ≈ 1/c so W^{-1} gives var(b0) = XtWX_inv[0, 0]
-        return float(b[0]), float(XtWX_inv[0, 0])
+    h_side = []
+    for m in sides:
+        xm, ym = centers[m], dens[m]
+        if xm.size < 6:
+            raise ValueError("Too few histogram bins on one side of the cutoff for bandwidth selection")
+        poly = np.polynomial.Polynomial.fit(xm, ym, 4)
+        mse = float(np.sum((ym - poly(xm)) ** 2) / (xm.size - 5))
+        curv = float(np.sum(poly.deriv(2)(xm) ** 2))
+        width = xm.size * bw
+        h_side.append(3.348 * (mse * width / curv) ** 0.2 if curv > 0 else width)
+    h = float(np.mean(h_side))
 
-    l_int, l_var = _side_fit(centers < 0)
-    r_int, r_var = _side_fit(centers >= 0)
-    theta = r_int - l_int
-    se = float(np.sqrt(max(l_var + r_var, 1e-15)))
-    z = float(theta / se)
-    p_val = float(2.0 * stats.norm.sf(abs(z)))
+    f = []
+    for m in sides:
+        xm, ym = centers[m], dens[m]
+        w = np.maximum(1.0 - np.abs(xm) / h, 0.0)
+        if np.count_nonzero(w) < 2:
+            raise ValueError("Bandwidth covers fewer than two bins on one side of the cutoff")
+        X = np.column_stack([np.ones_like(xm), xm]) * np.sqrt(w)[:, None]
+        f.append(float(np.linalg.lstsq(X, ym * np.sqrt(w), rcond=None)[0][0]))
+    if min(f) <= 0:
+        raise ValueError("Estimated density at the cutoff is not positive on one side; the log discontinuity is undefined")
+    theta = float(np.log(f[1]) - np.log(f[0]))
+    se = float(np.sqrt(24.0 / 5.0 * (1.0 / f[0] + 1.0 / f[1]) / (n * h)))
+    z = theta / se
     return {
         "theta": theta,
         "se": se,
-        "z_stat": z,
-        "p_value": p_val,
+        "z_stat": float(z),
+        "p_value": float(2.0 * stats.norm.sf(abs(z))),
         "bin_width": float(bw),
+        "bandwidth": h,
     }
 
 

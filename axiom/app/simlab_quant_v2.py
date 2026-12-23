@@ -30,9 +30,8 @@ def _run_american_exotics(p: dict[str, Any], seed: int, _res=None) -> dict[str, 
     H = float(p["barrier_H"])
     btype = str(p["barrier_type"])
 
-    eur = float(bs.call(S0, K, r, sigma, T) if kind == "call" else bs.put(S0, K, r, sigma, T)) if q == 0.0 else amex.crr_price(
-        S0, K, r, sigma, T, n_steps=n_steps, kind=kind, american=False, q=q
-    )
+    eur_tree = amex.crr_price(S0, K, r, sigma, T, n_steps=n_steps, kind=kind, american=False, q=q)
+    eur = float(bs.call(S0, K, r, sigma, T) if kind == "call" else bs.put(S0, K, r, sigma, T)) if q == 0.0 else eur_tree
     crr_am = amex.crr_price(S0, K, r, sigma, T, n_steps=n_steps, kind=kind, american=True, q=q)
     baw_am = amex.baw_american(S0, K, r, sigma, T, kind=kind, q=q)
     pde = amex.psor_american(S0, K, r, sigma, T, kind=kind, q=q, nx=120, nt=80)
@@ -49,7 +48,7 @@ def _run_american_exotics(p: dict[str, Any], seed: int, _res=None) -> dict[str, 
                 "american_baw": baw_am,
                 "american_psor_pde": pde.price,
                 "psor_converged": pde.converged,
-                "early_exercise_premium": crr_am - eur,
+                "early_exercise_premium": crr_am - eur_tree,  # same tree, so discretisation error cancels
                 f"barrier_{btype}_H{H:g}": bar_val,
             })
         ],
@@ -86,7 +85,8 @@ def _run_rates_bond_lab(p: dict[str, Any], seed: int, _res=None) -> dict[str, An
     b_metrics = rates.bond_risk_metrics(face, coupon, mat, ytm, freq=freq)
     v_opt = rates.vasicek_bond_option(r0, 1.0, 5.0, 0.85, vp, kind="call")
     knots = np.linspace(min(0.5, mat / 2.0), mat, 5)
-    krds = rates.key_rate_durations(face, coupon, mat, lambda t: np.full_like(np.asarray(t, float), ytm), knots, freq=freq)
+    z_cc = freq * np.log1p(ytm / freq)  # continuously compounded equivalent of the periodically compounded ytm
+    krds = rates.key_rate_durations(face, coupon, mat, lambda t: np.full_like(np.asarray(t, float), z_cc), knots, freq=freq)
     return {
         "tables": [
             kv_block("Bond Risk Metrics & Vasicek Option", {
@@ -101,7 +101,7 @@ def _run_rates_bond_lab(p: dict[str, Any], seed: int, _res=None) -> dict[str, An
                  {**curves, "nelson_siegel": ny},
                  x=[round(float(m), 2) for m in mats], x_label="maturity_years"),
         ],
-        "text": ["Short-rate term structure and fixed-income bond analytics from typed parameters (KRDs use flat ytm curve)."]
+        "text": ["Short-rate term structure and fixed-income bond analytics from typed parameters (KRDs bump the flat continuously compounded equivalent of ytm; they sum to the Macaulay, not the modified, duration)."]
         + ([] if cir_ok else ["CIR curve omitted: the model requires r0 >= 0 and theta > 0."]),
     }
 

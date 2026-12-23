@@ -18,12 +18,13 @@ from scipy import linalg
 
 from .unitroot import adf
 
-# MacKinnon (2010) asymptotic critical values (1%, 5%, 10%) for Engle-Granger residual ADF with constant (N = 2..5)
+# MacKinnon (2010) response surface for Engle-Granger residual ADF with constant, N = 2..5:
+# cv(T) = b0 + b1/T + b2/T^2 for the (1%, 5%, 10%) levels
 _EG_CV_CONST = {
-    2: (-3.9001, -3.3377, -3.0462),
-    3: (-4.2981, -3.7429, -3.4518),
-    4: (-4.6493, -4.1000, -3.8110),
-    5: (-4.9587, -4.4185, -4.1327),
+    2: ((-3.89644, -10.9519, -33.527), (-3.33613, -6.1101, -6.823), (-3.04445, -4.2412, -2.720)),
+    3: ((-4.29374, -14.4354, -33.195, 47.433), (-3.74066, -8.5632, -10.852, 27.982), (-3.45218, -6.2143, -3.718)),
+    4: ((-4.64332, -18.1031, -37.972), (-4.09600, -11.2349, -11.175), (-3.81020, -8.3931, -4.137)),
+    5: ((-4.95756, -21.8883, -45.142), (-4.41519, -14.0405, -12.575), (-4.13157, -10.7417, -3.784)),
 }
 
 
@@ -62,7 +63,7 @@ def engle_granger(y: np.ndarray, X: np.ndarray, maxlag: int | None = None, autol
 
     if n_vars > 5:
         raise ValueError("engle_granger tabulated MacKinnon critical values support up to 5 variables")
-    cv_tuple = _EG_CV_CONST[n_vars]
+    cv_tuple = [float(sum(b / (T - 1) ** k for k, b in enumerate(row))) for row in _EG_CV_CONST[n_vars]]
     cvs = {"1%": cv_tuple[0], "5%": cv_tuple[1], "10%": cv_tuple[2]}
 
     # Mean-reversion half-life from AR(1) on residual: delta e_t = phi * e_{t-1} + u_t

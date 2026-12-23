@@ -396,6 +396,7 @@ def model_confidence_set(
     eliminated: list[int] = []
     p_values: dict[int, float] = {}
     mcs_p_running = 0.0
+    included: list[int] | None = None  # the set at the first non-rejection; elimination continues only for p-values
 
     while len(alive) > 1:
         sub = L[:, alive]
@@ -416,20 +417,16 @@ def model_confidence_set(
         worst_local = int(np.argmax(t_obs))
         worst = alive[worst_local]
         p_values[worst] = mcs_p_running
-        if p_val >= alpha:
-            # Remaining models are all in the MCS at level alpha
-            for idx in alive:
-                if idx != worst:
-                    p_values[idx] = 1.0
-            break
-        eliminated.append(worst)
+        if p_val >= alpha and included is None:
+            included = list(alive)
+        if included is None:
+            eliminated.append(worst)
         alive.pop(worst_local)
 
-    if len(alive) == 1:
-        p_values[alive[0]] = 1.0
+    p_values[alive[0]] = 1.0
 
     return {
-        "included": sorted(alive),
+        "included": sorted(alive if included is None else included),
         "eliminated": eliminated,
         "p_values": p_values,
         "alpha": float(alpha),
