@@ -9,11 +9,13 @@ Execution model (no look-ahead):
   * a buy pays open*(1+slippage), a sell receives open*(1-slippage); a fee of fee_bps*notional is charged on every fill;
   * target shares = w * equity_at_open / (open * (1 + slippage) * (1 + fee)) (fractional shares; entry costs reserved);
   * stop-loss / take-profit are resting orders at entry*(1 -/+ pct): with high/low they fill intrabar at the level (at the open if
-    the bar gaps through it; if both are touched in one bar the stop is assumed first); with close-only data they are tested on the
+    the bar gaps through it; if both are touched intrabar the stop is assumed first;
+    a level already passed at the open fills first); with close-only data they are tested on the
     close and executed at the next bar's open. After a stop-out the rule must change its signal before the position is re-entered;
   * no borrow/financing cost, margin call, dividend or tax is modelled; leverage only via vol_target's max_leverage;
   * equity at close t = cash + shares * close_t. The position held over bar t is the one set by the signal at t-1.
-Buy-and-hold uses the same entry bar, costs and position fraction. Metrics use per-bar equity returns (rf = 0).
+Buy-and-hold uses the same entry bar, costs and position fraction: all rules and the benchmark start after the longest
+warm-up among them, and metrics use per-bar equity returns (rf = 0) over that common window.
 """
 
 from __future__ import annotations
@@ -315,7 +317,10 @@ def simulate(o: np.ndarray, h: np.ndarray | None, l: np.ndarray | None, c: np.nd
                 stop_hit = s_lv is not None and ((lo_hit <= s_lv) if side > 0 else (hi_hit >= s_lv))
                 tp_hit = t_lv is not None and ((hi_hit >= t_lv) if side > 0 else (lo_hit <= t_lv))
                 px, why = None, ""
-                if stop_hit:
+                # a level already passed at the open fills there, before anything later in the bar
+                if t_lv is not None and ((o[t] >= t_lv) if side > 0 else (o[t] <= t_lv)):
+                    px, why = o[t], "take-profit"
+                elif stop_hit:
                     px, why = (min(o[t], s_lv) if side > 0 else max(o[t], s_lv)), "stop-loss"  # type: ignore[type-var,arg-type]
                 elif tp_hit:
                     px, why = (max(o[t], t_lv) if side > 0 else min(o[t], t_lv)), "take-profit"  # type: ignore[type-var,arg-type]
@@ -413,19 +418,25 @@ def _prepare(res: Resolved) -> tuple[Bars, pd.Index, list[str]]:
     return bars, f.index, notes
 
 
-def _run_rule(rule: str, params: dict[str, Any], bars: Bars, index: pd.Index) -> tuple[Backtest, np.ndarray, dict[str, Any]]:
+def _run_rule(rule: str, params: dict[str, Any], bars: Bars, index: pd.Index,
+              start: int = 0) -> tuple[Backtest, np.ndarray, dict[str, Any]]:
+    """``start``: first bar whose signal may trade (fills from start+1); metrics cover the bars from there on."""
     c = bars["close"]
     o = bars.get("open", c)
     hl = ("high" in bars and "low" in bars)
     rd = RULE_DEFS[rule]
     raw = rd.fn(bars, params, bool(params["allow_short"]))
     tgt = params["position_fraction"] * raw
+    tgt[:start] = 0.0
     bt = simulate(o, bars.get("high") if hl else None, bars.get("low") if hl else None, c, tgt,
                   initial_cash=params["initial_cash"], fee_bps=params["fee_bps"], slippage_bps=params["slippage_bps"],
                   stop_loss_pct=params["stop_loss_pct"], take_profit_pct=params["take_profit_pct"],
                   band=params["rebalance_band"] if rule == "vol_target" else 0.0)
-    years = _years(index, len(c), params["periods_per_year"])
-    return bt, raw, _summ(bt, c, years, params["periods_per_year"])
+    lo = start + 1 if start > 0 else 0
+    window = Backtest(bt.equity[lo:], bt.shares[lo:], bt.target[lo:], bt.fills, bt.trades, bt.initial_cash)
+    idx = index[max(lo - 1, 0):]
+    years = _years(idx, len(c) - lo, params["periods_per_year"])
+    return bt, raw, _summ(window, c[lo:], years, params["periods_per_year"])
 
 
 def run(res: Resolved, params: dict[str, Any]) -> dict[str, Any]:
@@ -443,21 +454,22 @@ def run(res: Resolved, params: dict[str, Any]) -> dict[str, Any]:
     labels = ind.x_labels(index)
     c = bars["close"]
 
-    bt, raw, m = _run_rule(rule, params, bars, index)
-    bh_params = {**params, "stop_loss_pct": None, "take_profit_pct": None, "allow_short": False}
-    bh, _, bm = _run_rule("buy_hold", bh_params, bars, index)
 
     # compare table (other rules use their default rule parameters; same costs, stops and sizing)
+    rule_params = {r: params if r == rule else {**validate_params(PARAMS, {}), **{k: params[k] for k in (
+        "initial_cash", "fee_bps", "slippage_bps", "allow_short", "position_fraction", "stop_loss_pct", "take_profit_pct",
+        "periods_per_year")}, "rule": r} for r in tried}
+    # every rule and the benchmark share one evaluation window: from the last warm-up to finish
+    start = max(RULE_DEFS[r].warmup(rule_params[r]) for r in tried) - 1
+    bt, raw, m = _run_rule(rule, params, bars, index, start)
+    bh_params = {**params, "stop_loss_pct": None, "take_profit_pct": None, "allow_short": False}
+    bh, _, bm = _run_rule("buy_hold", bh_params, bars, index, start)
     rows, per_rule = [], {}
     for r in tried:
         if r == rule:
             per_rule[r] = (bt, m)
         else:
-            rp = {**validate_params(PARAMS, {}), **{k: params[k] for k in (
-                "initial_cash", "fee_bps", "slippage_bps", "allow_short", "position_fraction", "stop_loss_pct", "take_profit_pct",
-                "periods_per_year")}}
-            rp["rule"] = r
-            b2, _, m2 = _run_rule(r, rp, bars, index)
+            b2, _, m2 = _run_rule(r, rule_params[r], bars, index, start)
             per_rule[r] = (b2, m2)
     pvals = [_p_two_sided(per_rule[r][1]["mean_r"], per_rule[r][1]["sd_r"], per_rule[r][1]["n"]) for r in tried]
     adj = holm(pvals)
@@ -477,7 +489,8 @@ def run(res: Resolved, params: dict[str, Any]) -> dict[str, Any]:
         row("turnover (traded notional / average equity)", "turnover"), row("turnover per year", "turnover_per_year"),
         row("time in market", "time_in_market")],
         f"{n} bars; {labels[0]} to {labels[-1]}; costs {params['fee_bps']} bp fee + {params['slippage_bps']} bp slippage per fill. "
-        "Buy-and-hold uses the same entry bar, costs and position fraction.")
+        "Buy-and-hold uses the same entry bar, costs and position fraction. "
+        f"Metrics for all rules cover the bars from {labels[start + 1 if start > 0 else 0]}, after the longest warm-up.")
 
     def trade_rows(trades: list[dict[str, Any]]) -> list[list[Any]]:
         return [[i + 1, t["side"], labels[t["entry_idx"]], t["entry_price"], labels[t["exit_idx"]], t["exit_price"], t["shares"],

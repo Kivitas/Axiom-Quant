@@ -246,7 +246,9 @@ def test_svi_density_calibration_and_dupire_cn():
     K_grid = np.linspace(50.0, 160.0, 45)
     T_grid = np.linspace(0.1, 2.0, 20)
     C_surf = np.array([[bs.call(S0, K, r, sigma, T_i, q=q) for T_i in T_grid] for K in K_grid])
-    sig_fn = fs.dupire_local_vol_fn(C_surf, K_grid, T_grid, S0, r, q=q)
+    # QNT-15: cn's grid runs far past the quotes, where the surface carries no information; the fill is now explicit
+    sig_fn = fs.dupire_local_vol_fn(C_surf, K_grid, T_grid, S0, r, q=q, fill_value=sigma)
+    assert sig_fn.valid_mask(np.array([80.0, 100.0, 120.0]), 0.75).all()
     lv_mid = sig_fn(np.array([80.0, 100.0, 120.0]), 0.75)
     assert np.allclose(lv_mid, sigma, atol=5e-3)
 

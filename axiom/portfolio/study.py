@@ -144,7 +144,8 @@ class Study:
 
     def build_all(self, panel: pd.DataFrame, use_cache: bool = True) -> dict[str, np.ndarray]:
         """Weights (T x N arrays) for every strategy. Depends on ``panel`` rows <= t at row t only."""
-        key = (len(panel), panel.index[-1], hashlib.md5(panel.to_numpy()[-5:].tobytes()).hexdigest())
+        digest = hashlib.md5(np.ascontiguousarray(panel.to_numpy()).tobytes()).hexdigest()  # every row, not just the tail
+        key = (len(panel), panel.index[-1], digest)
         if use_cache and key in self._memo:
             return self._memo[key]
         cfg = self.cfg

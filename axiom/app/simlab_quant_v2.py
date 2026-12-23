@@ -12,6 +12,7 @@ import numpy as np
 
 from axiom.app.analyses import P, _kv, _ser, _tab
 from axiom.app.simlab import Simulator
+from axiom.app.state import InvalidInputError
 from axiom.pricing import american_and_exotics as amex
 from axiom.pricing import bs, rates, sabr
 from axiom.stochastic import heston
@@ -48,6 +49,7 @@ def _run_american_exotics(p: dict[str, Any], seed: int, _res=None) -> dict[str, 
                 "american_crr": crr_am,
                 "american_baw": baw_am,
                 "american_psor_pde": pde.price,
+                "psor_converged": pde.converged,
                 "early_exercise_premium": crr_am - eur,
                 f"barrier_{btype}_H{H:g}": bar_val,
             })
@@ -72,10 +74,13 @@ def _run_rates_bond_lab(p: dict[str, Any], seed: int, _res=None) -> dict[str, An
     freq = int(p["freq"])
 
     vp = rates.VasicekParams(kappa=kappa, theta=theta, sigma=sigma)
-    cp = rates.CIRParams(kappa=kappa, theta=max(theta, 1e-4), sigma=sigma)
+    cir_ok = r0 >= 0.0 and theta > 0.0  # CIR is undefined otherwise: omit it, do not substitute inputs
+    cp = rates.CIRParams(kappa=kappa, theta=theta, sigma=sigma) if cir_ok else None
     mats = np.linspace(0.5, 30.0, 20)
     vy = rates.vasicek_yield(r0, mats, vp)
-    cy = rates.cir_yield(max(r0, 1e-4), mats, cp)
+    curves = {"vasicek": vy}
+    if cp is not None:
+        curves["cir"] = rates.cir_yield(r0, mats, cp)
     nss_p = rates.NSSParams(beta0=theta, beta1=r0 - theta, beta2=0.01, tau1=2.0)
     ny = rates.nss_zero_yield(mats, nss_p)
 
@@ -88,16 +93,17 @@ def _run_rates_bond_lab(p: dict[str, Any], seed: int, _res=None) -> dict[str, An
             _kv("Bond Risk Metrics & Vasicek Option", {
                 **b_metrics,
                 "vasicek_1y_5y_call_K085": v_opt,
-                "cir_feller_satisfied": cp.feller(),
+                "cir_feller_satisfied": cp.feller() if cp is not None else None,
             }),
             _tab("Key-Rate Durations", ["knot_years", "krd"], [[float(knots[i]), float(krds[i])] for i in range(len(knots))]),
         ],
         "series": [
             _ser("Model Zero Yield Curves (Vasicek, CIR, Nelson-Siegel)",
-                 {"vasicek": vy, "cir": cy, "nelson_siegel": ny},
+                 {**curves, "nelson_siegel": ny},
                  x=[round(float(m), 2) for m in mats], x_label="maturity_years"),
         ],
-        "text": ["Short-rate term structure and fixed-income bond analytics from typed parameters (KRDs use flat ytm curve)."],
+        "text": ["Short-rate term structure and fixed-income bond analytics from typed parameters (KRDs use flat ytm curve)."]
+        + ([] if cir_ok else ["CIR curve omitted: the model requires r0 >= 0 and theta > 0."]),
     }
 
 
@@ -114,8 +120,11 @@ def _run_sabr_smile_lab(p: dict[str, Any], seed: int, _res=None) -> dict[str, An
     k_lo = max(0.6 * F0, -sp.shift + max(1e-3, 0.05 * F0))
     k_hi = max(1.4 * F0, k_lo + max(0.1 * F0, 0.1))
     strikes = np.linspace(k_lo, k_hi, 13)
-    iv_ln = sabr.implied_vol_lognormal(F0, strikes, T, sp)
-    iv_n = sabr.implied_vol_normal(F0, strikes, T, sp)
+    try:
+        iv_ln = sabr.implied_vol_lognormal(F0, strikes, T, sp)
+        iv_n = sabr.implied_vol_normal(F0, strikes, T, sp)
+    except ValueError as exc:
+        raise InvalidInputError(str(exc)) from None
     cal = sabr.calibrate(F0, strikes, iv_ln, T, beta=sp.beta, shift=sp.shift, vol_type="lognormal")
     rng = np.random.default_rng(seed)
     FT = sabr.mc_simulate_terminal(F0, T, sp, n_paths=int(p["n_paths"]), n_steps=60, rng=rng)
@@ -159,7 +168,10 @@ def _run_heston_qe_lab(p: dict[str, Any], seed: int, _res=None) -> dict[str, Any
     strikes = np.linspace(0.75 * S0, 1.25 * S0, 9)
     disc = float(np.exp(-r * T))
     mc_calls = [disc * float(np.mean(np.maximum(ST - k, 0.0))) for k in strikes]
-    cf_calls = [float(heston.call_price(S0, float(k), r, T, hp)) for k in strikes] if q == 0.0 else mc_calls
+    try:
+        cf_calls = [float(heston.call_price(S0, float(k), r, T, hp, q=q)) for k in strikes]
+    except RuntimeError as exc:
+        raise InvalidInputError(str(exc)) from None
     fwd = S0 * float(np.exp((r - q) * T))
     return {
         "tables": [

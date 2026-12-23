@@ -98,7 +98,13 @@ def implied_vol_lognormal(F: float, K: np.ndarray | float, T: float, p: SABRPara
     ) * T
     vol = (a / denom) * z_x * corr
     out = np.where(np.abs(log_fk) < 1e-8, vol_atm, vol)
+    _require_positive_vol(out)
     return float(out) if scalar else out
+
+
+def _require_positive_vol(vol: np.ndarray) -> None:
+    if not np.all(np.isfinite(vol) & (vol > 0.0)):
+        raise ValueError("Hagan expansion gives a non-positive or non-finite volatility (outside its range: large nu^2 T)")
 
 
 def implied_vol_normal(F: float, K: np.ndarray | float, T: float, p: SABRParams) -> np.ndarray | float:
@@ -139,6 +145,7 @@ def implied_vol_normal(F: float, K: np.ndarray | float, T: float, p: SABRParams)
         z_x = _z_over_x(z, r)
 
     out = lead * z_x * corr
+    _require_positive_vol(out)
     return float(out) if scalar else out
 
 

@@ -373,8 +373,10 @@ def _run_coherent_risk(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     sr_val = crd.spectral_risk(losses, _spec)
     half = len(losses) // 2
     axioms = crd.verify_coherence_axioms(losses[:half], losses[half : 2 * half], _spec)
-    mu_ann = float(np.mean(r) * ppy)
-    sd_ann = float(np.std(r, ddof=1) * np.sqrt(ppy))
+    # Kelly needs the arithmetic drift: simple returns (log-return mean is mu - sigma^2/2)
+    rs = np.expm1(r) if p["input_kind"] == "price" else r
+    mu_ann = float(np.mean(rs) * ppy)
+    sd_ann = float(np.std(rs, ddof=1) * np.sqrt(ppy))
     kelly = crd.fractional_kelly(mu_ann, max(sd_ann, 1e-8), fraction=float(p["kelly_fraction"]), rf=float(p["rf_annual"]))
     tables = [
         _kv("Tail & Spectral Risk Measures", {

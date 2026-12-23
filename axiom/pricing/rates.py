@@ -9,6 +9,7 @@ Implements:
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass
 
 import numpy as np
@@ -39,7 +40,14 @@ def vasicek_ab(tau: np.ndarray | float, p: VasicekParams) -> tuple[np.ndarray | 
         raise ValueError("tau must be >= 0")
     k, th, s = p.kappa, p.theta, p.sigma
     B = -np.expm1(-k * t) / k
-    logA = (th - s * s / (2.0 * k * k)) * (B - t) - (s * s / (4.0 * k)) * B * B
+    # logA = -k theta int_0^t B + s^2/2 int_0^t B^2, written so that kappa*t -> 0 does not cancel
+    x = k * t
+    small = x < 1e-2
+    xs = np.where(small, 1.0, x)
+    e = np.expm1(-xs)
+    g = np.where(small, 0.5 - x / 6 + x**2 / 24 - x**3 / 120 + x**4 / 720, (xs + e) / xs**2)
+    h3 = np.where(small, 1 / 3 - x / 4 + 7 * x**2 / 60 - x**3 / 24 + 31 * x**4 / 2520, (xs + e - 0.5 * e * e) / xs**3)
+    logA = -th * k * t * t * g + 0.5 * s * s * t**3 * h3
     A = np.exp(logA)
     return (float(A), float(B)) if scalar else (A, B)
 
@@ -113,7 +121,11 @@ def cir_ab(tau: np.ndarray | float, p: CIRParams) -> tuple[np.ndarray | float, n
     # Overflow-safe form using exp(-h*t) instead of exp(+h*t)
     denom = (k + h) + (h - k) * eh
     B = 2.0 * (1.0 - eh) / denom
-    logA = (2.0 * k * th / (s * s)) * (np.log(2.0 * h / denom) + 0.5 * (k - h) * t)
+    # (2 k th / s^2) [ln(2h/denom) + (k-h)t/2] with the h - k = 2 s^2/(h+k) factor cancelled analytically
+    z = (h - k) * (1.0 - eh) / (2.0 * h)
+    zs = np.where(z > 1e-12, z, 0.5)
+    log_ratio = np.where(z > 1e-12, -np.log1p(-zs) / zs, 1.0 + 0.5 * z)
+    logA = (4.0 * k * th / (h + k)) * ((1.0 - eh) / (2.0 * h) * log_ratio - 0.5 * t)
     A = np.exp(logA)
     return (float(A), float(B)) if scalar else (A, B)
 
@@ -242,8 +254,15 @@ def fit_nelson_siegel(
         sse = float(np.sum((y - X @ b) ** 2))
         return b, sse
 
-    res = minimize_scalar(lambda lam: solve_betas(float(lam))[1], bounds=tau_bounds, method="bounded")
-    tau_hat = float(res.x)
+    # the SSE is non-convex in tau: coarse log grid first, then refine around the best cell
+    grid = np.geomspace(tau_bounds[0], tau_bounds[1], 200)
+    sses = [solve_betas(float(g))[1] for g in grid]
+    i = int(np.argmin(sses))
+    res = minimize_scalar(lambda u: solve_betas(float(np.exp(u)))[1], method="bounded", options={"xatol": 1e-10},
+                          bounds=(np.log(grid[max(i - 1, 0)]), np.log(grid[min(i + 1, grid.size - 1)])))
+    tau_hat = float(np.exp(res.x)) if res.fun <= sses[i] else float(grid[i])
+    if min(tau_hat / tau_bounds[0], tau_bounds[1] / tau_hat) < 1.0 + 1e-4:
+        warnings.warn(f"Nelson-Siegel tau={tau_hat:.6g} sits on a bound of {tau_bounds}", RuntimeWarning, stacklevel=2)
     b, sse = solve_betas(tau_hat)
     rmse = float(np.sqrt(sse / len(t)))
     return NSSParams(beta0=float(b[0]), beta1=float(b[1]), beta2=float(b[2]), tau1=tau_hat), rmse
@@ -254,18 +273,24 @@ def bond_cashflows(face: float, coupon_rate: float, maturity: float, freq: int =
     """Return (times_in_years, cashflows) for a standard fixed-coupon bullet bond."""
     if not (face > 0 and maturity > 0 and freq >= 1 and coupon_rate >= 0):
         raise ValueError("Invalid bond parameters")
-    n = max(1, int(round(maturity * freq)))
-    times = np.arange(1, n + 1, dtype=float) / freq
-    times[-1] = float(maturity)
+    # schedule runs backward from maturity: T, T - 1/f, ... > 0 (a short first period is a stub)
+    n = max(1, int(np.ceil(maturity * freq - 1e-9)))
+    times = float(maturity) - np.arange(n - 1, -1, -1, dtype=float) / freq
     cf = np.full(n, face * coupon_rate / freq, dtype=float)
     cf[-1] += face
     return times, cf
 
 
+def bond_accrued_interest(face: float, coupon_rate: float, maturity: float, freq: int = 2) -> float:
+    """Coupon accrued since the last (notional) coupon date; zero when maturity is on the coupon grid."""
+    times, _ = bond_cashflows(face, coupon_rate, maturity, freq)
+    return float(face * coupon_rate / freq * max(0.0, 1.0 - times[0] * freq))
+
+
 def bond_price(
     face: float, coupon_rate: float, maturity: float, ytm: float, freq: int = 2
 ) -> float:
-    """Bond price from nominal yield-to-maturity compounded `freq` times per year."""
+    """Dirty (full) price from nominal yield compounded `freq` times per year; clean = this - bond_accrued_interest."""
     times, cf = bond_cashflows(face, coupon_rate, maturity, freq)
     disc = (1.0 + ytm / freq) ** (-freq * times)
     return float(np.sum(cf * disc))
@@ -274,7 +299,7 @@ def bond_price(
 def bond_ytm(
     price: float, face: float, coupon_rate: float, maturity: float, freq: int = 2
 ) -> float:
-    """Solve for yield-to-maturity using Brent's method."""
+    """Solve for yield-to-maturity (``price`` is the dirty price) using Brent's method."""
     if price <= 0:
         raise ValueError("price must be > 0")
     return float(brentq(lambda y: bond_price(face, coupon_rate, maturity, y, freq) - price, -0.5, 5.0, xtol=1e-12))
@@ -294,8 +319,11 @@ def bond_risk_metrics(
     mod_dur = mac_dur / step
     conv = float(np.sum(pv * times * (times + 1.0 / freq)) / (price * step * step))
     dv01 = mod_dur * price * 1e-4
+    accrued = bond_accrued_interest(face, coupon_rate, maturity, freq)
     return {
         "price": price,
+        "accrued_interest": accrued,
+        "clean_price": price - accrued,
         "macaulay_duration": mac_dur,
         "modified_duration": mod_dur,
         "convexity": conv,

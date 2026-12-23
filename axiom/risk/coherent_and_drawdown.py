@@ -159,7 +159,8 @@ def cdar_portfolio_min(
     A_eq = sparse.hstack([sparse.csc_matrix(np.ones((1, N))), sparse.csc_matrix((1, 1 + 2 * T))], format="csc")
     b_eq = np.array([1.0], dtype=float)
 
-    w_lo = 0.0 if long_only else None
+    # with shorts, max_weight caps the magnitude on both sides
+    w_lo = 0.0 if long_only else (None if max_weight is None else -max_weight)
     w_hi = max_weight if max_weight is not None else (1.0 if long_only else None)
     bounds = [(w_lo, w_hi)] * N + [(0.0, None)] + [(0.0, None)] * T + [(0.0, None)] * T
 
@@ -184,10 +185,10 @@ def cdar_portfolio_min(
 def fractional_kelly(mu: float, sigma: float, fraction: float = 1.0, rf: float = 0.0) -> dict[str, float]:
     """Continuous-time geometric Brownian motion Kelly sizing and drawdown/growth metrics.
 
-    Full Kelly leverage: f* = (mu - rf) / sigma^2.
-    For fraction c > 0 (f = c f*), log-growth rate g(c) = rf + c*(1 - c/2) * (SR^2).
-    Exact probability of ever experiencing a fractional drawdown D (0 < D < 1) for excess != 0:
-        P(drawdown >= D) = (1 - D)^(2/c - 1)   (Grossman-Zhou / Thorp result for 0 < c < 2).
+    Full Kelly leverage: f* = (mu - rf) / sigma^2; log-growth at f = c f* is rf + c (1 - c/2) SR^2.
+    ``prob_ever_below_start_*`` is the infinite-horizon probability that wealth ever falls D below its STARTING value:
+    (1 - D)^(2 nu / s^2) with nu = log-growth and s = |f| sigma (1 if nu <= 0). It is NOT the probability of a
+    drawdown D from the running peak, which over an infinite horizon is 1 for any s > 0.
     """
     if sigma <= 0:
         raise ValueError("sigma must be > 0")
@@ -198,22 +199,19 @@ def fractional_kelly(mu: float, sigma: float, fraction: float = 1.0, rf: float =
     f = fraction * f_star
     sr = excess / sigma
     growth = rf + f * excess - 0.5 * (f * sigma) ** 2
-    if excess == 0.0 or fraction == 0.0:
-        p_dd_20 = 0.0
-        p_dd_50 = 0.0
-    elif fraction < 2.0:
-        exp_val = 2.0 / fraction - 1.0
-        p_dd_20 = float((1.0 - 0.20) ** exp_val)
-        p_dd_50 = float((1.0 - 0.50) ** exp_val)
-    else:
-        p_dd_20 = 1.0
-        p_dd_50 = 1.0
+    vol = abs(f) * sigma
+
+    def p_below(d: float) -> float:
+        if vol == 0.0:
+            return float(growth < 0.0 and rf < 0.0)
+        return float((1.0 - d) ** (2.0 * growth / (vol * vol))) if growth > 0.0 else 1.0
+
     return {
         "kelly_leverage": float(f_star),
         "leverage": float(f),
         "sharpe": float(sr),
         "log_growth": float(growth),
         "full_kelly_log_growth": float(rf + 0.5 * sr * sr),
-        "prob_drawdown_20pct": p_dd_20,
-        "prob_drawdown_50pct": p_dd_50,
+        "prob_ever_below_start_20pct": p_below(0.20),
+        "prob_ever_below_start_50pct": p_below(0.50),
     }

@@ -13,7 +13,8 @@ Execution model (no look-ahead)
 * A position state in {-1, 0, +1} (+1 = long the spread = long y, short beta x) is set from z_t at the close of bar t:
   enter at |z| > entry_z, exit at |z| < exit_z, optional stop at |z| > stop_z (no re-entry on that side until |z| < exit_z).
 * The order executes at the NEXT bar's close (bar t+1, the price column you selected).  Shares are fixed at entry:
-  y notional = side x N / (1 + |beta|), x notional = -side x beta x N / (1 + |beta|), N = position_fraction x equity (no leverage
+  y notional = side x N / (1 + |w|), x notional = -side x w x N / (1 + |w|) with w = beta on log prices and
+  w = beta x px / py on raw prices (beta is then shares of x per share of y), N = position_fraction x equity (no leverage
   beyond position_fraction).  Costs: (fee_bps + slippage_bps) of the traded notional on every fill of both legs; optional borrow
   cost on short-leg notional per bar.  No margin calls, dividends, financing of long legs or taxes are modelled.
 * Equity_t = cash + shares marked at close t.  Equity at bar t depends only on bars <= t (proved by the prefix-invariance test).
@@ -70,7 +71,7 @@ def target_states(z: np.ndarray, entry: float, exit_: float, stop: float) -> np.
 
 
 def simulate_pair(py: np.ndarray, px: np.ndarray, beta: np.ndarray, target: np.ndarray, *, cash0: float, cost: float,
-                  borrow_per_bar: float, frac: float) -> dict[str, Any]:
+                  borrow_per_bar: float, frac: float, log: bool = True) -> dict[str, Any]:
     """Execute the position states on two price series.  The state set at the close of bar t-1 is filled at the close of bar t.
     Pure function: equity[t] depends on py[:t+1], px[:t+1], beta[:t], target[:t] only."""
     n = len(py)
@@ -97,8 +98,9 @@ def simulate_pair(py: np.ndarray, px: np.ndarray, beta: np.ndarray, target: np.n
                 if d != 0 and cash > 0:
                     b = float(beta[t - 1])
                     N = frac * cash
-                    ny = d * N / (1.0 + abs(b))
-                    nx = -d * b * N / (1.0 + abs(b))
+                    w = b if log else b * px[t] / py[t]  # raw prices: beta is a SHARE ratio, so dollar weight = beta*px/py
+                    ny = d * N / (1.0 + abs(w))
+                    nx = -d * w * N / (1.0 + abs(w))
                     c = cost * (abs(ny) + abs(nx))
                     cash += -ny - nx - c
                     traded += abs(ny) + abs(nx)
@@ -126,7 +128,7 @@ def run_pipeline(py: np.ndarray, px: np.ndarray, p: dict[str, Any]) -> dict[str,
     tgt = target_states(h["z"], p["entry_z"], p["exit_z"], p["stop_z"])
     sim = simulate_pair(py, px, np.nan_to_num(h["beta"], nan=0.0), tgt, cash0=p["initial_cash"],
                         cost=(p["fee_bps"] + p["slippage_bps"]) / 1e4, borrow_per_bar=p["borrow_bps_annual"] / 1e4 / p["periods_per_year"],
-                        frac=p["position_fraction"])
+                        frac=p["position_fraction"], log=p["log"])
     sim.update({"hedge": h, "target": tgt})
     return sim
 

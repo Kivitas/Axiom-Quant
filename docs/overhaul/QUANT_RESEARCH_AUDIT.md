@@ -262,3 +262,37 @@ Only `tests/test_bs_and_greeks.py` and `tests/test_pde.py` were run (they passed
   stochastic, donchian, vwap, obv).
 - Heston/Bates calibration convergence on noisy data.
 - Packages outside the requested scope.
+
+## Resolution
+
+Each finding below was reproduced by a failing test before the fix unless stated. Tests are in
+`tests/test_overhaul_quant.py` (names `test_qntNN_*`).
+
+| ID | Status | Test / note |
+|----|--------|-------------|
+| QNT-01 | fixed | `test_qnt01_app_kelly_uses_simple_returns` |
+| QNT-02 | fixed; keys renamed to `prob_ever_below_start_{20,50}pct`; formula now also right for rf != 0 | `test_qnt02_drawdown_probability_is_labelled_and_right_with_rf` |
+| QNT-03 | fixed; `simulate_pair(..., log=)` | `test_qnt03_raw_price_pairs_hedge_is_share_ratio` |
+| QNT-04 | fixed; price stays dirty, `accrued_interest` and `clean_price` added | `test_qnt04_off_grid_bond_schedule_and_accrued` |
+| QNT-05 | fixed; an explicit too-small `n_terms` raises | `test_qnt05_merton_series_not_truncated` |
+| QNT-06 | fixed; warns at a tau bound | `test_qnt06_nelson_siegel_global_fit` |
+| QNT-07 | fixed | `test_qnt07_american_zero_vol_is_best_exercise_time` |
+| QNT-08 | fixed; default `N=None` doubles until converged, else warns; explicit `N` is unchecked as before | `test_qnt08_*` |
+| QNT-09 | fixed: common window after the longest warm-up | `test_qnt09_benchmark_shares_first_tradable_bar` |
+| QNT-10 | fixed; raises when not identifiable; `bs.put` now uses the direct formula | `test_qnt10_*` |
+| QNT-11 | fixed | `test_qnt11_small_kappa_and_sigma_limits` |
+| QNT-12 | fixed; panel quadrature when `quad` is unsure; raises if neither converges (seen for rho near +-1 with large xi and tiny v0) | `test_qnt12_heston_small_xi_and_expiry` |
+| QNT-13 | fixed; `converged`, `residual`, `iterations` plus `RuntimeWarning` | `test_qnt13_psor_reports_non_convergence` |
+| QNT-14 | fixed | `test_qnt14_*` |
+| QNT-15 | fixed; NaN by default, explicit `fill_value`, `valid_mask`. At very short maturity the price-space spline resolves only near-the-money points | `test_qnt15_dupire_never_substitutes`; `test_pillar_quant_deep.py` now passes `fill_value` |
+| QNT-16 | fixed | `test_qnt16_svi_fit_is_scale_invariant` |
+| QNT-17 | fixed | `test_qnt17_geometric_asian_zero_vol` |
+| QNT-18 | fixed | `test_qnt18_barrier_negative_rate_without_rebate` |
+| QNT-19 | fixed | `test_qnt19_gap_through_take_profit_fills_at_open` |
+| QNT-20 | confirmed and fixed (also in `cdar_portfolio_min`) | `test_qnt20_short_weights_respect_max_weight` |
+| QNT-21 | fixed: raises | `test_qnt21_sabr_rejects_non_positive_vol` |
+| QNT-22 | confirmed and fixed: CIR curve omitted and stated | `test_qnt22_cir_substitution_is_not_silent` |
+| QNT-23 | not fixed: `app/analyses.py` belongs to another workstream. Add the non-converged fit count from `rolling_forecasts` to the back-test table in `a_var_es` | none |
+
+Seen while fixing, not changed: `simlab_quant_v2` Heston lab reports Monte Carlo prices as the characteristic-function
+curve when q != 0.

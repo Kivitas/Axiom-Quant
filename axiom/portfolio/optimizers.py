@@ -214,7 +214,9 @@ def risk_parity(Sigma: np.ndarray, budgets: np.ndarray | None = None, tol: float
         if np.abs(step).max() <= 1e-15 * np.abs(y).max():
             break
         t = 1.0
-        while np.any(y + t * step <= 0) or f(y + t * step) > f(y) + 1e-4 * t * (grad @ step):
+        # Below this decrement f cannot resolve progress (rounding), so take the Newton step once it is feasible.
+        search = -(grad @ step) >= 1e-8
+        while np.any(y + t * step <= 0) or (search and f(y + t * step) > f(y) + 1e-4 * t * (grad @ step)):
             t *= 0.5
             if t < 1e-14:
                 break
@@ -252,7 +254,7 @@ def cvar_min(
     """Minimise portfolio CVaR with the Rockafellar-Uryasev LP.
 
     Variables ``(w, a, u_1..u_S)``: ``min a + sum_s u_s / ((1-beta) S)`` s.t. ``u_s >= -r_s'w - a``, ``u_s >= 0``, ``sum w = 1``,
-    optionally ``w >= 0``, ``w <= max_weight``, ``mean(r)'w >= mu_target``. Returns weights, VaR (``a``), CVaR (objective) and the
+    optionally ``w >= 0``, ``|w| <= max_weight``, ``mean(r)'w >= mu_target``. Returns weights, VaR (``a``), CVaR (objective) and the
     ``scipy`` result (with HiGHS dual marginals, used to verify strong duality in the tests).
     """
     R = np.asarray(scenarios, dtype=float)
@@ -265,7 +267,8 @@ def cvar_min(
         b_ub.append(np.array([-mu_target]))
     A_eq = np.concatenate([np.ones(n), np.zeros(1 + S)])[None, :]
     ub = np.inf if max_weight is None else max_weight
-    bounds = [(0.0 if long_only else None, ub if long_only else max_weight)] * n + [(None, None)] + [(0.0, None)] * S
+    lb = 0.0 if long_only else (None if max_weight is None else -max_weight)  # |w| <= max_weight when shorting
+    bounds = [(lb, ub if long_only else max_weight)] * n + [(None, None)] + [(0.0, None)] * S
     res = optimize.linprog(c, A_ub=np.vstack(A_ub), b_ub=np.concatenate(b_ub), A_eq=A_eq, b_eq=[1.0], bounds=bounds, method="highs")
     if res.status != 0:
         raise RuntimeError(f"CVaR LP failed: {res.message}")

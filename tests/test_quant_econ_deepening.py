@@ -298,7 +298,7 @@ def test_coherent_spectral_risk_cdar_and_kelly():
     k_half = crd.fractional_kelly(mu=0.10, sigma=0.20, fraction=0.5, rf=0.02)
     assert k_full["kelly_leverage"] == pytest.approx(2.0)
     assert k_half["log_growth"] - 0.02 == pytest.approx(0.75 * (k_full["log_growth"] - 0.02))
-    assert k_half["prob_drawdown_50pct"] < k_full["prob_drawdown_50pct"]
+    assert k_half["prob_ever_below_start_50pct"] < k_full["prob_ever_below_start_50pct"]
 
 
 # --------------------------------------------------------------------------- Macro Probit / Taylor / Okun

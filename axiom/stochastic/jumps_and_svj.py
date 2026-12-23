@@ -11,6 +11,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.optimize import least_squares
 from scipy.special import gammaln
+from scipy.stats import poisson
 
 from axiom.pricing import bs
 from axiom.pricing.fourier_and_surfaces import cos_price
@@ -55,7 +56,7 @@ def merton_call(
     T: float,
     p: MertonParams,
     q: float = 0.0,
-    n_terms: int = 40,
+    n_terms: int | None = None,
 ):
     """Exact Merton (1976) Poisson-weighted Black-Scholes series for a European call."""
     is_scalar = np.ndim(K) == 0
@@ -71,6 +72,10 @@ def merton_call(
     lt = lam_p * T
     total = np.zeros_like(K_arr, dtype=float)
     log_1pk = np.log1p(kj)
+    if n_terms is None:
+        n_terms = int(np.ceil(lt + 10.0 * np.sqrt(lt) + 20.0))
+    elif lt > 0.0 and float(poisson.sf(n_terms, lt)) > 1e-10:
+        raise ValueError(f"n_terms={n_terms} drops Poisson mass {float(poisson.sf(n_terms, lt)):.3g} (mean {lt:.3g})")
     for n in range(n_terms + 1):
         if lt == 0.0:
             w = 1.0 if n == 0 else 0.0

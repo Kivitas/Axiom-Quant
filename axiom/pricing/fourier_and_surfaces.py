@@ -8,6 +8,7 @@ All characteristic functions ``cf(u)`` follow the Axiom-Quant convention (matchi
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass
 from typing import Callable
 
@@ -15,8 +16,6 @@ import numpy as np
 from scipy.integrate import quad
 from scipy.interpolate import RectBivariateSpline
 from scipy.optimize import minimize
-
-from . import bs
 
 
 def _check_kind(kind: str) -> str:
@@ -53,20 +52,28 @@ def _cos_psi(k: np.ndarray, a: float, b: float, c: float, d: float) -> np.ndarra
 
 
 def _estimate_cumulants(cf_ret: Callable[[np.ndarray], np.ndarray], h: float = 1e-3) -> tuple[float, float, float]:
-    """Estimate (c1, c2, c4) of log(S_T / S_0) via central finite differences of log(cf_ret(u))."""
-    u = np.array([-2.0 * h, -h, 0.0, h, 2.0 * h], dtype=float)
-    vals = np.asarray(cf_ret(u), dtype=np.complex128)
-    if np.any(~np.isfinite(vals)) or np.any(np.abs(vals) == 0.0):
-        return 0.0, 0.25, 0.0
-    psi = np.log(vals)
-    # Unwrap imaginary part if needed across the small grid
-    psi = psi.real + 1j * np.unwrap(psi.imag)
-    c1 = float((psi[3].imag - psi[1].imag) / (2.0 * h))
-    c2 = float(-(psi[3].real - 2.0 * psi[2].real + psi[1].real) / (h * h))
-    c4 = float((psi[4].real - 4.0 * psi[3].real + 6.0 * psi[2].real - 4.0 * psi[1].real + psi[0].real) / (h**4))
-    c2 = max(c2, 1e-10)
-    c4 = max(c4, 0.0)
-    return c1, c2, c4
+    """Estimate (c1, c2, c4) of log(S_T / S_0) via central finite differences of log(cf_ret(u)).
+
+    A first pass gets the scale c2; the second uses h = 0.01 / sqrt(c2) so that rounding noise in c4 stays ~1e-7 c2^2.
+    """
+
+    def diffs(h: float) -> tuple[float, float, float]:
+        u = np.array([-2.0 * h, -h, 0.0, h, 2.0 * h], dtype=float)
+        vals = np.asarray(cf_ret(u), dtype=np.complex128)
+        if np.any(~np.isfinite(vals)) or np.any(np.abs(vals) == 0.0):
+            raise ValueError("characteristic function is zero or non-finite near u=0: pass c1, c2, c4 or a, b")
+        psi = np.log(vals)
+        im = np.unwrap(psi.imag)
+        re = psi.real
+        c1 = float((im[3] - im[1]) / (2.0 * h))
+        c2 = float(-(re[3] - 2.0 * re[2] + re[1]) / (h * h))
+        c4 = float((re[4] - 4.0 * re[3] + 6.0 * re[2] - 4.0 * re[1] + re[0]) / (h**4))
+        return c1, c2, c4
+
+    c1, c2, _ = diffs(h)
+    h2 = min(0.01 / np.sqrt(max(c2, 1e-12)), 0.5 / max(abs(c1), 1e-12), 100.0)
+    c1, c2, c4 = diffs(h2)
+    return c1, max(c2, 1e-12), max(c4, 0.0)
 
 
 def cos_price(
@@ -77,7 +84,7 @@ def cos_price(
     T: float,
     kind: str = "call",
     q: float = 0.0,
-    N: int = 128,
+    N: int | None = None,
     L: float = 10.0,
     c1: float | None = None,
     c2: float | None = None,
@@ -88,8 +95,21 @@ def cos_price(
     """Fang & Oosterlee (2008) COS method European option pricer.
 
     ``cf(u)`` must return ``E[exp(i * u * ln S_T)]`` for 1D real array ``u``.
-    Supports scalar or 1D array strike ``K``.
+    Supports scalar or 1D array strike ``K``.  With ``N=None`` the number of terms is doubled from 128 until the prices
+    settle (change < 1e-9 S0), warning if they have not by 2^18; an explicit ``N`` is used as given, unchecked.
     """
+    if N is None:
+        kw = dict(kind=kind, q=q, L=L, c1=c1, c2=c2, c4=c4, a=a, b=b)
+        n = 128
+        prev = cos_price(cf, S0, K, r, T, N=n, **kw)
+        while n < 2**18:
+            n *= 2
+            cur = cos_price(cf, S0, K, r, T, N=n, **kw)
+            if np.max(np.abs(np.asarray(cur) - np.asarray(prev))) < 1e-9 * S0:
+                return cur
+            prev = cur
+        warnings.warn(f"COS series did not converge at N={n}", RuntimeWarning, stacklevel=2)
+        return prev
     knd = _check_kind(kind)
     is_scalar = np.ndim(K) == 0
     K_arr = np.atleast_1d(np.asarray(K, dtype=float))
@@ -142,9 +162,11 @@ def cos_price(
     else:
         vk_put = (2.0 / (b_v - a_v)) * (-_cos_chi(k, a_v, b_v, c_lo, d_hi) + _cos_psi(k, a_v, b_v, c_lo, d_hi))
         vk_put[0] *= 0.5
-        phase = np.exp(1j * np.outer(x - a_v, u))
-        mat = (phase * phi[None, :]).real
-        put_val = disc_r * K_arr * (mat @ vk_put)
+        weighted = phi * vk_put
+        if N <= 4096:
+            put_val = disc_r * K_arr * (np.exp(1j * np.outer(x - a_v, u)) @ weighted).real
+        else:  # row by row keeps memory O(N)
+            put_val = disc_r * K_arr * np.array([(np.exp(1j * (xi - a_v) * u) @ weighted).real for xi in x])
 
     if knd == "put":
         out = put_val
@@ -307,6 +329,9 @@ def calibrate_svi(
     wt = np.ones_like(w_a) if weights is None else np.asarray(weights, dtype=float)
     wt = wt / np.maximum(wt.sum(), 1e-30)
 
+    # fit w / mean(w) so tolerances, floors and start points do not depend on the level of total variance
+    scale = float(w_a.mean())
+    w_a = w_a / scale
     w_min = float(w_a.min())
     w_max = float(w_a.max())
     k_span = max(float(k_a.max() - k_a.min()), 0.5)
@@ -334,10 +359,11 @@ def calibrate_svi(
         if np.any(w_hat <= 1e-8):
             pen += 1e3 * float(np.sum(np.maximum(1e-8 - w_hat, 0.0) ** 2))
         if butterfly_penalty > 0.0 and np.all(w_hat > 1e-8):
-            wp = b * (rho + dx / root)
-            wpp = b * (sigma * sigma) / (root**3)
-            g = (1.0 - k_a * wp / (2.0 * w_hat)) ** 2 - 0.25 * wp * wp * (1.0 / w_hat + 0.25) + 0.5 * wpp
-            pen += butterfly_penalty * float(np.sum(np.maximum(-g, 0.0) ** 2))
+            wp = scale * b * (rho + dx / root)
+            wpp = scale * b * (sigma * sigma) / (root**3)
+            wr = scale * w_hat
+            g = (1.0 - k_a * wp / (2.0 * wr)) ** 2 - 0.25 * wp * wp * (1.0 / wr + 0.25) + 0.5 * wpp
+            pen += butterfly_penalty * float(np.sum(np.maximum(-g, 0.0) ** 2)) / scale**2
         err = float(np.sum(wt * (w_hat - w_a) ** 2))
         return err + pen
 
@@ -350,12 +376,12 @@ def calibrate_svi(
     best = None
     for s in starts:
         s_clip = np.array([np.clip(val, lo + 1e-7, hi - 1e-7) for val, (lo, hi) in zip(s, bounds)])
-        res = minimize(loss, s_clip, method="L-BFGS-B", bounds=bounds, options={"ftol": 1e-15, "maxiter": 1000})
+        res = minimize(loss, s_clip, method="L-BFGS-B", bounds=bounds, options={"ftol": 1e-15, "gtol": 1e-12, "maxiter": 2000})
         if best is None or res.fun < best.fun:
             best = res
 
     a, b, rho, m, sigma = (float(x) for x in best.x)
-    return SVIParams(a=a, b=b, rho=float(np.clip(rho, -0.9999, 0.9999)), m=m, sigma=max(sigma, 1e-6))
+    return SVIParams(a=a * scale, b=b * scale, rho=float(np.clip(rho, -0.9999, 0.9999)), m=m, sigma=max(sigma, 1e-6))
 
 
 # --------------------------------------------------------------------------------------------- Dupire Local Vol
@@ -368,6 +394,8 @@ def dupire_local_vol_fn(
     q: float = 0.0,
     min_vol: float = 1e-4,
     max_vol: float = 5.0,
+    fill_value: float | None = None,
+    rtol: float = 0.01,
 ) -> Callable[[np.ndarray, float], np.ndarray]:
     """Construct a Dupire (1994) local volatility function ``sigma_fn(S, t)`` compatible with ``axiom.pde.cn``.
 
@@ -375,6 +403,12 @@ def dupire_local_vol_fn(
     ----------
     call_surface : array of shape ``(len(strikes), len(maturities))``
         European call prices ``C(K_i, T_j)``.
+    fill_value, rtol :
+        Where the surface does not determine the local vol (Dupire numerator or denominator not positive, result outside
+        ``[min_vol, max_vol]``, or differing by more than ``rtol`` from the same formula on every other quote) ``sigma_fn``
+        returns NaN, or ``fill_value`` if the caller asks for one (``cn`` needs a number everywhere).
+        ``sigma_fn.valid_mask(S, t)`` reports which points are determined by the data.  Spots and times outside the grid
+        take the value at the nearest edge.
     strikes : 1D strictly increasing array of strikes ``K > 0``.
     maturities : 1D strictly increasing array of maturities ``T > 0``.
     """
@@ -391,38 +425,38 @@ def dupire_local_vol_fn(
     kx = min(3, K.size - 1)
     ky = min(3, T.size - 1)
     spline = RectBivariateSpline(K, T, C, kx=kx, ky=ky)
+    # second fit on every other quote: the change between the two estimates the discretisation error
+    ic = np.unique(np.r_[0 : K.size : 2, K.size - 1])
+    it = np.unique(np.r_[0 : T.size : 2, T.size - 1]) if T.size > 6 else np.arange(T.size)
+    coarse = RectBivariateSpline(K[ic], T[it], C[np.ix_(ic, it)], kx=min(3, ic.size - 1), ky=min(3, it.size - 1))
 
     K_min, K_max = float(K[0]), float(K[-1])
     T_min, T_max = float(T[0]), float(T[-1])
-    min_var = float(min_vol * min_vol)
-    max_var = float(max_vol * max_vol)
 
-    # Fallback ATM vol if denominator vanishes
-    c_atm = float(spline.ev(S0, T_min))
-    try:
-        atm_vol = bs.implied_vol(c_atm, S0, S0, r, T_min, kind="call", q=q)
-    except ValueError:
-        atm_vol = 0.2
+    def estimate(spl, k_eval, t_eval) -> np.ndarray:
+        num = (
+            spl.ev(k_eval, t_eval, dx=0, dy=1)
+            + (r - q) * k_eval * spl.ev(k_eval, t_eval, dx=1, dy=0)
+            + q * spl.ev(k_eval, t_eval)
+        )
+        den = 0.5 * k_eval * k_eval * spl.ev(k_eval, t_eval, dx=2, dy=0)
+        ok = (den > 1e-12) & (num > 0.0)
+        return np.sqrt(np.where(ok, num / np.where(ok, den, 1.0), np.nan))
 
-    def sigma_fn(S, t: float):
-        S_arr = np.asarray(S, dtype=float)
-        is_scalar = S_arr.ndim == 0
-        S_flat = np.atleast_1d(S_arr).ravel()
+    def raw(S, t: float) -> np.ndarray:
+        S_flat = np.atleast_1d(np.asarray(S, dtype=float)).ravel()
         k_eval = np.clip(S_flat, K_min, K_max)
         t_eval = np.full_like(k_eval, float(np.clip(t, T_min, T_max)))
+        lv = estimate(spline, k_eval, t_eval)
+        with np.errstate(invalid="ignore"):
+            ok = (lv >= min_vol) & (lv <= max_vol) & (np.abs(lv - estimate(coarse, k_eval, t_eval)) <= rtol * lv)
+        return np.where(ok, lv, np.nan).reshape(np.shape(S))
 
-        c_val = spline.ev(k_eval, t_eval)
-        c_t = spline.ev(k_eval, t_eval, dx=0, dy=1)
-        c_k = spline.ev(k_eval, t_eval, dx=1, dy=0)
-        c_kk = spline.ev(k_eval, t_eval, dx=2, dy=0)
+    def sigma_fn(S, t: float):
+        lv = raw(S, t)
+        if fill_value is not None:
+            lv = np.where(np.isfinite(lv), lv, fill_value)
+        return float(lv) if np.ndim(S) == 0 else lv
 
-        num = c_t + (r - q) * k_eval * c_k + q * c_val
-        den = 0.5 * k_eval * k_eval * c_kk
-
-        valid = (den > 1e-12) & (num > 0.0)
-        lv2 = np.full_like(k_eval, atm_vol * atm_vol)
-        lv2[valid] = np.clip(num[valid] / den[valid], min_var, max_var)
-        lv = np.sqrt(lv2).reshape(S_arr.shape)
-        return float(lv) if is_scalar else lv
-
+    sigma_fn.valid_mask = lambda S, t: np.isfinite(raw(S, t))  # type: ignore[attr-defined]
     return sigma_fn

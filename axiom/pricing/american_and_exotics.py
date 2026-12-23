@@ -12,6 +12,7 @@ Implements:
 from __future__ import annotations
 
 import math
+import warnings
 from dataclasses import dataclass
 
 import numpy as np
@@ -32,6 +33,17 @@ def _bs_q(S: float, K: float, r: float, q: float, sigma: float, T: float, kind: 
     if kind == "call":
         return float(S * math.exp(-q * T) * ndtr(d1) - K * math.exp(-r * T) * ndtr(d2))
     return float(K * math.exp(-r * T) * ndtr(-d2) - S * math.exp(-q * T) * ndtr(-d1))
+
+
+def _american_zero_vol(S: float, K: float, r: float, q: float, T: float, kind: str) -> float:
+    """max over t in [0, T] of the discounted payoff on the deterministic path S exp((r-q)t)."""
+    phi = 1.0 if kind == "call" else -1.0
+    ts = [0.0, T]
+    if q != 0.0 and r != q and r * K / (q * S) > 0:  # stationary point of phi (S e^{-qt} - K e^{-rt})
+        t_star = math.log(r * K / (q * S)) / (r - q)
+        if 0.0 < t_star < T:
+            ts.append(t_star)
+    return float(max(0.0, *(phi * (S * math.exp(-q * t) - K * math.exp(-r * t)) for t in ts)))
 
 
 # ------------------------------------------------------------------------------------------------ CRR Binomial Tree
@@ -57,7 +69,7 @@ def crr_price(
     if T == 0:
         return float(max(S - K, 0.0) if kind == "call" else max(K - S, 0.0))
     if sigma == 0:
-        return _bs_q(S, K, r, q, 0.0, T, kind)
+        return _american_zero_vol(S, K, r, q, T, kind) if american else _bs_q(S, K, r, q, 0.0, T, kind)
 
     dt = T / n_steps
     disc = math.exp(-r * dt)
@@ -100,8 +112,10 @@ def baw_american(
     if S <= 0 or K <= 0 or T < 0 or sigma < 0:
         raise ValueError("Invalid option parameters")
     eur = _bs_q(S, K, r, q, sigma, T, kind)
-    if T == 0 or sigma == 0:
+    if T == 0:
         return eur
+    if sigma == 0:
+        return _american_zero_vol(S, K, r, q, T, kind)
     if kind == "call" and q <= 0:
         # Never optimal to exercise an American call on a non-dividend-paying asset when r >= 0
         if r >= 0:
@@ -174,6 +188,9 @@ class AmericanPDEResult:
     values: np.ndarray
     exercise_boundary: np.ndarray
     times: np.ndarray
+    converged: bool = True  # False if any time step hit max_iter with update > tol
+    residual: float = 0.0  # worst final sweep update over all time steps
+    iterations: int = 0  # most sweeps used by any time step
 
 
 def psor_american(
@@ -231,6 +248,7 @@ def psor_american(
     rc = (1.0 - theta) * dt * sup
 
     g = payoff[1:-1]
+    worst, sweeps = 0.0, 0
     for step in range(1, nt + 1):
         t_cur = step * dt
         # Time-dependent Dirichlet boundary conditions
@@ -246,7 +264,8 @@ def psor_american(
         rhs[-1] -= c * vr
 
         u = V[1:-1].copy()
-        for _ in range(max_iter):
+        err = math.inf
+        for _it in range(max_iter):
             err = 0.0
             for j in range(m):
                 left = a * u[j - 1] if j > 0 else 0.0
@@ -259,6 +278,8 @@ def psor_american(
                 u[j] = u_new
             if err < tol:
                 break
+        worst = max(worst, err)
+        sweeps = max(sweeps, _it + 1 if max_iter > 0 else 0)
         V[0] = vl
         V[1:-1] = u
         V[-1] = vr
@@ -272,7 +293,12 @@ def psor_american(
     else:
         boundary[-1] = float(min(K, (r / q) * K)) if q > 0 else float(K)
     price = float(np.interp(x0, x, V))
-    return AmericanPDEResult(price=price, grid_S=S, values=V, exercise_boundary=boundary, times=times)
+    converged = worst < tol
+    if not converged:
+        warnings.warn(f"PSOR did not converge: update {worst:.3g} > tol {tol:.3g} after {max_iter} sweeps",
+                      RuntimeWarning, stacklevel=2)
+    return AmericanPDEResult(price=price, grid_S=S, values=V, exercise_boundary=boundary, times=times,
+                             converged=converged, residual=float(worst), iterations=sweeps)
 
 
 # --------------------------------------------------------------------------------------------- Continuous Barriers
@@ -323,10 +349,12 @@ def barrier_price(
     b = r - q
     st = sigma * math.sqrt(T)
     mu = (b - 0.5 * sigma * sigma) / (sigma * sigma)
-    disc_lam = mu * mu + 2.0 * r / (sigma * sigma)
-    if disc_lam < 0:
-        raise ValueError("Reiner-Rubinstein parameter lambda is imaginary for these (r, q, sigma) values")
-    lam = math.sqrt(disc_lam)
+    lam = 0.0
+    if rebate != 0.0:  # lambda enters only the knock-out rebate term F
+        disc_lam = mu * mu + 2.0 * r / (sigma * sigma)
+        if disc_lam < 0:
+            raise ValueError("Reiner-Rubinstein parameter lambda is imaginary for these (r, q, sigma) values")
+        lam = math.sqrt(disc_lam)
 
     x1 = math.log(S / K) / st + (1.0 + mu) * st
     x2 = math.log(S / H_eff) / st + (1.0 + mu) * st
@@ -347,7 +375,9 @@ def barrier_price(
         eta * y2 - eta * st
     )
     E = rebate * er * (ndtr(eta * x2 - eta * st) - (h_s ** (2.0 * mu)) * ndtr(eta * y2 - eta * st))
-    F = rebate * ((h_s ** (mu + lam)) * ndtr(eta * z) + (h_s ** (mu - lam)) * ndtr(eta * z - 2.0 * eta * lam * st))
+    F = 0.0
+    if rebate != 0.0:
+        F = rebate * ((h_s ** (mu + lam)) * ndtr(eta * z) + (h_s ** (mu - lam)) * ndtr(eta * z - 2.0 * eta * lam * st))
 
     if bt == "dic":
         val = (C + E) if K > H_eff else (A - B + D + E)

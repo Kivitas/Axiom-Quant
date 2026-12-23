@@ -13,7 +13,9 @@ def _phi(x):
     return np.exp(-0.5 * x * x) / _SQ2PI
 
 
-def _validate(S, K, sigma, T):
+def _validate(S, K, sigma, T, r=0.0, q=0.0):
+    if not all(np.all(np.isfinite(np.asarray(v, float))) for v in (S, K, sigma, T, r, q)):
+        raise ValueError("S, K, r, sigma, T, q must be finite")
     S_a, K_a, sig_a, T_a = np.asarray(S, float), np.asarray(K, float), np.asarray(sigma, float), np.asarray(T, float)
     if np.any(S_a <= 0) or np.any(K_a <= 0) or np.any(sig_a < 0) or np.any(T_a < 0):
         raise ValueError("require S > 0, K > 0, sigma >= 0, T >= 0")
@@ -31,7 +33,7 @@ def _check_kind(kind: str) -> str:
 
 
 def d1d2(S, K, r, sigma, T, q: float = 0.0):
-    _validate(S, K, sigma, T)
+    _validate(S, K, sigma, T, r, q)
     is_sc = all(np.ndim(v) == 0 for v in (S, K, r, sigma, T, q))
     S_a, K_a, r_a, sig_a, T_a, q_a = np.broadcast_arrays(
         np.asarray(S, float),
@@ -57,7 +59,7 @@ def d1d2(S, K, r, sigma, T, q: float = 0.0):
 
 
 def call(S, K, r, sigma, T, q: float = 0.0):
-    _validate(S, K, sigma, T)
+    _validate(S, K, sigma, T, r, q)
     is_sc = all(np.ndim(v) == 0 for v in (S, K, r, sigma, T, q))
     S_a, K_a, r_a, sig_a, T_a, q_a = np.broadcast_arrays(
         np.asarray(S, float),
@@ -79,9 +81,17 @@ def call(S, K, r, sigma, T, q: float = 0.0):
 
 
 def put(S, K, r, sigma, T, q: float = 0.0):
+    _validate(S, K, sigma, T, r, q)
     is_sc = all(np.ndim(v) == 0 for v in (S, K, r, sigma, T, q))
-    r_a, T_a, q_a = np.asarray(r, float), np.asarray(T, float), np.asarray(q, float)
-    out = call(S, K, r, sigma, T, q=q) - S * np.exp(-q_a * T_a) + K * np.exp(-r_a * T_a)
+    S_a, K_a, r_a, sig_a, T_a, q_a = np.broadcast_arrays(*(np.asarray(v, float) for v in (S, K, r, sigma, T, q)))
+    sd = sig_a * np.sqrt(T_a)
+    disc_r = np.exp(-r_a * T_a)
+    disc_q = np.exp(-q_a * T_a)
+    out = np.array(np.maximum(K_a * disc_r - S_a * disc_q, 0.0), dtype=float, copy=True)
+    pos = sd > 0.0
+    if np.any(pos):  # direct formula: parity from the call loses all precision out of the money
+        d1, d2 = d1d2(S_a[pos], K_a[pos], r_a[pos], sig_a[pos], T_a[pos], q=q_a[pos])
+        out[pos] = K_a[pos] * disc_r[pos] * ndtr(-d2) - S_a[pos] * disc_q[pos] * ndtr(-d1)
     return _maybe_scalar(out, is_sc)
 
 
@@ -100,7 +110,7 @@ def put_delta(S, K, r, sigma, T, q: float = 0.0):
 
 
 def call_gamma(S, K, r, sigma, T, q: float = 0.0):
-    _validate(S, K, sigma, T)
+    _validate(S, K, sigma, T, r, q)
     is_sc = all(np.ndim(v) == 0 for v in (S, K, r, sigma, T, q))
     S_a, K_a, r_a, sig_a, T_a, q_a = np.broadcast_arrays(
         np.asarray(S, float),
@@ -121,7 +131,7 @@ def call_gamma(S, K, r, sigma, T, q: float = 0.0):
 
 
 def call_vega(S, K, r, sigma, T, q: float = 0.0):
-    _validate(S, K, sigma, T)
+    _validate(S, K, sigma, T, r, q)
     is_sc = all(np.ndim(v) == 0 for v in (S, K, r, sigma, T, q))
     S_a, K_a, r_a, sig_a, T_a, q_a = np.broadcast_arrays(
         np.asarray(S, float),
@@ -143,7 +153,7 @@ def call_vega(S, K, r, sigma, T, q: float = 0.0):
 def theta(S, K, r, sigma, T, kind: str = "call", q: float = 0.0):
     """Calendar theta dV/dt = -dV/dT (per unit year)."""
     k = _check_kind(kind)
-    _validate(S, K, sigma, T)
+    _validate(S, K, sigma, T, r, q)
     is_sc = all(np.ndim(v) == 0 for v in (S, K, r, sigma, T, q))
     S_a, K_a, r_a, sig_a, T_a, q_a = np.broadcast_arrays(
         np.asarray(S, float),
@@ -178,7 +188,7 @@ def theta(S, K, r, sigma, T, kind: str = "call", q: float = 0.0):
 def rho(S, K, r, sigma, T, kind: str = "call", q: float = 0.0):
     """Interest-rate sensitivity dV/dr."""
     k = _check_kind(kind)
-    _validate(S, K, sigma, T)
+    _validate(S, K, sigma, T, r, q)
     is_sc = all(np.ndim(v) == 0 for v in (S, K, r, sigma, T, q))
     S_a, K_a, r_a, sig_a, T_a, q_a = np.broadcast_arrays(
         np.asarray(S, float),
@@ -199,7 +209,7 @@ def rho(S, K, r, sigma, T, kind: str = "call", q: float = 0.0):
 
 def vanna(S, K, r, sigma, T, q: float = 0.0):
     """Cross-sensitivity d^2 V / (dS dsigma) = dDelta/dsigma = dVega/dS (same for call and put)."""
-    _validate(S, K, sigma, T)
+    _validate(S, K, sigma, T, r, q)
     is_sc = all(np.ndim(v) == 0 for v in (S, K, r, sigma, T, q))
     S_a, K_a, r_a, sig_a, T_a, q_a = np.broadcast_arrays(
         np.asarray(S, float),
@@ -220,7 +230,7 @@ def vanna(S, K, r, sigma, T, q: float = 0.0):
 
 def volga(S, K, r, sigma, T, q: float = 0.0):
     """Vega convexity (vomma) d^2 V / dsigma^2 (same for call and put)."""
-    _validate(S, K, sigma, T)
+    _validate(S, K, sigma, T, r, q)
     is_sc = all(np.ndim(v) == 0 for v in (S, K, r, sigma, T, q))
     S_a, K_a, r_a, sig_a, T_a, q_a = np.broadcast_arrays(
         np.asarray(S, float),
@@ -243,7 +253,7 @@ def volga(S, K, r, sigma, T, q: float = 0.0):
 def charm(S, K, r, sigma, T, kind: str = "call", q: float = 0.0):
     """Delta decay dDelta/dt = -dDelta/dT (per unit year)."""
     k = _check_kind(kind)
-    _validate(S, K, sigma, T)
+    _validate(S, K, sigma, T, r, q)
     is_sc = all(np.ndim(v) == 0 for v in (S, K, r, sigma, T, q))
     S_a, K_a, r_a, sig_a, T_a, q_a = np.broadcast_arrays(
         np.asarray(S, float),
@@ -285,62 +295,61 @@ def implied_vol(
     tol: float = 1e-12,
     max_iter: int = 200,
 ) -> float:
-    """Black-Scholes implied volatility via Brent's method with a Brenner-Subrahmanyam seed."""
+    """Black-Scholes implied volatility (Brent on the out-of-the-money value).
+
+    Raises ``ValueError`` when the price does not determine sigma to about 1e-7: it sits on a no-arbitrage bound, or the
+    floating-point resolution of its time value divided by vega is too large.
+    """
     k = _check_kind(kind)
     price = float(price)
     S, K, r, T, q = float(S), float(K), float(r), float(T), float(q)
+    if not all(np.isfinite(v) for v in (price, S, K, r, T, q)):
+        raise ValueError("price, S, K, r, T, q must be finite")
     if S <= 0.0 or K <= 0.0 or T < 0.0:
         raise ValueError("require S > 0, K > 0, T >= 0")
-    disc_q = float(np.exp(-q * T))
-    disc_r = float(np.exp(-r * T))
-    if k == "call":
-        lb = max(0.0, S * disc_q - K * disc_r)
-        ub = S * disc_q
-    else:
-        lb = max(0.0, K * disc_r - S * disc_q)
-        ub = K * disc_r
+    fwd_s = S * float(np.exp(-q * T))
+    pv_k = K * float(np.exp(-r * T))
+    phi = 1.0 if k == "call" else -1.0
+    lb = max(0.0, phi * (fwd_s - pv_k))
+    ub = fwd_s if k == "call" else pv_k
     if price < lb - 1e-12 or price >= ub - 1e-12:
         raise ValueError(f"price {price} violates no-arbitrage bounds [{lb}, {ub})")
-    if abs(price - lb) <= 1e-14:
-        return 0.0
+    target = price - lb  # parity: time value of an ITM option = price of the OTM one
+    eps = float(np.finfo(float).eps)
+    noise = 4.0 * eps * (price + (max(fwd_s, pv_k) if lb > 0.0 else 0.0))
+    if target <= noise:
+        raise ValueError(f"implied volatility is not identifiable: time value {target:.3g} is below float resolution")
     if T == 0.0:
         raise ValueError("cannot invert positive time value at T = 0")
+    otm = -1.0 if fwd_s > pv_k else 1.0  # +1 call, -1 put
+    log_m = float(np.log(S / K)) + (r - q) * T
 
-    pricer = call if k == "call" else put
+    def value(sig: float) -> float:
+        sd = sig * np.sqrt(T)
+        d1 = log_m / sd + 0.5 * sd
+        return float(otm * (fwd_s * ndtr(otm * d1) - pv_k * ndtr(otm * (d1 - sd))))
 
     def obj(sig: float) -> float:
-        return float(pricer(S, K, r, sig, T, q=q)) - price
+        return float(np.log(max(value(sig), 1e-320)) - np.log(target))
 
-    # Brenner-Subrahmanyam (1988) initial guess (clamped to a positive, moderate range)
-    bs_seed = float(np.sqrt(2.0 * np.pi / T) * price / (S * disc_q))
-    seed = float(np.clip(bs_seed, 1e-4, 5.0))
-    f_seed = obj(seed)
-    if abs(f_seed) <= tol:
-        return seed
-
-    if f_seed > 0.0:
-        hi = seed
-        lo = seed * 0.5
-        while lo > 1e-12 and obj(lo) > 0.0:
-            hi = lo
-            lo *= 0.25
-        if obj(lo) > 0.0:
-            lo = 0.0
-    else:
-        lo = seed
-        hi = seed * 2.0
-        while hi < 1e3 and obj(hi) < 0.0:
-            lo = hi
-            hi *= 2.0
-        if obj(hi) < 0.0:
-            raise ValueError("failed to bracket implied volatility below sigma=1000")
-
-    return float(brentq(obj, lo, hi, xtol=tol, maxiter=max_iter))
+    lo, hi = 1e-8, 1.0
+    while hi < 1e3 and obj(hi) < 0.0:
+        lo, hi = hi, hi * 2.0
+    if obj(hi) < 0.0:
+        raise ValueError("failed to bracket implied volatility below sigma=1000")
+    if obj(lo) > 0.0:
+        raise ValueError("implied volatility is below 1e-8 and cannot be resolved")
+    sig = float(brentq(obj, lo, hi, xtol=min(tol, 1e-12), maxiter=max_iter))
+    d1 = log_m / (sig * np.sqrt(T)) + 0.5 * sig * np.sqrt(T)
+    vega = fwd_s * float(_phi(d1)) * np.sqrt(T)
+    if not (abs(value(sig) - target) <= max(1e-6 * target, noise) and noise <= 1e-7 * vega):
+        raise ValueError("implied volatility is not identifiable from this price at float precision")
+    return sig
 
 
 # Cash-or-nothing digital call: pays 1 if S_T > K.
 def digital_price(S, K, r, sigma, T, q: float = 0.0):
-    _validate(S, K, sigma, T)
+    _validate(S, K, sigma, T, r, q)
     is_sc = all(np.ndim(v) == 0 for v in (S, K, r, sigma, T, q))
     d2 = d1d2(S, K, r, sigma, T, q=q)[1]
     out = np.exp(-np.asarray(r, float) * np.asarray(T, float)) * ndtr(d2)
@@ -348,7 +357,7 @@ def digital_price(S, K, r, sigma, T, q: float = 0.0):
 
 
 def digital_delta(S, K, r, sigma, T, q: float = 0.0):
-    _validate(S, K, sigma, T)
+    _validate(S, K, sigma, T, r, q)
     is_sc = all(np.ndim(v) == 0 for v in (S, K, r, sigma, T, q))
     S_a, K_a, r_a, sig_a, T_a, q_a = np.broadcast_arrays(
         np.asarray(S, float),
@@ -369,7 +378,7 @@ def digital_delta(S, K, r, sigma, T, q: float = 0.0):
 
 
 def digital_gamma(S, K, r, sigma, T, q: float = 0.0):
-    _validate(S, K, sigma, T)
+    _validate(S, K, sigma, T, r, q)
     is_sc = all(np.ndim(v) == 0 for v in (S, K, r, sigma, T, q))
     S_a, K_a, r_a, sig_a, T_a, q_a = np.broadcast_arrays(
         np.asarray(S, float),
@@ -391,7 +400,7 @@ def digital_gamma(S, K, r, sigma, T, q: float = 0.0):
 
 
 def digital_vega(S, K, r, sigma, T, q: float = 0.0):
-    _validate(S, K, sigma, T)
+    _validate(S, K, sigma, T, r, q)
     is_sc = all(np.ndim(v) == 0 for v in (S, K, r, sigma, T, q))
     S_a, K_a, r_a, sig_a, T_a, q_a = np.broadcast_arrays(
         np.asarray(S, float),

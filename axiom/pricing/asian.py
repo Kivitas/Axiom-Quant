@@ -11,9 +11,10 @@ def geometric_asian_call(S0, K, r, sigma, T, n):
     m = np.log(S0) + (r - 0.5 * sigma**2) * T * (n + 1) / (2.0 * n)
     v = sigma**2 * T * (n + 1) * (2 * n + 1) / (6.0 * n * n)
     sv = np.sqrt(v)
-    d2 = (m - np.log(K)) / sv
+    d2 = (m - np.log(K)) / np.where(sv > 0, sv, 1.0)
     d1 = d2 + sv
-    return np.exp(-r * T) * (np.exp(m + 0.5 * v) * ndtr(d1) - K * ndtr(d2))
+    val = np.where(sv > 0, np.exp(m + 0.5 * v) * ndtr(d1) - K * ndtr(d2), np.maximum(np.exp(m) - K, 0.0))
+    return (np.exp(-r * T) * val)[()]
 
 
 def asian_payoffs(z: np.ndarray, A: np.ndarray, S0, K, r, sigma, T):
