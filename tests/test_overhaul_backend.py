@@ -347,7 +347,13 @@ def _nested(k):
 
 
 def _send(c, method, path, payload):
-    return c.request(method, path, content=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
+    limit = sys.getrecursionlimit()
+    sys.setrecursionlimit(20_000)  # Python < 3.12 cannot encode the deep payloads otherwise; the server keeps its own limit
+    try:
+        body = json.dumps(payload).encode()
+    finally:
+        sys.setrecursionlimit(limit)
+    return c.request(method, path, content=body, headers={"Content-Type": "application/json"})
 
 
 FIELDS = {
