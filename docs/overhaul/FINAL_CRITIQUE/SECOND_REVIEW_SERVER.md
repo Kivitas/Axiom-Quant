@@ -54,3 +54,9 @@ It needs a crafted save and a zero-heavy dataset. Fix: give the fallback a total
 - CA-02: outside a checkout `code_version` is version + source hash. CA-03: packaged pins merge, the user's entry is kept.
 
 Not independently probed: CS-06, CS-08, CS-10, CR-05 to CR-08, CA-04, CA-05, CA-07, and compare's row cap (code read only).
+
+## Resolution (integrator, `1c3ca26`)
+
+Regression tests: `tests/test_overhaul_second_review.py`. Upload date overwrite with repeated row labels, unchecked day/month
+spellings, surplus trailing fields, `string_view` / `binary_view` size counting, the save-scan budget (`MAX_SCAN_BYTES`) and the
+missing forwarded headers are fixed. The later product review is in `SECOND_REVIEW_PRODUCT.md`.
