@@ -5,8 +5,8 @@
 | Check | Result |
 |---|---|
 | Baseline before changes, `pytest -n 4 -m "not slow"` without browser files | 2320 passed, 14 skipped |
-| Same selection plus the browser files at the end | 2740 passed, 15 skipped |
-| Line coverage of that run (`--cov=axiom`) | 69% overall (35 318 statements); 95% for `axiom/app` |
+| Same selection plus the browser files at the end | 2753 passed, 15 skipped |
+| Line coverage (measured 13 tests earlier) (`--cov=axiom`) | 69% overall (35 318 statements); 95% for `axiom/app` |
 | `ruff check .` | clean |
 | Fresh clone: `make install-all lint test-fast engine papers docs`, app start and `/api/health` | all succeed |
 | Fresh clone: `make data` | **fails**: a pinned FRED series (`VIXCLS`) was revised upstream |

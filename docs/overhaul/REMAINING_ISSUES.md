@@ -25,5 +25,6 @@ No finding rated critical was reported in any review round. Ordered by what to d
 14. Partial UX items: provider layout, confirmations, per-column units and y-axis labels from the server, field-level server
     errors (UX-07, 12, 14, 26, 27, 28, 33; CU-06, 10, 13, 20).
 15. Architecture findings ARCH-10, 14 and 15 not fixed; 09, 12 and 17 partly (`ARCHITECTURE_AUDIT.md`).
-16. `var_es` with GARCH at 100 000 rows and large SVI chains remain slow.
-17. Parts of the second server review's probes were not repeated (CS-06, 08, 10; CR-05 to 08; CA-04, 05, 07).
+16. A Johansen call can use about 1.5 GB of memory, so three at once about 4.5 GB.
+17. `var_es` with GARCH at 100 000 rows and large SVI chains remain slow.
+18. Parts of the second server review's probes were not repeated (CS-06, 08, 10; CR-05 to 08; CA-04, 05, 07).

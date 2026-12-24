@@ -184,6 +184,7 @@ def _check_xlsx(content: bytes, sheet: str | int | None) -> None:
 _DMY = re.compile(r"^\s*(\d{1,2})([/.\-])(\d{1,2})\2(\d{4}|\d{2})((?:(?:, ?| - |[ T\-]).*)?)$")
 # A day/month/year group anywhere in a value (ISO year-first dates do not match).
 _ANY_DMY = re.compile(r"(?<![\d/.\-])\d{1,2}\s*([/.\-])\s*\d{1,2}\s*\1\s*(\d{4}|\d{2})(?!\d)")
+_CLOCK = re.compile(r"^\s*\d{1,2}:\d{2}(:\d{2}(\.\d+)?)?\s*([AaPp][Mm])?\s*$")
 _THOUSANDS = re.compile(r"^\s*[+-]?\d{1,3}(,\d{3})+(\.\d+)?\s*$")
 
 
@@ -214,7 +215,8 @@ def _parse_by_position(s: pd.Series, column: str, date_order: str | None) -> tup
     if not hits:
         if pd.api.types.is_numeric_dtype(s) and len(present):
             # Never let pandas read plain numbers as nanoseconds since 1970.
-            unit = "s" if present.between(1e8, 5e9).all() else "ms" if present.between(1e11, 5e12).all() else None
+            ranges = {"s": (1e8, 5e9), "ms": (1e11, 5e12), "us": (1e14, 5e15), "ns": (1e17, 5e18)}
+            unit = next((u for u, (lo, hi) in ranges.items() if present.between(lo, hi).all()), None)
             if unit is None:
                 raise UploadError(f"column {column!r} could not be parsed as dates: its numbers are not YYYYMMDD or unix time")
             return pd.to_datetime(s, unit=unit), note + f" (read as unix {unit}, UTC)"
@@ -322,14 +324,29 @@ def _secondary_date_column(df: pd.DataFrame, date_order: str | None) -> object |
         for c in df.columns:
             if str(c).strip().lower() != name or pd.api.types.is_datetime64_any_dtype(df[c]):
                 continue
+            if all(_CLOCK.match(str(v)) for v in df[c].dropna()):
+                continue
             try:
                 _parse_dates(df[c], str(c), date_order)
             except UploadError as exc:
-                if "date_order" in str(exc):
+                if "could not be parsed" not in str(exc):
                     raise
                 continue
             return c
     return None
+
+
+def _order_by_date(df: pd.DataFrame, column: object, steps: list[str]) -> pd.DataFrame:
+    """Turn a newest-first table round (and say so); warn about any other disorder without reordering."""
+    dates = df[column].dropna()
+    if dates.is_monotonic_increasing:
+        return df
+    if not dates.is_monotonic_decreasing:
+        steps.append(f"WARNING: column {column!r} is not in date order: sort the file or analyses will refuse it")
+        return df
+    steps.append(f"rows were newest first: sorted ascending by {column!r}")
+    # reverse first, so that rows sharing a date come out in reverse file order as well
+    return df.iloc[::-1].sort_values(column, kind="stable").reset_index(drop=True)
 
 
 def parse_upload(
@@ -419,6 +436,8 @@ def parse_upload(
                     steps.append(note)
                 parsed_t = pd.to_datetime(raw_t, utc=True).dt.tz_localize(None)
                 steps.append(f"parsed {time_col!r} as UTC timestamps -> 'date'")
+        except UploadError:
+            raise
         except (ValueError, TypeError, OverflowError):
             raise UploadError(f"TradingView time column {time_col!r} could not be parsed as dates") from None
         rename: dict[object, str] = {time_col: "date"}
@@ -448,18 +467,16 @@ def parse_upload(
             raise UploadError(f"date column {date_column!r} not found; columns are {list(map(str, df.columns))}")
         df[date_column], note = _parse_dates(df[date_column], str(date_column), date_order)
         steps.append(note)
+        df = _order_by_date(df, date_column, steps)
         if sort_by_date:
             df = df.sort_values(date_column, kind="stable").reset_index(drop=True)
             steps.append(f"sorted rows ascending by {date_column!r}")
-        dates = df[date_column].dropna()
-        if not dates.is_monotonic_increasing:
-            if dates.is_monotonic_decreasing:
-                df = df.sort_values(date_column, kind="stable").reset_index(drop=True)
-                steps.append(f"rows were newest first: sorted ascending by {date_column!r}")
-            else:
-                steps.append(f"WARNING: column {date_column!r} is not in date order: sort the file or analyses will refuse it")
         if df[date_column].duplicated().any():
             steps.append(f"WARNING: column {date_column!r} contains duplicate dates (left as is)")
+    elif not tv_mode and auto_date:  # typed input (Parquet, Excel): the columns are dates already
+        typed = [c for c in df.columns if pd.api.types.is_datetime64_any_dtype(df[c])]
+        if typed:
+            df = _order_by_date(df, "date" if "date" in typed else typed[0], steps)
     warnings = _check_text_columns(df, steps)
     steps += [f"WARNING: {w}" for w in warnings]
     n_missing = int(df.isna().sum().sum())

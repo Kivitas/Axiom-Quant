@@ -573,9 +573,18 @@ def mccrary_density_test(x: np.ndarray, cutoff: float = 0.0, n_bins: int | None 
         raise ValueError("Observations must fall strictly on both sides of the cutoff")
     bw = float(2.0 * np.std(xc, ddof=1) / np.sqrt(n)) if n_bins is None else (hi - lo) / max(int(n_bins), 8)
     values = np.unique(xc)
-    if values.size < 0.5 * n and bw < 2.0 * float(np.median(np.diff(values))):
-        raise ValueError("The running variable is discrete at the histogram's resolution (heavy ties); the McCrary test "
-                         "assumes a continuous variable")
+    if values.size < 0.5 * n:  # heavy ties: the data sit on a grid
+        grid = float(np.median(np.diff(values)))
+        if bw < 10.0 * grid:
+            if np.std(xc, ddof=1) < 20.0 * grid:
+                raise ValueError("The running variable is discrete at the histogram's resolution (heavy ties); the McCrary "
+                                 "test assumes a continuous variable")
+            # Rounded continuous data: give every bin the same number of grid points, with the boundary between the last
+            # value below the cutoff and the first at or above it.
+            bw = max(np.ceil(bw / grid - 1e-6), 2.0) * grid
+            first = values[values >= -1e-6 * grid][0]
+            xc = (np.round((xc - first) / grid) + 0.5) * grid
+            lo, hi = float(np.min(xc)), float(np.max(xc))
     edges = bw * np.arange(np.floor(lo / bw), np.floor(hi / bw) + 2)
     counts, _ = np.histogram(xc, bins=edges)
     centers = 0.5 * (edges[:-1] + edges[1:])

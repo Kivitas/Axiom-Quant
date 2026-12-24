@@ -552,6 +552,16 @@ def _safe_report(r: dict[str, Any]) -> dict[str, Any]:
             "simulation_sections": saves._list(r.get("simulation_sections"))}
 
 
+def _drop_section_series(rep: dict[str, Any]) -> None:
+    """Keep every table and note of a too-large report; replace the bundle sections' series by a statement."""
+    for s in rep["sections"]:
+        for sec in s["sections"]:
+            result = sec.get("result") or {}
+            result["series"] = [{"title": x.get("title", ""), "omitted": "left out to keep the report within the size limit; "
+                                 "see the saved item"} for x in saves._list(result.get("series")) if isinstance(x, dict)]
+    rep["notices"].append("Charts of bundle sections were left out to keep this report within the size limit.")
+
+
 def create_report(body: Any) -> dict[str, Any]:
     if not isinstance(body, dict):
         raise InvalidInputError("request body must be a JSON object")
@@ -583,6 +593,8 @@ def create_report(body: Any) -> dict[str, Any]:
         d = reports_dir()
         if d.is_dir() and sum(1 for _ in d.glob("*.json")) >= MAX_REPORTS:
             raise InvalidInputError(f"too many reports (max {MAX_REPORTS}); delete some first")
+        if len(json.dumps(clean(rep), ensure_ascii=False, indent=1).encode("utf-8")) > MAX_REPORT_BYTES:
+            _drop_section_series(rep)
         _write_json(_rp_path(rid), rep, MAX_REPORT_BYTES)
     return {"report_id": rid, "created_at": rep["created_at"], "sections": len(sections)}
 

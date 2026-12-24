@@ -77,3 +77,13 @@ Regression tests: `tests/test_overhaul_product_review.py`.
 | SR-06 | Fixed (error names the cause). |
 | SR-07 | Fixed (error names the cause); semicolon files are still not read. |
 | CU-04, CU-16 | Fixed in the documentation pass. |
+
+## Targeted third check and its resolution
+
+A separate reviewer tried to break the fixes above. Found: newest-first Parquet/Excel files were still not sorted (high);
+reports with bundle sections could exceed the 30 MB limit (high, introduced by SR-02); McCrary refused cent-rounded continuous
+data, microsecond and nanosecond epochs were refused, a clock-time `timestamp` column was turned into dates (all introduced
+here); rows sharing a date stayed reversed; inconsistent day/month under `datetime` was accepted as text; the TradingView path
+hid the `date_order` hint. All are fixed, with tests in `tests/test_overhaul_product_review.py`. A report that would be too
+large now keeps tables and text and drops the bundle sections' charts, with a notice. Johansen held up (slowest call 12 s,
+peak memory about 1.5 GB at 3 099 x 2 with 10 lags). This last round of fixes was checked by tests, not by another reviewer.

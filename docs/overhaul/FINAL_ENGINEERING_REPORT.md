@@ -20,7 +20,8 @@ last changes. The orchestrating session reviewed, integrated and tested. All rev
 * **Documentation:** operations and methodology guides, configuration example, changelog and limitations.
 
 Some defects were introduced by this work and caught by its reviews, including a date overwrite on upload (fixed in `1c3ca26`)
-and a Johansen test that could run for many minutes (fixed in `b63bdfb`). That is a reason to review the diff before merging.
+and a Johansen test that could run for many minutes (fixed in `b63bdfb`). The third check found further defects of this kind, fixed afterwards and verified by tests only. That is a reason to review
+the diff before merging.
 
 ## Not done
 

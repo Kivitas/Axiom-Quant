@@ -30,6 +30,7 @@ deployment.
 | 2, 8 | `7814851`, `1e203b4` | ML test job; app kernel and route split | 2656 passed; CI green |
 | 9-10 | `35a9437`, `85297b1` | math, server and UX critique fixes | 2709 passed, 15 skipped |
 | 11 | `1c3ca26`, `b63bdfb` | second-review fixes, documented Pillow exception | 2724 then 2740 passed |
+| 11 | (following `48fef4d`) | targeted third check: seven findings fixed (tests only, not re-reviewed) | 2753 passed, 15 skipped |
 | 12 | `7bbf5ee`, `ddde928` and later | operations and methodology guides, env example, README, changelog, limitations | fresh-clone command run; CI green on `ddde928` |
 
 Files changed per phase are in the commits above (`git show --stat <commit>`).
