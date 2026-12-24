@@ -65,6 +65,9 @@ make engine                                      # needs cargo
 Tests that need torch, jax, ripser or transformers skip when those are absent; CI's `ml` job runs them. `make ci` runs a local
 subset of `.github/workflows/ci.yml`.
 
+`make data` and `make reproduce` are not part of testing. `reproduce` needs the `forecast`, `bayes`, `decide` and `geometry`
+extras and the exact pinned raw files (see the README on revised series).
+
 ## Deploy
 
 There is no multi-user or public deployment. Do not expose the port: anyone who can reach it can read loaded data and use your

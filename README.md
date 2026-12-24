@@ -93,9 +93,14 @@ make test-fast    # non-slow, non-browser pytest suite (no network needed)
 make engine       # Rust limit-order-book tests (requires cargo)
 make papers       # rebuild number-bound papers (--no-compile)
 make docs         # build static docs site into docs/site/
-make data         # (optional) pre-fetch core pinned FRED/Fama-French subset
-make reproduce    # re-run all benchmarks, rebuild figures and docs/RESULTS.md
+make data         # (optional, network) fetch pinned series; fails once a publisher revises one, see below
+make reproduce    # re-run all benchmarks; needs the forecast and other ML extras and the pinned raw files
 ```
+
+**Reproducing the real-data studies.** Raw files are not committed, and `data/MANIFEST.json` pins their exact bytes. When a
+publisher revises or extends a series, a fresh download no longer matches and `make data` stops with `DataIntegrityError` (seen
+for `VIXCLS` on 2026-12-24). The recorded results stay readable, but they cannot be regenerated from a clean clone without the
+original raw files. Do not edit a hash to get past this.
 
 Optional extras defined in `pyproject.toml`: `econ`, `forecast`, `bayes` (`jax`), `decide` (`torch`, `transformers`), `verify` (`hypothesis`, `z3-solver`), `app` (`fastapi`, `uvicorn`, `pyarrow`, `openpyxl`, `httpx`), `dev` (tests, lint, `playwright`), `quantum` (`sympy`), `geometry` (`POT`, `ripser`, `gudhi`), `crosscheck` (`iisignature`). See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 

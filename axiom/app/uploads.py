@@ -414,7 +414,7 @@ def parse_upload(
                 parsed_t = pd.to_datetime(raw_t, unit=unit, utc=True).dt.tz_localize(None)
                 steps.append(f"parsed {time_col!r} as UTC unix {unit} -> 'date'")
             else:
-                if raw_t.astype(str).str.contains(_ANY_DMY.pattern, regex=True).any():
+                if any(_ANY_DMY.search(str(v)) for v in raw_t):
                     raw_t, note = _parse_dates(raw_t, str(time_col), date_order)
                     steps.append(note)
                 parsed_t = pd.to_datetime(raw_t, utc=True).dt.tz_localize(None)
