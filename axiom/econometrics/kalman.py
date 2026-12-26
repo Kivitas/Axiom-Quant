@@ -687,8 +687,8 @@ def _num_hessian(f: Callable[[np.ndarray], float], x: np.ndarray, h: float = 1e-
 
 
 def fit_mle(model: ParametricSSM, y, starts: list[np.ndarray] | None = None, se: bool = True, maxiter: int = 200) -> MLEResult:
-    """Maximum likelihood over several starting points (L-BFGS-B / BFGS on the unconstrained scale, numerical
-    gradient). Standard errors: inverse numerical Hessian of the log-likelihood in the unconstrained parametrisation,
+    """Maximum likelihood over several starting points (BFGS on the unconstrained scale, central
+    differences). Standard errors: inverse numerical Hessian of the log-likelihood in the unconstrained parametrisation,
     mapped to natural parameters by the delta method (numerical Jacobian). Multiple starts guard against local optima
     but do not prove a global optimum.
 
@@ -713,13 +713,23 @@ def fit_mle(model: ParametricSSM, y, starts: list[np.ndarray] | None = None, se:
             return 1e10
         return val if np.isfinite(val) else 1e10
 
+    def grad(u):
+        # Rounding noise in the log-likelihood grows with kappa (about 1e-7 at 1e9): the default forward step of 1e-8 then
+        # returns noise and BFGS stops early. Central differences with a wide step keep the error near 1e-4.
+        g = np.zeros(u.size)
+        for i in range(u.size):
+            e = np.zeros(u.size)
+            e[i] = 1e-3 * max(1.0, abs(u[i]))
+            g[i] = (nll(u + e) - nll(u - e)) / (2 * e[i])
+        return g
+
     best = None
     for s in starts:
         try:
             u0 = model.unconstrain(np.asarray(s, float))
         except ValueError:
             continue
-        r = optimize.minimize(nll, u0, method="BFGS", options={"maxiter": maxiter, "gtol": 1e-6})
+        r = optimize.minimize(nll, u0, jac=grad, method="BFGS", options={"maxiter": maxiter, "gtol": 1e-4})
         if best is None or r.fun < best.fun:
             best = r
     if best is None:

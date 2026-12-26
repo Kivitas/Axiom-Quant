@@ -215,3 +215,14 @@ def test_bar_with_unequal_sample_sizes(n_f, n_r):
     rng = np.random.default_rng(8)
     out = crooks_test(1.5 + rng.standard_normal(n_f), -0.5 + rng.standard_normal(n_r), beta=1.0)
     assert abs(out["dF_bar"] - 1.0) < 4 * out["bar_err"]
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_kalman_mle_starts_agree_at_a_high_level(seed):
+    """With a level near 900 (100 log GDP) the scaled kappa put rounding noise in the numerical gradient, and BFGS stopped early."""
+    rng = np.random.default_rng(seed)
+    y = 900 + np.cumsum(np.cumsum(rng.normal(0, 0.1, 150)) + rng.normal(0, 1, 150)) + rng.normal(0, 2, 150)
+    m = kalman.LocalLinearTrend()
+    fits = [kalman.fit_mle(m, y, starts=[s], se=False) for s in m.start_values(y)]
+    assert all(f.converged for f in fits)
+    assert np.ptp([f.loglik for f in fits]) < 1e-4
