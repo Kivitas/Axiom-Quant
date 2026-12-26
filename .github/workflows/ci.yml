@@ -43,6 +43,46 @@ jobs:
         if: matrix.python == '3.12'
         run: python scripts/check_docs.py
 
+  # The commands of docs/INSTALL.md on the systems the other jobs do not cover. macOS 12 itself has no hosted runner.
+  desktop:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install and check the app (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install --only-binary ":all:" --no-binary axiom-quant -e '.[app]'
+          .venv/bin/python scripts/check_install.py
+          .venv/bin/python -m pip install -e '.[dev,verify,app,quantum]'
+      - name: Install and check the app (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          py -3.12 -m venv .venv
+          .venv\Scripts\python -m pip install --only-binary ":all:" --no-binary axiom-quant -e ".[app]"
+          .venv\Scripts\python scripts\check_install.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .venv\Scripts\python -m pip install -e ".[dev,verify,app,quantum]"
+      - name: Run non-browser tests
+        shell: bash
+        env:
+          OMP_NUM_THREADS: "1"
+        run: |
+          PY=.venv/bin/python; [ -x "$PY" ] || PY=.venv/Scripts/python
+          "$PY" -m pytest -n auto --timeout=300 -m "not slow" --ignore-glob='tests/test_app_e2e*' --ignore-glob='tests/test_app_frontend*' --ignore=tests/test_overhaul_backend_browser.py --ignore=tests/test_overhaul_frontend.py --ignore=tests/test_overhaul_critique_ux.py --ignore=tests/test_v3_frontend.py
+
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 30
