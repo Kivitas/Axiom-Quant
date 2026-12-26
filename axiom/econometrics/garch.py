@@ -376,6 +376,24 @@ def _starts(kind: str, dist: str, y: np.ndarray, var: float) -> list[np.ndarray]
     return out
 
 
+def _rescale(kind: str, dist: str, th: np.ndarray, s: float) -> tuple[np.ndarray, np.ndarray]:
+    """(theta, Jacobian) of the model for s * y given ``th`` for y: mu -> s mu; omega -> s^2 omega, or for EGARCH
+    omega + (1 - beta) log s^2.  alpha, gamma, beta, nu are unit-free."""
+    nm = names_for(kind, dist)
+    out, J = np.array(th, float), np.eye(len(nm))
+    im, io, ib = nm.index("mu"), nm.index("omega"), nm.index("beta")
+    out[im] *= s
+    J[im, im] = s
+    if kind == "egarch":
+        ls2 = 2.0 * math.log(s)
+        out[io] += (1.0 - out[ib]) * ls2
+        J[io, ib] = -ls2
+    else:
+        out[io] *= s * s
+        J[io, io] = s * s
+    return out, J
+
+
 def fit_garch(
     y,
     kind: str = "garch",
@@ -384,7 +402,10 @@ def fit_garch(
     n_best: int = 2,
     compute_se: bool = True,
 ) -> GarchResult:
-    """Quasi-maximum-likelihood fit. ``start`` (e.g. previous estimate) skips the multi-start grid."""
+    """Quasi-maximum-likelihood fit. ``start`` (e.g. previous estimate) skips the multi-start grid.
+
+    The likelihood is maximised on y / sd(y), so that the optimiser's tolerances do not depend on the units of y
+    (decimal or percent returns); estimates, log-likelihood and variances are reported in the units of y."""
     if kind not in KINDS or dist not in DISTS:
         raise ValueError(f"kind must be in {KINDS} and dist in {DISTS}")
     y = np.asarray(y, float).ravel()
@@ -395,13 +416,15 @@ def fit_garch(
     var = float(np.var(y))
     if var <= 0.0:
         raise ValueError("y must have positive variance")
-    bnd, cons = _bounds_constraints(kind, dist, var)
+    sd = math.sqrt(var)
+    x = y / sd
+    bnd, cons = _bounds_constraints(kind, dist, 1.0)
     n = y.size
 
     def f(th):
-        return -_total_ll(kind, dist, th, y) / n
+        return -_total_ll(kind, dist, th, x) / n
 
-    starts = [np.asarray(start, float)] if start is not None else _starts(kind, dist, y, var)
+    starts = [_rescale(kind, dist, start, 1.0 / sd)[0]] if start is not None else _starts(kind, dist, x, 1.0)
     if start is None:
         starts = sorted(starts, key=f)[:n_best]
     best = None
@@ -410,7 +433,7 @@ def fit_garch(
         r = optimize.minimize(f, s0, method="SLSQP", bounds=bnd, constraints=cons, options={"maxiter": 300, "ftol": 1e-11})
         if best is None or r.fun < best.fun:
             best = r
-    th = best.x
+    th = _rescale(kind, dist, best.x, sd)[0]
     p = _unpack(kind, dist, th)
     s2 = conditional_variance(kind, p, y)
     ll = _total_ll(kind, dist, th, y)
@@ -428,11 +451,15 @@ def fit_garch(
 
 
 def robust_se(kind: str, dist: str, th: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """(sandwich, inverse-Hessian) standard errors at ``th`` by finite differences (one-sided near bounds)."""
-    th = np.asarray(th, float)
+    """(sandwich, inverse-Hessian) standard errors at ``th`` by finite differences (one-sided near bounds).
+
+    Differences are taken on y / sd(y), where the step sizes suit every parameter, and mapped back linearly."""
+    sd = math.sqrt(max(float(np.var(y)), 1e-300))
+    y = np.asarray(y, float) / sd
+    th = _rescale(kind, dist, th, 1.0 / sd)[0]
+    J = _rescale(kind, dist, th, sd)[1]
     k = th.size
-    var = max(float(np.var(y)), 1e-300)
-    bnd, _ = _bounds_constraints(kind, dist, var)
+    bnd, _ = _bounds_constraints(kind, dist, 1.0)
     lo = np.array([b[0] for b in bnd], float)
     hi = np.array([b[1] for b in bnd], float)
     h = 1e-5 * np.maximum(np.abs(th), 1e-2)
@@ -492,7 +519,8 @@ def robust_se(kind: str, dist: str, th: np.ndarray, y: np.ndarray) -> tuple[np.n
     B = G.T @ G
     try:
         Ainv = np.linalg.inv(A)
-        cov_r = Ainv @ B @ Ainv
+        cov_r = J @ Ainv @ B @ Ainv @ J.T
+        Ainv = J @ Ainv @ J.T
         dr, dh = np.diag(cov_r), np.diag(Ainv)
         return np.sqrt(np.where(dr > 0, dr, np.nan)), np.sqrt(np.where(dh > 0, dh, np.nan))
     except np.linalg.LinAlgError:

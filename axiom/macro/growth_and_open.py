@@ -120,6 +120,10 @@ def rck_saddle_path(
             sol = integrate.solve_ivp(rhs, (0.0, T), np.array([k0, c0]), max_step=0.5, rtol=1e-6, atol=1e-8)
             return float(sol.y[0, -1] - k_star)
 
+        # consumption can exceed output while capital is run down: widen until k(T) falls below k*
+        while obj(hi) > 0:
+            lo, hi = hi, 1.5 * hi
+
     # Bisection with robust termination even near asymptotic separatrix
     for _ in range(60):
         mid = 0.5 * (lo + hi)
@@ -226,28 +230,24 @@ def dornbusch_overshoot(
 ) -> dict:
     """Dornbusch (1976) sticky-price exchange-rate overshooting after a permanent money shock ``dm``.
 
+    Deviations from the initial steady state: money demand r = (phi y - (dm - p)) / lambda_m, uncovered parity
+    de/dt = r and demand y = delta (e - p).  With ``phi > 0`` prices adjust as dp/dt = y (``theta`` is not used) and
+    the path is the stable arm of that system.  With ``phi = 0`` it is the textbook case of regressive expectations
+    de/dt = theta (e_long - e), hence overshooting by 1 / (lambda_m theta).
+
     Returns impact jump ``de_impact``, long-run shift ``de_long = dm``, overshoot ratio, and time path.
     """
     if theta <= 0 or delta <= 0 or lambda_m <= 0 or phi < 0:
         raise ValueError("Require theta, delta, lambda_m > 0 and phi >= 0")
     t = np.linspace(0.0, 10.0, 101) if t_grid is None else np.asarray(t_grid, dtype=float)
-    # Standard Dornbusch impact jump: e(0) - e_old = (1 + 1/(lambda_m * theta)) * dm (for phi=0)
-    # Generalized with output demand sensitivity phi:
-    denom = delta * phi + delta / (lambda_m * theta)
-    # Reduced speed of price adjustment v
-    v = delta * (theta + phi / (lambda_m * theta)) if phi > 0 else delta / (lambda_m * theta)
-    overshoot_coeff = 1.0 + 1.0 / max(lambda_m * theta, 1e-12)
-    if phi > 0 and denom > 0:
-        # Solve exact 2x2 saddle eigenvalue for (p, e) system:
-        # p_dot = pi_d * (delta*(e-p) - sigma*r), e_dot = r - r*
-        # with r = (phi*y - (m-p))/lambda_m and y = delta*(e-p)
-        # Compact closed-form with speed nu:
-        lam_s = -0.5 * (
-            (delta * (1.0 + phi / lambda_m))
-            + np.sqrt((delta * (1.0 + phi / lambda_m)) ** 2 + 4.0 * delta / lambda_m)
-        )
-        v = -lam_s
-        overshoot_coeff = 1.0 + 1.0 / (lambda_m * v)
+    if phi > 0:
+        # d(p, e)/dt has trace -delta (1 - phi/lambda_m) and determinant -delta/lambda_m; v = -(stable eigenvalue)
+        b = delta * (1.0 - phi / lambda_m)
+        v = 0.5 * (b + np.sqrt(b**2 + 4.0 * delta / lambda_m))
+        overshoot_coeff = v / delta  # dp/dt(0) = v dm = delta e(0)
+    else:
+        v = theta
+        overshoot_coeff = 1.0 + 1.0 / (lambda_m * theta)
 
     de_long = float(dm)
     de_impact = float(overshoot_coeff * dm)

@@ -206,10 +206,15 @@ def iv_2sls(
     t_stats = np.where(se > 0, beta / np.where(se > 0, se, 1.0), np.nan)
     p_vals = 2.0 * stats.norm.sf(np.abs(t_stats))
 
-    # Sargan / Hansen J statistic (exact chi2 for homoskedastic 2SLS; use linear_gmm for HC/HAC J)
+    # Sargan J at the 2SLS estimate.  Under HC1/HAC, n g'S^-1 g is chi2 only at the efficient estimate, so J is
+    # evaluated at the two-step GMM estimate with weight S^-1 (Hansen 1982); the coefficients stay 2SLS.
     df_j = l - k
     if df_j > 0:
-        g = (Zv.T @ u) / n
+        u_j = u
+        if cov_type != "homoskedastic":
+            ZX, S_inv = Zv.T @ Xv, np.linalg.pinv(S)
+            u_j = yv - Xv @ (np.linalg.pinv(ZX.T @ S_inv @ ZX) @ (ZX.T @ S_inv @ (Zv.T @ yv)))
+        g = (Zv.T @ u_j) / n
         j_stat = float(n * g @ np.linalg.pinv(S) @ g)
         j_p = float(stats.chi2.sf(j_stat, df=df_j))
     else:

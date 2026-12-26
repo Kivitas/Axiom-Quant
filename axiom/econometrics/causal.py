@@ -10,16 +10,18 @@ References:
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 from scipy import optimize, stats
 
 
-def _ols_cluster_se(
+def _ols_cluster_cov(
     X: np.ndarray,
     y: np.ndarray,
     clusters: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Return ``(beta, se, resid)`` with HC1 or one-way cluster-robust SEs."""
+    """Return ``(beta, V, resid)`` with the HC1 or one-way cluster-robust covariance."""
     n, k = X.shape
     if n <= k:
         raise ValueError(f"Need n > k for OLS inference, got n={n}, k={k}")
@@ -51,8 +53,17 @@ def _ols_cluster_se(
         dof = (G / (G - 1.0)) * ((n - 1.0) / (n - k))
         V = dof * XtX_inv @ meat @ XtX_inv
 
-    se = np.sqrt(np.maximum(np.diag(V), 0.0))
-    return beta, se, resid
+    return beta, V, resid
+
+
+def _ols_cluster_se(
+    X: np.ndarray,
+    y: np.ndarray,
+    clusters: np.ndarray | None = None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Return ``(beta, se, resid)`` with HC1 or one-way cluster-robust SEs."""
+    beta, V, resid = _ols_cluster_cov(X, y, clusters)
+    return beta, np.sqrt(np.maximum(np.diag(V), 0.0)), resid
 
 
 def diff_in_diff(
@@ -205,11 +216,12 @@ def callaway_santanna(
                 continue
 
             att = float(np.mean(tr_dy) - np.mean(ctrl_dy))
-            # Analytic two-sample variance (conservative when units independent)
-            v_tr = float(np.var(tr_dy, ddof=1) / tr_dy.size) if tr_dy.size > 1 else 0.0
-            v_c = float(np.var(ctrl_dy, ddof=1) / ctrl_dy.size) if ctrl_dy.size > 1 else 0.0
+            # Analytic two-sample variance (conservative when units independent); a group of one unit has no
+            # estimable variance, so the SE is NaN
+            v_tr = float(np.var(tr_dy, ddof=1) / tr_dy.size) if tr_dy.size > 1 else np.nan
+            v_c = float(np.var(ctrl_dy, ddof=1) / ctrl_dy.size) if ctrl_dy.size > 1 else np.nan
             se = float(np.sqrt(v_tr + v_c))
-            if n_boot > 0:
+            if n_boot > 0 and np.isfinite(se):
                 boot = np.empty(n_boot, dtype=float)
                 for b in range(n_boot):
                     bt = rng.choice(tr_dy, size=tr_dy.size, replace=True)
@@ -315,7 +327,8 @@ def sun_abraham(
         hint = (f"; cohort(s) {late} start after the last period, so code those units as never treated (0)" if late
                 else ", e.g. a cohort treated in every period")
         raise ValueError(f"cohort x relative-time effects are not identified (collinear design{hint})")
-    beta, se, _ = _ols_cluster_se(X, y_a, clusters=u_idx)
+    beta, V, _ = _ols_cluster_cov(X, y_a, clusters=u_idx)
+    se = np.sqrt(np.maximum(np.diag(V), 0.0))
 
     catt: dict[tuple[float, int], float] = {}
     catt_se: dict[tuple[float, int], float] = {}
@@ -332,9 +345,10 @@ def sun_abraham(
         counts = np.array([np.sum((g_norm == g) & (rel_t == e)) for g, _ in e_cells], dtype=float)
         w = counts / np.sum(counts)
         vals = np.array([catt[c] for c in e_cells], dtype=float)
-        ses = np.array([catt_se[c] for c in e_cells], dtype=float)
+        idx = [cells.index(c) for c in e_cells]
         iw_est[e] = float(np.sum(w * vals))
-        iw_se[e] = float(np.sqrt(np.sum((w * ses) ** 2)))
+        # w'Vw: cohort effects share the control units, so they are correlated (cohort shares taken as given)
+        iw_se[e] = float(np.sqrt(max(w @ V[np.ix_(idx, idx)] @ w, 0.0)))
 
     return {
         "catt": catt,
@@ -650,6 +664,14 @@ def synthetic_control(
         raise ValueError("Need at least 2 donor units")
 
     def _fit_simplex(target: np.ndarray, donors: np.ndarray) -> np.ndarray:
+        # With sum(w) = 1 the residual is unchanged by subtracting the donor mean of each period; dividing by a
+        # common scale leaves the argmin unchanged and makes the optimiser's tolerances unit-free.
+        m = donors.mean(axis=1)
+        target, donors = target - m, donors - m[:, None]
+        scale = float(np.sqrt(np.mean(donors**2) + np.mean(target**2)))
+        if scale > 0:
+            target, donors = target / scale, donors / scale
+
         def obj(w: np.ndarray) -> float:
             diff = target - donors @ w
             return float(diff @ diff)
@@ -661,6 +683,8 @@ def synthetic_control(
         cons = {"type": "eq", "fun": lambda w: np.sum(w) - 1.0, "jac": lambda w: np.ones_like(w)}
         bounds = [(0.0, 1.0)] * donors.shape[1]
         res = optimize.minimize(obj, w0, jac=grad, method="SLSQP", bounds=bounds, constraints=cons, options={"ftol": 1e-12, "maxiter": 500})
+        if not res.success:
+            warnings.warn(f"synthetic control weights: optimiser did not converge ({res.message})", RuntimeWarning, stacklevel=3)
         w = np.clip(res.x, 0.0, 1.0)
         return w / np.sum(w)
 

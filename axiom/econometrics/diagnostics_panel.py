@@ -81,8 +81,12 @@ def panel_fe_re(
     diff = b_fe - b_re[sl]
     V_diff = V_fe - V_re[sl, sl]
     # Use generalized inverse restricted to positive eigenvalues (standard safeguard)
-    eigvals, eigvecs = np.linalg.eigh(0.5 * (V_diff + V_diff.T))
-    pos = eigvals > 1e-12
+    # after scaling each slope by its FE standard error, so that the cut-off does not depend on units
+    d_fe = np.sqrt(np.maximum(np.diag(V_fe), 0.0))
+    d_fe = np.where(d_fe > 0, d_fe, 1.0)
+    diff = diff / d_fe
+    eigvals, eigvecs = np.linalg.eigh(0.5 * (V_diff + V_diff.T) / np.outer(d_fe, d_fe))
+    pos = eigvals > 1e-10
     if np.any(pos):
         h_stat = float(diff @ (eigvecs[:, pos] @ ((eigvecs[:, pos].T @ diff) / eigvals[pos])))
         h_df = int(np.sum(pos))

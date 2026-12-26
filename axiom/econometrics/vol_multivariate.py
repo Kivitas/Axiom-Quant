@@ -135,6 +135,8 @@ def _fit_garch_zero_mean(e: np.ndarray) -> np.ndarray:
     var = float(np.var(e))
     if var <= 0.0:
         raise ValueError("return column must have positive variance")
+    e = e / math.sqrt(var)  # optimise in unit-free form; the variances are scaled back on return
+    scale, var = var, 1.0
     n = e.size
     bc = backcast(e)
     _ = bc  # conditional_variance uses backcast(e) internally
@@ -157,7 +159,7 @@ def _fit_garch_zero_mean(e: np.ndarray) -> np.ndarray:
         if best is None or r.fun < best.fun:
             best = r
     om, al, be = (float(v) for v in best.x)
-    return np.maximum(conditional_variance("garch", {"mu": 0.0, "omega": om, "alpha": al, "beta": be}, e), 1e-12)
+    return np.maximum(conditional_variance("garch", {"mu": 0.0, "omega": om, "alpha": al, "beta": be}, e), 1e-12) * scale
 
 
 def _cdcc_qbar(z: np.ndarray, a: float, b: float) -> tuple[np.ndarray, np.ndarray]:

@@ -26,6 +26,7 @@ approximation is not exact when the diffuse states are not observed in the first
 
 from __future__ import annotations
 
+import copy
 import math
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -689,11 +690,20 @@ def fit_mle(model: ParametricSSM, y, starts: list[np.ndarray] | None = None, se:
     """Maximum likelihood over several starting points (L-BFGS-B / BFGS on the unconstrained scale, numerical
     gradient). Standard errors: inverse numerical Hessian of the log-likelihood in the unconstrained parametrisation,
     mapped to natural parameters by the delta method (numerical Jacobian). Multiple starts guard against local optima
-    but do not prove a global optimum."""
+    but do not prove a global optimum.
+
+    The variance ``kappa`` of diffuse initial states is relative to the data: it is multiplied by
+    max(s^2, s max|y|), s^2 = var(diff y), so that a high level or large units do not make the prior informative.
+    The returned ``model`` carries that value."""
     y = np.asarray(y, float)
     if y.ndim == 2 and y.shape[1] == 1:
         y = y[:, 0]
     starts = starts if starts is not None else model.start_values(y)
+    if y.ndim == 1 and np.sum(np.isfinite(np.diff(y))) > 1:
+        s = float(np.nanstd(np.diff(y)))
+        if s > 0:
+            model = copy.copy(model)
+            model.kappa = model.kappa * max(s * s, s * float(np.nanmax(np.abs(y))))
 
     def nll(u):
         try:

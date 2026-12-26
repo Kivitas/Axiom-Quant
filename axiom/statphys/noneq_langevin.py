@@ -277,7 +277,7 @@ def crooks_test(W_F: np.ndarray, W_R: np.ndarray, beta: float, n_bins: int = 30)
     dF_jarz_R = float((logsumexp(-beta * W_R) - np.log(nR)) / beta)
 
     def bar_residual(dF: float) -> float:
-        return float(np.sum(expit(-beta * (W_F - dF) + C)) - np.sum(expit(-beta * (W_R + dF) - C)))
+        return float(np.sum(expit(-beta * (W_F - dF) - C)) - np.sum(expit(-beta * (W_R + dF) + C)))
 
     # Bracket guaranteed by strict monotonicity of bar_residual in dF
     lo = min(float(W_F.min()), float(-W_R.max())) - 5.0 / beta
@@ -289,8 +289,8 @@ def crooks_test(W_F: np.ndarray, W_R: np.ndarray, beta: float, n_bins: int = 30)
     dF_bar = float(brentq(bar_residual, lo, hi, xtol=1e-12))
 
     # Bennett asymptotic variance (for uncorrelated samples)
-    fF = expit(-beta * (W_F - dF_bar) + C)
-    fR = expit(-beta * (W_R + dF_bar) - C)
+    fF = expit(-beta * (W_F - dF_bar) - C)
+    fR = expit(-beta * (W_R + dF_bar) + C)
     denom = (np.sum(fF * (1.0 - fF)) + np.sum(fR * (1.0 - fR)))
     if denom > 0:
         var_bar = (

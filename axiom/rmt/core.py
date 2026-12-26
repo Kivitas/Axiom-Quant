@@ -32,14 +32,20 @@ def mp_pdf(x: np.ndarray, q: float, s2: float = 1.0) -> np.ndarray:
 def mp_cdf(x: np.ndarray, q: float, s2: float = 1.0, n_grid: int = 20001) -> np.ndarray:
     """Marchenko-Pastur CDF (including the point mass 1 - 1/q at 0 when q > 1)."""
     lo, hi = mp_edges(q, s2)
-    g = np.linspace(lo, hi, n_grid)
-    pdf = mp_pdf(g, q, s2)
-    c = np.concatenate([[0.0], np.cumsum(0.5 * (pdf[1:] + pdf[:-1]) * np.diff(g))])
+    # x = lo + (hi - lo)(1 - cos a)/2 turns the density into a bounded function of a, also at the 1/sqrt(x) edge of q = 1
+    half = 0.5 * (hi - lo)
+    a = np.linspace(0.0, np.pi, n_grid)
+    vers = 2.0 * np.sin(0.5 * a) ** 2  # 1 - cos a without cancellation
+    g = lo + half * vers
+    with np.errstate(divide="ignore", invalid="ignore"):
+        f = np.where(g > 0, (half * np.sin(a)) ** 2 / g, 2.0 * half) / (2 * np.pi * s2 * q)
+    c = np.concatenate([[0.0], np.cumsum(0.5 * (f[1:] + f[:-1]) * np.diff(a))])
     mass_cont = min(1.0, 1.0 / q)
     mass_zero = max(0.0, 1.0 - 1.0 / q)
     c *= mass_cont / c[-1]
     xa = np.asarray(x, dtype=float)
-    out = np.where(xa >= 0.0, mass_zero, 0.0) + np.interp(xa, g, c, left=0.0, right=mass_cont)
+    out = np.where(xa >= 0.0, mass_zero, 0.0) + np.interp(
+        np.arccos(np.clip(1.0 - (xa - lo) / half, -1.0, 1.0)), a, c)
     return float(out) if np.ndim(x) == 0 else out
 
 
