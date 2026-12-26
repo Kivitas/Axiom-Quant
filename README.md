@@ -11,10 +11,25 @@
 
 ## Run the dashboard
 
+**Step-by-step installation for [Windows 10/11](docs/INSTALL.md#windows), [macOS 12 or newer](docs/INSTALL.md#macos-12-or-newer)
+and [Linux](docs/INSTALL.md#linux).** In short, with Python 3.10 or newer and Git, on macOS or Linux:
+
 ```bash
+git clone --recurse-submodules https://github.com/Kivitas/Axiom-Quant.git
+cd Axiom-Quant
 python3 -m venv .venv
-.venv/bin/pip install -e '.[app]'
+.venv/bin/python -m pip install -e '.[app]'
 .venv/bin/python -m axiom.app   # then open http://127.0.0.1:8765
+```
+
+On Windows (PowerShell):
+
+```powershell
+git clone --recurse-submodules https://github.com/Kivitas/Axiom-Quant.git
+cd Axiom-Quant
+py -3.13 -m venv .venv
+.venv\Scripts\python -m pip install -e ".[app]"
+.venv\Scripts\python -m axiom.app
 ```
 
 It starts empty: add your own provider key or upload a CSV, Parquet or `.xlsx` file. It is a single-user local tool with **no login**.
@@ -83,11 +98,11 @@ Configuration, testing, deployment and troubleshooting: [docs/OPERATIONS.md](doc
 
 - Authentication, and storing uploaded datasets on disk (both need the owner's decision).
 - Compiling the generated LaTeX papers to PDF (no TeX engine in CI).
-- Testing on macOS, Windows, Firefox, Safari or with a screen reader.
+- Testing on macOS 12 itself (CI uses macOS 15), or with Firefox, Safari or a screen reader.
 - Live verification of the 10 market-data provider adapters (requires user API keys).
 - Covariate doubly-robust Callaway-Sant'Anna ATT(g, t) (the current version uses unconditional parallel trends). The McCrary test uses a rule-of-thumb bandwidth without undersmoothing, so it can be somewhat over-sized in small samples.
 
-## Quickstart
+## Developer quickstart (macOS, Linux)
 
 ```bash
 git clone --recurse-submodules https://github.com/Kivitas/Axiom-Quant.git
@@ -219,7 +234,7 @@ data/            MANIFEST.json (139 hash-pinned public datasets; raw files gitig
 papers/          templates, specs, and generated number-bound papers
 scripts/         build_report.py, build_papers.py, build_docs_site.py, check_docs.py, and 29 report_*.py scripts
 tests/           pytest suite (unit, statistical, formal, policy, frontend, and E2E tests)
-docs/            OPERATIONS.md, METHODOLOGY.md, ARCHITECTURE.md, APP_API.md, APP_DATA_POLICY.md, PLAN.md, RESULTS.md, figures/
+docs/            INSTALL.md, OPERATIONS.md, METHODOLOGY.md, ARCHITECTURE.md, APP_API.md, APP_DATA_POLICY.md, PLAN.md, RESULTS.md, figures/
 third_party/     rhen git submodule (MIT, unmodified)
 ```
 

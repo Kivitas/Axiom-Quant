@@ -80,8 +80,9 @@ def test_bets_do_not_depend_on_the_present_loss_or_the_future(method, window):
     sd2[k + 1:] *= 3.0  # the forecast for k is known when bet k is placed, later ones are not
     a = e_backtest(x, VAR * sd, ES * sd, P, method, window=window)
     b = e_backtest(x2, VAR * sd2, ES * sd2, P, method, window=window)
-    np.testing.assert_array_equal(a["lambdas"][:k + 1], b["lambdas"][:k + 1])
-    np.testing.assert_array_equal(a["log_e_process"][:k], b["log_e_process"][:k])
+    # not bit for bit: vectorised sums can differ in the last digit between platforms
+    np.testing.assert_allclose(a["lambdas"][:k + 1], b["lambdas"][:k + 1], rtol=1e-12)
+    np.testing.assert_allclose(a["log_e_process"][:k], b["log_e_process"][:k], rtol=1e-12, atol=1e-14)
     if method != "fixed":
         assert a["lambdas"][:k + 1].max() > 0
         assert not np.array_equal(a["lambdas"][k + 1:], b["lambdas"][k + 1:])

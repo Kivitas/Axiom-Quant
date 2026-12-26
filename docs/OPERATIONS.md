@@ -4,6 +4,9 @@ AXIOM is a research library (`axiom/`) plus a single-user local dashboard (`axio
 
 ## Install
 
+Step-by-step instructions for Windows, macOS 12 or newer and Linux: **[INSTALL.md](INSTALL.md)**. The commands below are for macOS
+and Linux; on Windows use `.venv\Scripts\python` for `.venv/bin/python`, and run the `Makefile` recipes directly.
+
 Python 3.10 or newer. Rust (cargo) is needed only for the matching engine in `engine/`.
 
 ```bash
@@ -93,6 +96,7 @@ To build a wheel: `pip wheel . --no-deps -w dist`, then `pip install 'dist/<name
 
 | Symptom | Cause and fix |
 |---|---|
+| Installation problems | see [INSTALL.md](INSTALL.md#problems) |
 | `externally-managed-environment` from pip | install into a virtual environment, as above |
 | `No module named fastapi` | install the `app` extra into the interpreter you are running |
 | `BadHost` in the browser | open `http://127.0.0.1:<port>`, or add the name with `--allowed-host` |
