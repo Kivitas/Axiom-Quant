@@ -112,12 +112,17 @@ def _gpd_pwm_start(y: np.ndarray) -> tuple[float, float]:
 
 
 def fit_gpd_mle(excesses) -> dict:
-    """Bounded L-BFGS-B MLE of GPD(xi, beta) with exact analytical gradient and expected Fisher SEs."""
+    """Bounded L-BFGS-B MLE of GPD(xi, beta) with exact analytical gradient and expected Fisher SEs.
+
+    The fit runs on ``y / mean(y)``, so bounds and tolerances do not depend on the units of the data.
+    """
     y = np.asarray(excesses, dtype=float)
     if y.ndim != 1 or y.size < 10 or np.any(y <= 0.0):
         raise ValueError("Require 1D array of >= 10 strictly positive excesses")
 
     n = y.size
+    scale = float(y.mean())
+    y = y / scale
     xi0, b0 = _gpd_pwm_start(y)
     lb_mean = float(np.log(y.mean()))
     lb_min = float(np.log(max(y.min() * 1e-3, 1e-12)))
@@ -152,7 +157,7 @@ def fit_gpd_mle(excesses) -> dict:
         best = polish
 
     xi = float(best.x[0])
-    beta = float(np.exp(best.x[1]))
+    beta = float(np.exp(best.x[1])) * scale
 
     # Exact expected Fisher information for (xi, beta), valid for xi > -0.5:
     # I(xi, beta) = n / ((1 + xi)(1 + 2 xi)) * [[2, 1/beta], [1/beta, (1 + xi)/beta^2]]
@@ -169,7 +174,7 @@ def fit_gpd_mle(excesses) -> dict:
         "se_beta": float(np.sqrt(max(var_beta, 0.0))),
         "cov_xi_beta": float(cov_xi_beta),
         "fisher_info": fisher,
-        "loglik": float(-best.fun),
+        "loglik": float(-best.fun - n * np.log(scale)),
         "n": int(n),
         "converged": bool(best.success),
     }

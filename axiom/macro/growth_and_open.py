@@ -233,7 +233,8 @@ def dornbusch_overshoot(
     Deviations from the initial steady state: money demand r = (phi y - (dm - p)) / lambda_m, uncovered parity
     de/dt = r and demand y = delta (e - p).  With ``phi > 0`` prices adjust as dp/dt = y (``theta`` is not used) and
     the path is the stable arm of that system.  With ``phi = 0`` it is the textbook case of regressive expectations
-    de/dt = theta (e_long - e), hence overshooting by 1 / (lambda_m theta).
+    de/dt = theta (e_long - e), hence overshooting by 1 / (lambda_m theta).  These are two different models: ``delta`` is
+    unused when ``phi = 0``, ``theta`` when ``phi > 0``, so the results are not continuous as ``phi -> 0``.
 
     Returns impact jump ``de_impact``, long-run shift ``de_long = dm``, overshoot ratio, and time path.
     """

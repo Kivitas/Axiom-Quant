@@ -146,13 +146,21 @@ def a_sharpe_inference(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
                     "without autocorrelation": (g3, g4, 0.0),
                     "without skew / kurtosis (normal returns)": (0.0, 3.0, rho),
                     "without both (iid normal)": (0.0, 3.0, 0.0)}
+
+        def value(fn, *args) -> float:  # NaN where the variance is not positive (shown as "not defined")
+            try:
+                return float(fn(*args))
+            except ValueError:
+                return math.nan
+
         rows = []
         for name, (a, b, c) in variants.items():
-            se_null = math.sqrt(si.sharpe_variance(sr_star, n, a, b, c))
-            rows.append([name, math.sqrt(si.sharpe_variance(sr, n, a, b, c)) * ann, se_null * ann,
-                         float(_norm_cdf((sr - sr_star) / se_null)),
-                         _reach(si.min_track_record(sr, sr_star, a, b, c, alpha)),
-                         _reach(si.min_detectable_sharpe(n, sr_star, a, b, c, alpha, power) * ann)])
+            se = math.sqrt(value(si.sharpe_variance, sr, n, a, b, c))
+            se_null = math.sqrt(value(si.sharpe_variance, sr_star, n, a, b, c))
+            rows.append([name, *map(_reach, (
+                se * ann, se_null * ann, _norm_cdf((sr - sr_star) / se_null),
+                value(si.min_track_record, sr, sr_star, a, b, c, alpha),
+                value(si.min_detectable_sharpe, n, sr_star, a, b, c, alpha, power) * ann))])
         deflated = None
         if ntr > 1:
             if p["trials_sharpe_std"] > 0:
@@ -161,10 +169,10 @@ def a_sharpe_inference(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
                 var_tr = si.sharpe_variance(0.0, n, g3, g4, rho)
                 src = "the sampling variance of one Sharpe estimate of this length at a true Sharpe of 0"
             sr0 = sr_star + expected_max_sharpe(ntr, var_tr)
-            se0 = math.sqrt(si.sharpe_variance(sr0, n, g3, g4, rho))
+            se0 = math.sqrt(value(si.sharpe_variance, sr0, n, g3, g4, rho))
             deflated = {"number of trials you state": ntr, "variance across trials taken from": src,
                         "deflated benchmark Sharpe (ann.)": sr0 * ann,
-                        "deflated PSR: confidence that the Sharpe exceeds it": float(_norm_cdf((sr - sr0) / se0))}
+                        "deflated PSR: confidence that the Sharpe exceeds it": _reach(_norm_cdf((sr - sr0) / se0))}
     except ValueError as exc:
         raise InvalidInputError(f"Sharpe ratio inference: {exc}") from None
     need = full["min_trl"]
@@ -172,10 +180,10 @@ def a_sharpe_inference(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         kv_block("Sharpe ratio", {
             "per period": sr, "annualised": sr * ann, "benchmark (ann.)": p["sr_benchmark"], "observations held": n,
             "skewness": g3, "kurtosis (normal = 3)": g4, "lag-1 autocorrelation": rho,
-            "probabilistic Sharpe ratio (PSR)": full["psr"], "one-sided p-value": full["p_value"],
+            "probabilistic Sharpe ratio (PSR)": _reach(full["psr"]), "one-sided p-value": _reach(full["p_value"]),
             f"minimum track record at {alpha:g} (observations)": _reach(need),
             "minimum track record (years)": _reach(need / ppy),
-            "held / needed": _reach(n / need) if math.isfinite(need) and need > 0 else "not reached",
+            "held / needed": "not reached" if math.isinf(need) else _reach(n / need),
             f"minimum detectable Sharpe (ann.) at power {power:g}": _reach(full["min_detectable_sr"] * ann)},
             "Returns are used as excess returns (no risk-free rate is subtracted)."),
         table_block("Effect of autocorrelation and non-normality", [
@@ -195,6 +203,11 @@ def a_sharpe_inference(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
         "The formula is first order and covers linear (AR(1)) dependence only, not volatility clustering. In simulations the "
         "nominal 5% test rejected a true zero Sharpe 6-8% of the time at 60 Gaussian observations and 9-12% with negative skew.",
         "A minimum track record computed from the estimated Sharpe assumes that estimate is the truth."]
+    shown = [c for t in tabs for row in t["rows"] for c in row]
+    if "not defined" in shown:
+        text.insert(len(pr.notes), "Entries reading 'not defined' have no value: with so few active periods (extreme skewness, "
+                    "kurtosis or autocorrelation) the standard-error formula gives no positive variance there, so it is outside "
+                    "its domain.")
     if sr <= sr_star:
         text.insert(len(pr.notes), "The estimate is not above the benchmark: no track record length would reject in its favour.")
     return {"tables": tabs, "series": [], "text": text}
@@ -205,6 +218,8 @@ def _norm_cdf(z: float) -> float:
 
 
 def _reach(v: float) -> float | str:
+    if math.isnan(v):
+        return "not defined"
     return float(v) if math.isfinite(v) else "not reached"
 
 

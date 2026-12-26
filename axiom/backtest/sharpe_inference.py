@@ -113,6 +113,10 @@ def sharpe_inference(x, sr_star: float = 0.0, alpha: float = 0.05, power: float 
     ``x`` holds excess returns. ``rho=None`` uses the sample lag-1 autocorrelation; pass 0 to assume no autocorrelation.
     ``se`` is the standard error at the estimate, ``se_null`` at ``sr_star`` (the one the test uses); ``psr`` is the probabilistic
     Sharpe ratio and ``p_value = 1 - psr``; ``min_trl`` and ``min_detectable_sr`` are in observations and per-period units.
+
+    With extreme moments (a series with few active periods) V(SR) is not positive at some Sharpe ratios: the formula is
+    outside its domain there. The fields that need such a value are NaN and ``undefined`` maps each to the reason; ValueError
+    only when neither standard error exists.
     """
     x = np.asarray(x, dtype=float)
     if x.ndim != 1 or len(x) < 10:
@@ -121,6 +125,11 @@ def sharpe_inference(x, sr_star: float = 0.0, alpha: float = 0.05, power: float 
         raise ValueError("x has NaN or infinite values")
     if not np.isfinite(sr_star):
         raise ValueError("sr_star must be finite")
+    _check_level(alpha)
+    if not alpha < power < 1.0:
+        raise ValueError("power must be in (alpha, 1)")
+    if rho is not None and not -1.0 < rho < 1.0:
+        raise ValueError("rho must be in (-1, 1)")
     size = np.abs(x).max()
     if np.ptp(x) <= 8 * np.finfo(float).eps * size:
         raise ValueError("x has zero variance: the Sharpe ratio is undefined")
@@ -130,19 +139,36 @@ def sharpe_inference(x, sr_star: float = 0.0, alpha: float = 0.05, power: float 
     if rho is None:
         z = x - x.mean()
         rho = float(z[1:] @ z[:-1] / (z @ z))
-    se_null = np.sqrt(sharpe_variance(sr_star, n, *shape, rho))
+    undefined: dict[str, str] = {}
+
+    def value(key: str, fn) -> float:
+        try:  # the arguments are validated above: a ValueError here is a non-positive variance
+            return float(fn())
+        except ValueError as exc:
+            undefined[key] = str(exc)
+            return float("nan")
+
+    se = value("se", lambda: np.sqrt(sharpe_variance(sr, n, *shape, rho)))
+    se_null = value("se_null", lambda: np.sqrt(sharpe_variance(sr_star, n, *shape, rho)))
+    if "se" in undefined and "se_null" in undefined:
+        raise ValueError(undefined["se_null"])
     stat = (sr - sr_star) / se_null
+    if "se_null" in undefined:
+        undefined["z"] = undefined["psr"] = undefined["p_value"] = undefined["se_null"]
+    min_trl = value("min_trl", lambda: min_track_record(sr, sr_star, *shape, rho, alpha))
+    mds = value("min_detectable_sr", lambda: min_detectable_sharpe(n, sr_star, *shape, rho, alpha, power))
     return {
         **m,
         "rho": float(rho),
-        "se": float(np.sqrt(sharpe_variance(sr, n, *shape, rho))),
-        "se_null": float(se_null),
+        "se": se,
+        "se_null": se_null,
         "z": float(stat),
         "psr": float(stats.norm.cdf(stat)),
         "p_value": float(stats.norm.sf(stat)),
-        "min_trl": min_track_record(sr, sr_star, *shape, rho, alpha),
-        "min_detectable_sr": min_detectable_sharpe(n, sr_star, *shape, rho, alpha, power),
+        "min_trl": min_trl,
+        "min_detectable_sr": mds,
         "sr_star": float(sr_star),
         "alpha": alpha,
         "power": power,
+        "undefined": undefined,
     }

@@ -29,23 +29,23 @@ def mp_pdf(x: np.ndarray, q: float, s2: float = 1.0) -> np.ndarray:
     return out
 
 
-def mp_cdf(x: np.ndarray, q: float, s2: float = 1.0, n_grid: int = 20001) -> np.ndarray:
-    """Marchenko-Pastur CDF (including the point mass 1 - 1/q at 0 when q > 1)."""
+def mp_cdf(x: np.ndarray, q: float, s2: float = 1.0) -> np.ndarray:
+    """Marchenko-Pastur CDF (including the point mass 1 - 1/q at 0 when q > 1), in closed form."""
     lo, hi = mp_edges(q, s2)
-    # x = lo + (hi - lo)(1 - cos a)/2 turns the density into a bounded function of a, also at the 1/sqrt(x) edge of q = 1
+    # With x = lo + half (1 - cos a) and c = lo / half the density is half sin^2 a / (2 pi s2 q (1 + c - cos a)) da, whose
+    # integral is (1 + c) a + sin a - 2 s atan(s1 / s0 tan(a/2)), s0 = sqrt(c), s1 = sqrt(c + 2), s = s0 s1.
+    # The atan is split into a/2 + delta so that no large terms cancel when q is small (c large) or near 1 (c ~ 0).
     half = 0.5 * (hi - lo)
-    a = np.linspace(0.0, np.pi, n_grid)
-    vers = 2.0 * np.sin(0.5 * a) ** 2  # 1 - cos a without cancellation
-    g = lo + half * vers
-    with np.errstate(divide="ignore", invalid="ignore"):
-        f = np.where(g > 0, (half * np.sin(a)) ** 2 / g, 2.0 * half) / (2 * np.pi * s2 * q)
-    c = np.concatenate([[0.0], np.cumsum(0.5 * (f[1:] + f[:-1]) * np.diff(a))])
+    c = lo / half
+    s0, s1 = np.sqrt(c), np.sqrt(c + 2.0)
+    xa = np.asarray(x, dtype=float)
+    a = 2.0 * np.arcsin(np.sqrt(np.clip((xa - lo) / (2.0 * half), 0.0, 1.0)))
+    sn, cs = np.sin(0.5 * a), np.cos(0.5 * a)
+    delta = np.arctan2(2.0 * sn * cs / (s0 + s1), s0 * cs**2 + s1 * sn**2)
+    cont = half / (2 * np.pi * s2 * q) * (a / (1.0 + c + s0 * s1) + np.sin(a) - 2.0 * s0 * s1 * delta)
     mass_cont = min(1.0, 1.0 / q)
     mass_zero = max(0.0, 1.0 - 1.0 / q)
-    c *= mass_cont / c[-1]
-    xa = np.asarray(x, dtype=float)
-    out = np.where(xa >= 0.0, mass_zero, 0.0) + np.interp(
-        np.arccos(np.clip(1.0 - (xa - lo) / half, -1.0, 1.0)), a, c)
+    out = np.where(xa >= 0.0, mass_zero, 0.0) + np.clip(cont, 0.0, mass_cont)
     return float(out) if np.ndim(x) == 0 else out
 
 

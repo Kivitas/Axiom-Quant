@@ -20,8 +20,13 @@ def _ols_cluster_cov(
     X: np.ndarray,
     y: np.ndarray,
     clusters: np.ndarray | None = None,
+    n_nested: int = 0,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Return ``(beta, V, resid)`` with the HC1 or one-way cluster-robust covariance."""
+    """Return ``(beta, V, resid)`` with the HC1 or one-way cluster-robust covariance.
+
+    ``n_nested`` counts fixed-effect dummies nested within the clusters. They are left out of ``k`` in the cluster-robust
+    small-sample factor (Cameron & Miller 2015).
+    """
     n, k = X.shape
     if n <= k:
         raise ValueError(f"Need n > k for OLS inference, got n={n}, k={k}")
@@ -50,7 +55,7 @@ def _ols_cluster_cov(
             m = cl == g
             s_g = X[m].T @ resid[m]
             meat += np.outer(s_g, s_g)
-        dof = (G / (G - 1.0)) * ((n - 1.0) / (n - k))
+        dof = (G / (G - 1.0)) * ((n - 1.0) / (n - k + n_nested))
         V = dof * XtX_inv @ meat @ XtX_inv
 
     return beta, V, resid
@@ -327,7 +332,8 @@ def sun_abraham(
         hint = (f"; cohort(s) {late} start after the last period, so code those units as never treated (0)" if late
                 else ", e.g. a cohort treated in every period")
         raise ValueError(f"cohort x relative-time effects are not identified (collinear design{hint})")
-    beta, V, _ = _ols_cluster_cov(X, y_a, clusters=u_idx)
+    # the unit dummies are nested in the unit clusters; one of their columns stands for the constant and stays counted
+    beta, V, _ = _ols_cluster_cov(X, y_a, clusters=u_idx, n_nested=units.size - 1)
     se = np.sqrt(np.maximum(np.diag(V), 0.0))
 
     catt: dict[tuple[float, int], float] = {}

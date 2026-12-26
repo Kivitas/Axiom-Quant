@@ -100,7 +100,7 @@ def test_sun_abraham_se_accounts_for_shared_controls():
     XtXi = np.linalg.inv(X.T @ X)
     b = XtXi @ X.T @ y
     S = np.stack([X[unit == u].T @ (y - X @ b)[unit == u] for u in range(n)])
-    k = X.shape[1]
+    k = X.shape[1] - (n - 1)  # unit dummies nested in the unit clusters are not counted
     V = n / (n - 1) * (y.size - 1) / (y.size - k) * XtXi @ S.T @ S @ XtXi
     assert out["event_study"][1] == pytest.approx(b[0], abs=1e-9)
     assert out["event_study_se"][1] == pytest.approx(np.sqrt(V[0, 0]), rel=1e-8)
