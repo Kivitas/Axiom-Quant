@@ -187,7 +187,7 @@ CI runs the install commands of this page and `scripts/check_install.py`, then t
 
 | System | Python |
 |---|---|
-| Ubuntu 24.04, x86-64 | 3.10, 3.11, 3.12, 3.13 |
+| Ubuntu 26.04, x86-64 | 3.10, 3.11, 3.12, 3.13 |
 | macOS 15, Apple silicon | 3.12 |
 | macOS 15, Intel | 3.12 |
 | Windows Server 2025, x86-64 | 3.12 |
