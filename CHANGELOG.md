@@ -60,7 +60,7 @@ Their measured limits are in LIMITATIONS 54 to 58.
 ### Added: CI and tooling
 - `scripts/check_docs.py` (`make check-docs`) checks documented counts, API routes and relative links against the code.
 - Coarse time and memory regression guards; all browser tests run in CI; `cargo audit` of the Rust dependencies.
-- Fast test suite at release: TESTCOUNT.
+- Test suites at release (Linux, Python 3.12): 3084 fast tests passed and 10 skipped; 99 browser tests passed.
 
 ## [0.2.1] - not released separately, included in 0.3.0
 

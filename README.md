@@ -112,9 +112,9 @@ Optional extras defined in `pyproject.toml`: `econ`, `forecast`, `bayes` (`jax`)
 
 ## Screenshots
 
-> **These predate the current (0.3.0) front end**: they do not show the categorised analysis picker, Cancel, "Run again", the CSV options or the Validation analyses.
+> **These are not market data.** No provider keys exist in the build environment, so every screenshot in this section uses files of seeded random numbers that were generated and uploaded (file names start with `synthetic_`; the red tag in each image says so). They show the interface, not any market, and nothing here is evidence about real prices.
 
-> **These are not market data.** No provider keys exist in the build environment, so every screenshot uses a file of seeded random numbers that I generated and uploaded (the red tag in each image says so). They show the interface, not any market, and nothing here is evidence about real prices. Regenerate with the Playwright script described in `tests/test_app_e2e.py`.
+Taken from the 0.3.0 front end on the real server (`python -m axiom.app`) with a Playwright script that is not part of the repository; `tests/test_app_e2e.py` shows how to drive the app that way. The script adds the red tag, and in full-page images it lets the status bar, normally pinned to the bottom of the window, sit at the end of the page.
 
 ### Desktop, dark theme
 
@@ -140,9 +140,16 @@ Optional extras defined in `pyproject.toml`: `econ`, `forecast`, `bayes` (`jax`)
 | <a href="docs/figures/app_current_mobile_dark_03_chart_indicators.png"><img src="docs/figures/app_current_mobile_dark_03_chart_indicators.png" width="320" alt="Candlestick chart with SMA, Bollinger, MACD and RSI (mobile (390 px), dark theme)"></a><br><sub>Candlestick chart with SMA, Bollinger, MACD and RSI</sub> | <a href="docs/figures/app_current_mobile_dark_04_analysis_volatility.png"><img src="docs/figures/app_current_mobile_dark_04_analysis_volatility.png" width="320" alt="Analysis: EWMA and GARCH(1,1) with provenance (mobile (390 px), dark theme)"></a><br><sub>Analysis: EWMA and GARCH(1,1) with provenance</sub> |
 | <a href="docs/figures/app_current_mobile_dark_05_lab_warning_modal.png"><img src="docs/figures/app_current_mobile_dark_05_lab_warning_modal.png" width="320" alt="Simulation Lab: blocking not-real-market-data notice (mobile (390 px), dark theme)"></a><br><sub>Simulation Lab: blocking not-real-market-data notice</sub> | <a href="docs/figures/app_current_mobile_dark_06_lab_strategy_tester.png"><img src="docs/figures/app_current_mobile_dark_06_lab_strategy_tester.png" width="320" alt="Simulation Lab: strategy tester (watermarked, simulated on your data) (mobile (390 px), dark theme)"></a><br><sub>Simulation Lab: strategy tester (watermarked, simulated on your data)</sub> |
 
+### New in 0.3.0
+
+| | |
+|---|---|
+| <a href="docs/figures/app_v030_picker.png"><img src="docs/figures/app_v030_picker.png" width="480" alt="Analysis picker grouped by category; analyses this dataset cannot run are marked (desktop, dark theme)"></a><br><sub>Analysis picker grouped by category; analyses this dataset cannot run are marked</sub> | <a href="docs/figures/app_v030_spa.png"><img src="docs/figures/app_v030_spa.png" width="480" alt="Data snooping (SPA, Reality Check, StepM) on seeded return columns; the per-column table scrolls sideways (desktop, dark theme)"></a><br><sub>Data snooping (SPA, Reality Check, StepM) on seeded return columns; the per-column table scrolls sideways</sub> |
+| <a href="docs/figures/app_v030_rerun.png"><img src="docs/figures/app_v030_rerun.png" width="480" alt="Saved result, then Run again: same data, same code, identical results (Reproduced) (desktop, dark theme)"></a><br><sub>Saved result, then Run again: same data, same code, identical results (Reproduced)</sub> | <a href="docs/figures/app_v030_csv_options.png"><img src="docs/figures/app_v030_csv_options.png" width="480" alt="A semicolon file refused without options, with the column separator, decimal mark and date sort then chosen before Retry (desktop, dark theme)"></a><br><sub>A semicolon file refused without options, with the column separator, decimal mark and date sort then chosen before Retry</sub> |
+
 ## Screenshots: advanced features
 
-> **These also predate the 0.3.0 front end.**
+> **These predate the current (0.3.0) front end**, unlike the images above.
 >
 > **Also not market data.** These come from the real server running on uploaded files of seeded random numbers (`rng_testfile_*.csv`, visible in the status bar and dataset names). They show the interface only.
 

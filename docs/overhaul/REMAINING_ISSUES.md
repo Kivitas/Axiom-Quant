@@ -37,4 +37,9 @@ No finding rated critical was reported in any review round. Ordered by what to d
 23. A Johansen call can use about 1.5 GB of memory, so three at once about 4.5 GB.
 24. `var_es` with GARCH at 100 000 rows and large SVI chains remain slow.
 25. Parts of the second server review's probes were not repeated (CS-06, 08, 10; CR-05 to 08; CA-04, 05, 07).
-26. Screenshots in `docs/figures/` predate the 0.3.0 front end.
+26. The `app_current_*` and `app_v030_*` screenshots in `docs/figures/` show the 0.3.0 front end. The other app screenshots (`app_v2_*`, `app_v3_*` including
+    `app_v3_realserver_testfile_*`, and the `*_mock_fixture_*` set) predate it.
+27. Display: the "Per column" table of the data-snooping analysis is wider than the page on desktop and scrolls sideways (the survivors
+    are listed again below it); the axis of a nearly constant series is stretched, so a flat GARCH forecast can look like a steep line;
+    the strategy tester's text names the option `compare_rules` instead of its label.
+28. A user column named exactly `preview_rows` is dropped from saves, so "Run again" reports it as a difference.
