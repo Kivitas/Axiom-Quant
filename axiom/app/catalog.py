@@ -93,7 +93,7 @@ LABELS: dict[str, str] = {
     "factor_columns": "Factor columns", "fast": "Fast average (bars)", "fee_bps": "Fee (bps)", "fraction": "Fraction of equity at risk",
     "freq": "Coupons per year", "gamma": "Risk aversion (gamma)", "grid": "Parameter grid (JSON)", "h": "Forecast horizon (bars)",
     "hac_lags": "Newey-West lags", "haircut_z": "Kelly haircut (standard errors)", "hedge": "Hedge-ratio method",
-    "high_q": "High-volatility quantile", "holdout": "Hold-out length (bars)", "horizon": "Horizon (bars)", "horizons": "Horizons (bars)",
+    "high_q": "High-volatility quantile", "holdout": "Hold-out length (bars)", "horizon": "Horizon", "horizons": "Horizons (bars)",
     "include_intercept": "Include an intercept", "inertial": "Interest-rate smoothing", "initial_cash": "Starting cash",
     "input_kind": "The column holds", "k_ar_diff": "Lagged differences", "kalman_q": "Kalman state noise", "kappa": "Mean-reversion speed",
     "kelly_multiples": "Kelly multiples to compare", "kind": "Option type", "lag": "Lag order", "lam": "EWMA decay (lambda)",
