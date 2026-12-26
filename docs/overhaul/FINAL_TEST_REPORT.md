@@ -27,7 +27,7 @@ Later commits are covered by the CI run on the branch head; check it before rely
 
 ## Not covered
 
-Live provider calls, TimesFM weights, Firefox and Safari, screen readers, touch gestures, sustained load, clean-machine installs
-on macOS or Windows. A browser test (`test_chart_theme_aware`) failed once early on and was not reproduced; it was hardened
+Live provider calls, TimesFM weights, Firefox and Safari, screen readers, touch gestures, sustained load, macOS 12 to 14 and
+desktop Windows (CI covers macOS 15 and Windows Server 2025 since 2026-12-26). A browser test (`test_chart_theme_aware`) failed once early on and was not reproduced; it was hardened
 without a confirmed cause. Coverage measures execution, not correctness. Some statistical tests use thresholds set from observed
 output (QA-15).

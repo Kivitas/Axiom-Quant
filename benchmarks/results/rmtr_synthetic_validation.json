@@ -1,16 +1,16 @@
 {
-  "code_version": "1f864fc2f37cecaff8c6a00584997deceb9631ca",
+  "code_version": "4785668c45ab301413c2da38cca9ee70f7659561",
   "config": {
     "N": 25,
     "T": 3000,
     "quick": false,
     "reps": 40,
-    "tw95": 0.9793
+    "tw95": 0.97931605347
   },
-  "created_utc": "2026-11-23T18:03:35+00:00",
+  "created_utc": "2026-12-26T08:43:26+00:00",
   "environment": {
     "numpy": "2.5.5",
-    "platform": "Linux-6.18.44-fc-v726-x86_64-with-glibc2.39",
+    "platform": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
     "python": "3.13.18",
     "scipy": "1.18.1"
   },
@@ -21,45 +21,45 @@
         "T": 250,
         "frac_lam1_above_mp": 0.04,
         "frac_lam1_above_tw": 0.0016666666666666668,
-        "ks_stat_pooled_vs_mp": 0.009785879945649611,
+        "ks_stat_pooled_vs_mp": 0.009786128566915353,
         "mean_lam1": 1.6244809856888514,
         "mp_edge": 1.732455532033676,
         "q": 0.1,
         "reps": 600,
-        "tw_edge": 1.7793655592508422
+        "tw_edge": 1.7865124644226893
       },
       "gaussian_T500": {
         "T": 500,
         "frac_lam1_above_mp": 0.03833333333333333,
         "frac_lam1_above_tw": 0.006666666666666667,
-        "ks_stat_pooled_vs_mp": 0.010414717840278198,
+        "ks_stat_pooled_vs_mp": 0.010414879281540113,
         "mean_lam1": 1.4258019946396499,
         "mp_edge": 1.497213595499958,
         "q": 0.05,
         "reps": 600,
-        "tw_edge": 1.5282602209947656
+        "tw_edge": 1.5313234168900531
       },
       "student_t4_T250": {
         "T": 250,
         "frac_lam1_above_mp": 0.03166666666666667,
-        "frac_lam1_above_tw": 0.0016666666666666668,
-        "ks_stat_pooled_vs_mp": 0.009874917008737438,
+        "frac_lam1_above_tw": 0.0,
+        "ks_stat_pooled_vs_mp": 0.009875170588602655,
         "mean_lam1": 1.6254556960955702,
         "mp_edge": 1.732455532033676,
         "q": 0.1,
         "reps": 600,
-        "tw_edge": 1.7793655592508422
+        "tw_edge": 1.7865124644226893
       },
       "student_t4_T500": {
         "T": 500,
         "frac_lam1_above_mp": 0.056666666666666664,
         "frac_lam1_above_tw": 0.013333333333333334,
-        "ks_stat_pooled_vs_mp": 0.00961457822170353,
+        "ks_stat_pooled_vs_mp": 0.009614658720419444,
         "mean_lam1": 1.4325369122279967,
         "mp_edge": 1.497213595499958,
         "q": 0.05,
         "reps": 600,
-        "tw_edge": 1.5282602209947656
+        "tw_edge": 1.5313234168900531
       }
     },
     "step": {
@@ -8393,5 +8393,5 @@
     "source": "AXIOM simulators (numpy/scipy)",
     "synthetic": true
   },
-  "run_id": "3a0e018f33d4"
+  "run_id": "4ce078be389c"
 }

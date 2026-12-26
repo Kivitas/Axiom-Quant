@@ -190,7 +190,11 @@ def build(fig_dir: pathlib.Path) -> list[str]:
         f"{P.ENC[e][0]}: hybrid {v['hybrid_risk']:.3f} vs best vol gate {v['best_vol_gate_risk']:.3f} at coverage {v['coverage']:.2f}"
         for (t, e), v in d3.items() if t == "r1_vol_high_next_20d") + " |")
     w("\nSE = standard error of the mean of the per-seed paired differences (3 seeds, so these tests have little power; a FAIL means "
-      "'criterion not met', not 'proven equal').\n")
+      "'criterion not met', not 'proven equal')."
+      + (" **H8 is not robust.** Its verdict here combines a simulated result from 2026-12-26 that is just above the 2 SE threshold with a "
+         "real-data result (r1) recorded before the 0.3.0 corrections. When the real-data study was run again on revised input files, the r1 "
+         "advantage disappeared (-0.0110, SE 0.0193), and so did the r4 result for H7 (+0.0006, SE 0.0004); see "
+         "[BENCHMARK_REGENERATION.md](BENCHMARK_REGENERATION.md)." if h8["holds"] else "") + "\n")
 
     w("### Head quality vs the classical baselines (test, 95% block-bootstrap CIs for baselines; seed mean ± sd for heads)\n")
     w("**S1 (simulated 4-class regime)**\n")

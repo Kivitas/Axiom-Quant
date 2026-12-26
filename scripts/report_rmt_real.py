@@ -45,8 +45,8 @@ def build(fig_dir: pathlib.Path) -> list[str]:
         "Sections 2-4 use REAL public data through `axiom.data` only (records `rmtr_real_rolling`, `rmtr_real_crisis_25`, `rmtr_real_crisis_48`, `rmtr_real_portfolio`; "
         "hashes pinned in `data/MANIFEST.json`): Kenneth French daily 25 size/book-to-market portfolios (primary) and 48 industry portfolios "
         f"(robustness), sample {m25['first']} to {m25['last']}, the French market factor (Mkt-RF + RF = market total return), FRED VIXCLS (from {m25['vix_first_grid_date']}) and FRED USREC (NBER). "
-        f"All crisis labels are derived from the data by code. Finite-size edge: Tracy-Widom 95% quantile {RR.TW95} "
-        "(literature constant from memory, UNVERIFIED as a number; its false-alarm rate is measured in section 1).\n"
+        f"All crisis labels are derived from the data by code. Finite-size edge: Tracy-Widom 95% quantile {RR.TW95:.4f} "
+        "(its false-alarm rate is measured in section 1).\n"
     )
 
     # ------------------------------------------------------------------------------- 1 synthetic

@@ -1,5 +1,5 @@
 {
-  "code_version": "05b0d41d3ecb1264930ed4a03329ffc8bc5733f1",
+  "code_version": "4785668c45ab301413c2da38cca9ee70f7659561",
   "config": {
     "betas": [
       1.0,
@@ -23,10 +23,10 @@
       "sigma": 0.3
     }
   },
-  "created_utc": "2026-11-24T01:49:36+00:00",
+  "created_utc": "2026-12-26T08:44:04+00:00",
   "environment": {
     "numpy": "2.5.5",
-    "platform": "Linux-6.18.44-fc-v819-x86_64-with-glibc2.39",
+    "platform": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
     "python": "3.13.18",
     "scipy": "1.18.1"
   },
@@ -203,7 +203,7 @@
         "max_dev_vs_linear_closed_rel": 2.1187588572502137e-14,
         "monotone": true,
         "rel_L2_vs_linear_closed": 2.5730366575144417e-14,
-        "seconds": 0.0026373863220214844,
+        "seconds": 0.0028667449951171875,
         "solver_success": true
       },
       {
@@ -216,7 +216,7 @@
         "max_dev_vs_linear_closed_rel": 0.0009775086965863593,
         "monotone": true,
         "rel_L2_vs_linear_closed": 0.0011969735900188357,
-        "seconds": 0.0026781558990478516,
+        "seconds": 0.002953767776489258,
         "solver_success": false
       },
       {
@@ -229,7 +229,7 @@
         "max_dev_vs_linear_closed_rel": 1.7404090613126755e-14,
         "monotone": true,
         "rel_L2_vs_linear_closed": 2.3342383399720947e-14,
-        "seconds": 0.002008676528930664,
+        "seconds": 0.0022096633911132812,
         "solver_success": true
       },
       {
@@ -242,7 +242,7 @@
         "max_dev_vs_linear_closed_rel": 0.12166781874575822,
         "monotone": true,
         "rel_L2_vs_linear_closed": 0.1619460088756453,
-        "seconds": 0.002959728240966797,
+        "seconds": 0.003147602081298828,
         "solver_success": false
       },
       {
@@ -255,7 +255,7 @@
         "max_dev_vs_linear_closed_rel": 5.849869921803475e-15,
         "monotone": true,
         "rel_L2_vs_linear_closed": 1.2169692286866025e-14,
-        "seconds": 0.0023229122161865234,
+        "seconds": 0.0025675296783447266,
         "solver_success": true
       },
       {
@@ -268,7 +268,7 @@
         "max_dev_vs_linear_closed_rel": 0.26675961386350433,
         "monotone": true,
         "rel_L2_vs_linear_closed": 0.37826003899011795,
-        "seconds": 0.003324747085571289,
+        "seconds": 0.0036361217498779297,
         "solver_success": false
       }
     ],

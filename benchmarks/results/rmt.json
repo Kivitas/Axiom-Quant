@@ -1,5 +1,5 @@
 {
-  "code_version": "aa3ae5f32faa6fcc7ba8a0cbba768321dbea7665",
+  "code_version": "4785668c45ab301413c2da38cca9ee70f7659561",
   "config": {
     "N": 300,
     "T": 900,
@@ -11,10 +11,10 @@
     },
     "q": 0.3333333333333333
   },
-  "created_utc": "2026-11-23T16:55:35+00:00",
+  "created_utc": "2026-12-26T08:46:00+00:00",
   "environment": {
     "numpy": "2.5.5",
-    "platform": "Linux-6.18.44-fc-v726-x86_64-with-glibc2.39",
+    "platform": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
     "python": "3.13.18",
     "scipy": "1.18.1"
   },
@@ -632,7 +632,7 @@
       },
       "ledoit_wolf": {
         "mean": 0.27686534932806195,
-        "se": 0.0018330863302522115
+        "se": 0.0018330863302522121
       },
       "sample": {
         "mean": 0.35241606671451237,

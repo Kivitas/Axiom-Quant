@@ -1,5 +1,5 @@
 {
-  "code_version": "aa3ae5f32faa6fcc7ba8a0cbba768321dbea7665",
+  "code_version": "3dfa36b00c0b544060e359c405b44c772005898e",
   "config": {
     "crosscheck": "statsmodels UnobservedComponents / SARIMAX at identical parameters",
     "n": 300,
@@ -29,10 +29,10 @@
       ]
     }
   },
-  "created_utc": "2026-11-23T17:05:40+00:00",
+  "created_utc": "2026-12-26T09:03:25+00:00",
   "environment": {
     "numpy": "2.5.5",
-    "platform": "Linux-6.18.44-fc-v726-x86_64-with-glibc2.39",
+    "platform": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
     "python": "3.13.18",
     "scipy": "1.18.1"
   },
@@ -51,20 +51,20 @@
         0.4590400525343816,
         0.4072213340265492
       ],
-      "mle_loglik_diff_own_minus_sm": 3.643970103439642e-08,
-      "mle_loglik_own": -442.28651699882437,
+      "mle_loglik_diff_own_minus_sm": 3.63988306162355e-08,
+      "mle_loglik_own": -442.28651699886524,
       "mle_loglik_statsmodels": -442.28651703526407,
       "mle_params_own": {
-        "ar1": 0.4590290175962872,
-        "ma1": 0.4072385083392391,
-        "mean": 0.768485317271767,
-        "sigma2": 1.1142304018825295
+        "ar1": 0.45902964719941913,
+        "ma1": 0.4072381380016537,
+        "mean": 0.7684854155795113,
+        "sigma2": 1.114230699513189
       },
       "mle_se_own": {
-        "ar1": 0.06956217465994845,
-        "ma1": 0.07110700649087857,
-        "mean": 0.15793594119540222,
-        "sigma2": 0.09097731900544873
+        "ar1": 0.06956217181187926,
+        "ma1": 0.07110703957592236,
+        "mean": 0.15793607561915637,
+        "sigma2": 0.09097734830162486
       },
       "mle_se_statsmodels_ar_ma": [
         0.07058773164452521,

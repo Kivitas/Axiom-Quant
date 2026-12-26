@@ -1,14 +1,14 @@
 {
-  "code_version": "2027dab68c99ea383f2c34d4781b3191361d24aa",
+  "code_version": "3dfa36b00c0b544060e359c405b44c772005898e",
   "config": {
     "n": 17,
     "quick": false,
     "sigma": 0.3
   },
-  "created_utc": "2026-11-25T13:29:56+00:00",
+  "created_utc": "2026-12-26T09:09:35+00:00",
   "environment": {
     "numpy": "2.5.5",
-    "platform": "Linux-6.18.44-fc-v880-x86_64-with-glibc2.39",
+    "platform": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
     "python": "3.13.18",
     "scipy": "1.18.1"
   },
@@ -138,7 +138,7 @@
         "reference": 0.06697292424504582,
         "reference_se": 0.0,
         "rho": 0.0,
-        "tt_seconds": 0.0687397939998391
+        "tt_seconds": 0.04888955999922473
       },
       {
         "d": 3,
@@ -172,7 +172,7 @@
         "reference": 0.10282165239941009,
         "reference_se": 0.0,
         "rho": 0.5,
-        "tt_seconds": 0.15688611399991714
+        "tt_seconds": 0.10143906299981609
       },
       {
         "d": 3,
@@ -207,7 +207,7 @@
         "reference": 0.127113320537093,
         "reference_se": 0.0,
         "rho": 0.9,
-        "tt_seconds": 0.2549229109999942
+        "tt_seconds": 0.11268586100050015
       },
       {
         "d": 3,
@@ -243,7 +243,7 @@
         "reference": 0.13226625367822442,
         "reference_se": 0.0,
         "rho": 0.99,
-        "tt_seconds": 0.2772961040000155
+        "tt_seconds": 0.12566966399936064
       },
       {
         "d": 3,
@@ -277,7 +277,7 @@
         "reference_evals": 2097152,
         "reference_se": 1.553214732308692e-07,
         "rho": 0.0,
-        "tt_seconds": 0.07184183100002883
+        "tt_seconds": 0.04837334599960741
       },
       {
         "d": 3,
@@ -312,7 +312,7 @@
         "reference_evals": 2097152,
         "reference_se": 1.8672239612814801e-07,
         "rho": 0.5,
-        "tt_seconds": 0.2120854469999358
+        "tt_seconds": 0.10337619399979303
       },
       {
         "d": 3,
@@ -348,7 +348,7 @@
         "reference_evals": 2097152,
         "reference_se": 3.069932001238825e-07,
         "rho": 0.9,
-        "tt_seconds": 0.23804019999988668
+        "tt_seconds": 0.10919869499957713
       },
       {
         "d": 3,
@@ -385,7 +385,7 @@
         "reference_evals": 2097152,
         "reference_se": 2.8265277194335563e-07,
         "rho": 0.99,
-        "tt_seconds": 0.2253820949999863
+        "tt_seconds": 0.1383204889998524
       },
       {
         "d": 3,
@@ -419,7 +419,7 @@
         "reference_evals": 2097152,
         "reference_se": 4.47810118695539e-07,
         "rho": 0.0,
-        "tt_seconds": 0.07424252300006629
+        "tt_seconds": 0.032635191000736086
       },
       {
         "d": 3,
@@ -454,7 +454,7 @@
         "reference_evals": 2097152,
         "reference_se": 4.303960724553752e-07,
         "rho": 0.5,
-        "tt_seconds": 0.11920723999992333
+        "tt_seconds": 0.07060350099982315
       },
       {
         "d": 3,
@@ -490,7 +490,7 @@
         "reference_evals": 2097152,
         "reference_se": 3.523310746687308e-07,
         "rho": 0.9,
-        "tt_seconds": 0.14771732200006227
+        "tt_seconds": 0.09677337700031785
       },
       {
         "d": 3,
@@ -527,7 +527,7 @@
         "reference_evals": 2097152,
         "reference_se": 2.7866672878271306e-07,
         "rho": 0.99,
-        "tt_seconds": 0.20613932400010526
+        "tt_seconds": 0.10602119999930437
       },
       {
         "d": 3,
@@ -561,7 +561,7 @@
         "reference_evals": 2097152,
         "reference_se": 1.2032717866780718e-07,
         "rho": 0.0,
-        "tt_seconds": 0.047175995999850784
+        "tt_seconds": 0.03327681299924734
       },
       {
         "d": 3,
@@ -596,7 +596,7 @@
         "reference_evals": 2097152,
         "reference_se": 4.598127927762718e-07,
         "rho": 0.5,
-        "tt_seconds": 0.11141333099999429
+        "tt_seconds": 0.06941112000004068
       },
       {
         "d": 3,
@@ -632,7 +632,7 @@
         "reference_evals": 2097152,
         "reference_se": 2.4449574006859347e-07,
         "rho": 0.9,
-        "tt_seconds": 0.18994104800003697
+        "tt_seconds": 0.08678625700031262
       },
       {
         "d": 3,
@@ -669,7 +669,7 @@
         "reference_evals": 2097152,
         "reference_se": 2.8154374268989466e-07,
         "rho": 0.99,
-        "tt_seconds": 0.16938170900016303
+        "tt_seconds": 0.09602131999963603
       },
       {
         "d": 4,
@@ -706,7 +706,7 @@
         "reference": 0.0561116691154766,
         "reference_se": 0.0,
         "rho": 0.0,
-        "tt_seconds": 1.2890871590000188
+        "tt_seconds": 0.8799896340005944
       },
       {
         "d": 4,
@@ -748,7 +748,7 @@
         "reference": 0.12638998404431356,
         "reference_se": 0.0,
         "rho": 0.9,
-        "tt_seconds": 5.088213815000017
+        "tt_seconds": 4.605437565000102
       },
       {
         "d": 4,
@@ -786,7 +786,7 @@
         "reference_evals": 2097152,
         "reference_se": 5.461022103159544e-07,
         "rho": 0.0,
-        "tt_seconds": 0.20203710999999203
+        "tt_seconds": 0.14571397500003513
       },
       {
         "d": 4,
@@ -829,7 +829,7 @@
         "reference_evals": 2097152,
         "reference_se": 3.47318280535378e-07,
         "rho": 0.9,
-        "tt_seconds": 2.062724972999831
+        "tt_seconds": 1.5852917800002615
       }
     ],
     "sigma": 0.3

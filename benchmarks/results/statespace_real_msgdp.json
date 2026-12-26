@@ -1,5 +1,5 @@
 {
-  "code_version": "aa3ae5f32faa6fcc7ba8a0cbba768321dbea7665",
+  "code_version": "3dfa36b00c0b544060e359c405b44c772005898e",
   "config": {
     "caveat": "NBER peak/trough dates are announced with a lag of many months; the comparison is descriptive/out-of-model, parameters are estimated on the full window (filtered probabilities are therefore NOT real-time)",
     "data": "FRED GDPC1 (real GDP, quarterly, annualised log growth); INDPRO (industrial production, monthly, annualised log growth); USREC (NBER recession indicator, monthly)",
@@ -13,10 +13,10 @@
     "vintage": "latest pinned vintage of each file (not real-time: later data revisions and the NBER dating lag are NOT reflected)",
     "windows": "primary: start to 2019-12 (pre-COVID); '_full' entries add 2020-onward and are reported as a failure mode"
   },
-  "created_utc": "2026-11-23T17:07:48+00:00",
+  "created_utc": "2026-12-26T09:04:33+00:00",
   "environment": {
     "numpy": "2.5.5",
-    "platform": "Linux-6.18.44-fc-v726-x86_64-with-glibc2.39",
+    "platform": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
     "python": "3.13.18",
     "scipy": "1.18.1"
   },
@@ -80,7 +80,7 @@
               2.753603656572929
             ]
           },
-          "seconds": 0.3826894760131836,
+          "seconds": 0.09537315368652344,
           "sigma2": [
             3.097280645451168,
             22.89672548425036
@@ -179,7 +179,7 @@
               0.9577211735268951
             ]
           },
-          "seconds": 0.8482227325439453,
+          "seconds": 0.19971108436584473,
           "sigma2": [
             10.034789491954221,
             10.034789491954221
@@ -297,7 +297,7 @@
               0.7455694637448268
             ]
           },
-          "seconds": 0.7640900611877441,
+          "seconds": 0.23917388916015625,
           "sigma2": [
             7.112987229308673,
             7.112987229308673,
@@ -2170,7 +2170,7 @@
               5.176361813575674
             ]
           },
-          "seconds": 0.42671918869018555,
+          "seconds": 0.08740520477294922,
           "sigma2": [
             3.15333466767568,
             38.12619262416921
@@ -2269,7 +2269,7 @@
               1.3474751971638235
             ]
           },
-          "seconds": 0.4411342144012451,
+          "seconds": 0.08200454711914062,
           "sigma2": [
             16.43749423418334,
             16.43749423418334
@@ -4303,7 +4303,7 @@
               3.365405885301701
             ]
           },
-          "seconds": 1.1285173892974854,
+          "seconds": 0.19097423553466797,
           "sigma2": [
             382.86346202971225,
             39.78555774943189
@@ -4402,7 +4402,7 @@
               4.915001817429275
             ]
           },
-          "seconds": 1.2815797328948975,
+          "seconds": 0.20878219604492188,
           "sigma2": [
             94.59452666681642,
             94.59452666681642
@@ -9706,7 +9706,7 @@
               3.464856909004002
             ]
           },
-          "seconds": 1.2731969356536865,
+          "seconds": 0.2142930030822754,
           "sigma2": [
             711.0993811316276,
             46.80704062330584
@@ -9807,7 +9807,7 @@
               6.003326778772705
             ]
           },
-          "seconds": 1.166290044784546,
+          "seconds": 0.1927809715270996,
           "sigma2": [
             125.33830153676028,
             125.33830153676028

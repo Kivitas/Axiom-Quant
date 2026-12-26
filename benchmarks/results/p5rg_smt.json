@@ -1,13 +1,13 @@
 {
-  "code_version": "6c0c7b01e90a629b01dc53c92bd7cf30d5f0ca60",
+  "code_version": "4785668c45ab301413c2da38cca9ee70f7659561",
   "config": {
     "n_headline": 3,
     "quick": false
   },
-  "created_utc": "2026-11-24T04:43:27+00:00",
+  "created_utc": "2026-12-26T08:46:00+00:00",
   "environment": {
     "numpy": "2.5.5",
-    "platform": "Linux-6.18.44-fc-v819-x86_64-with-glibc2.39",
+    "platform": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
     "python": "3.13.18",
     "scipy": "1.18.1"
   },
@@ -19,7 +19,7 @@
         "n_assertions": 2,
         "property": "POST_short",
         "result": "proved",
-        "seconds": 0.10965113600104814
+        "seconds": 0.12792624800022168
       },
       {
         "mutation": null,
@@ -27,7 +27,7 @@
         "n_assertions": 2,
         "property": "POST_cap",
         "result": "proved",
-        "seconds": 0.2050220620003529
+        "seconds": 0.19207038700005796
       },
       {
         "mutation": null,
@@ -35,7 +35,7 @@
         "n_assertions": 2,
         "property": "POST_gross",
         "result": "proved",
-        "seconds": 0.10206094600107463
+        "seconds": 0.10502260599969304
       },
       {
         "mutation": null,
@@ -43,7 +43,7 @@
         "n_assertions": 2,
         "property": "POST_net",
         "result": "proved",
-        "seconds": 0.2910455860001093
+        "seconds": 0.2798700500002269
       },
       {
         "mutation": null,
@@ -51,7 +51,7 @@
         "n_assertions": 2,
         "property": "POST_cash",
         "result": "proved",
-        "seconds": 0.11796912299905671
+        "seconds": 0.10390978899977199
       },
       {
         "mutation": null,
@@ -59,7 +59,7 @@
         "n_assertions": 2,
         "property": "POST_breaker",
         "result": "proved",
-        "seconds": 0.2060821670002042
+        "seconds": 0.20174274600003628
       },
       {
         "mutation": null,
@@ -67,7 +67,7 @@
         "n_assertions": 2,
         "property": "SHRINK",
         "result": "proved",
-        "seconds": 0.3401733190003142
+        "seconds": 0.3392341909998322
       },
       {
         "mutation": null,
@@ -75,59 +75,59 @@
         "n_assertions": 2,
         "property": "EXACT",
         "result": "proved",
-        "seconds": 0.06123333200048364
+        "seconds": 0.06128504900016196
       }
     ],
     "hypothesis_audit": {
-      "breaker_active": 138,
+      "breaker_active": 103,
       "cases": 1500,
-      "collar_rejected": 133,
+      "collar_rejected": 120,
       "counterexamples": 0,
       "kinds": {
-        "clipped": 626,
-        "hold": 246,
-        "pass": 628
+        "clipped": 627,
+        "hold": 197,
+        "pass": 676
       },
-      "order_rejected": 113,
-      "seconds": 6.7970273480004835,
-      "var_clipped": 86,
-      "var_enabled": 678
+      "order_rejected": 77,
+      "seconds": 13.773467000999972,
+      "var_clipped": 91,
+      "var_enabled": 725
     },
-    "hypothesis_version": "6.170.17",
+    "hypothesis_version": "6.179.0",
     "idempotence_direct_n2": {
       "mutation": null,
       "n": 2,
       "n_assertions": 2,
       "property": "IDEMPOT",
       "result": "proved",
-      "seconds": 1.1788449359992228
+      "seconds": 1.2341992080000637
     },
     "mutants": [
       {
         "hypothesis": {
           "caught": true,
-          "examples_run": 115,
+          "examples_run": 412,
           "max_examples": 600,
           "n_caught": 3,
           "n_seeds": 3,
           "runs": [
             {
               "caught": true,
-              "examples_run": 61,
+              "examples_run": 157,
               "seed": 11
             },
             {
               "caught": true,
-              "examples_run": 19,
+              "examples_run": 91,
               "seed": 22
             },
             {
               "caught": true,
-              "examples_run": 115,
+              "examples_run": 412,
               "seed": 33
             }
           ],
-          "seconds": 1.4305935480006156
+          "seconds": 3.1829790100000537
         },
         "mutation": "drop_cash_floor",
         "z3_caught": true,
@@ -152,7 +152,7 @@
         "z3_properties_violated": [
           "POST_cash"
         ],
-        "z3_seconds_to_first_ce": 0.009835404000114067,
+        "z3_seconds_to_first_ce": 0.02258611099978225,
         "z3_unknown": []
       },
       {
@@ -164,22 +164,22 @@
           "n_seeds": 3,
           "runs": [
             {
-              "caught": true,
-              "examples_run": 207,
+              "caught": false,
+              "examples_run": 600,
               "seed": 11
             },
             {
               "caught": true,
-              "examples_run": 153,
+              "examples_run": 117,
               "seed": 22
             },
             {
-              "caught": false,
-              "examples_run": 600,
+              "caught": true,
+              "examples_run": 95,
               "seed": 33
             }
           ],
-          "seconds": 4.841130929000428
+          "seconds": 3.586604616999921
         },
         "mutation": "breaker_ge",
         "z3_caught": true,
@@ -204,34 +204,34 @@
         "z3_properties_violated": [
           "EXACT"
         ],
-        "z3_seconds_to_first_ce": 0.009969795999495545,
+        "z3_seconds_to_first_ce": 0.01219001199979175,
         "z3_unknown": []
       },
       {
         "hypothesis": {
           "caught": true,
-          "examples_run": 208,
+          "examples_run": 72,
           "max_examples": 600,
           "n_caught": 3,
           "n_seeds": 3,
           "runs": [
             {
               "caught": true,
-              "examples_run": 55,
+              "examples_run": 72,
               "seed": 11
             },
             {
               "caught": true,
-              "examples_run": 208,
+              "examples_run": 35,
               "seed": 22
             },
             {
               "caught": true,
-              "examples_run": 49,
+              "examples_run": 8,
               "seed": 33
             }
           ],
-          "seconds": 1.568173282999851
+          "seconds": 0.435731467000096
         },
         "mutation": "gross_offbyone",
         "z3_caught": true,
@@ -256,25 +256,25 @@
         "z3_properties_violated": [
           "POST_gross"
         ],
-        "z3_seconds_to_first_ce": 0.006707227999868337,
+        "z3_seconds_to_first_ce": 0.006671492999885231,
         "z3_unknown": []
       },
       {
         "hypothesis": {
           "caught": true,
-          "examples_run": 147,
+          "examples_run": 232,
           "max_examples": 600,
           "n_caught": 3,
           "n_seeds": 3,
           "runs": [
             {
               "caught": true,
-              "examples_run": 77,
+              "examples_run": 232,
               "seed": 11
             },
             {
               "caught": true,
-              "examples_run": 147,
+              "examples_run": 113,
               "seed": 22
             },
             {
@@ -283,7 +283,7 @@
               "seed": 33
             }
           ],
-          "seconds": 0.8566004730000714
+          "seconds": 1.3212837360001686
         },
         "mutation": "short_sign",
         "z3_caught": true,
@@ -308,34 +308,34 @@
         "z3_properties_violated": [
           "EXACT"
         ],
-        "z3_seconds_to_first_ce": 0.01227401899996039,
+        "z3_seconds_to_first_ce": 0.008393553999667347,
         "z3_unknown": []
       },
       {
         "hypothesis": {
           "caught": true,
-          "examples_run": 188,
+          "examples_run": 236,
           "max_examples": 600,
           "n_caught": 3,
           "n_seeds": 3,
           "runs": [
             {
               "caught": true,
-              "examples_run": 188,
+              "examples_run": 181,
               "seed": 11
             },
             {
               "caught": true,
-              "examples_run": 123,
+              "examples_run": 213,
               "seed": 22
             },
             {
               "caught": true,
-              "examples_run": 19,
+              "examples_run": 236,
               "seed": 33
             }
           ],
-          "seconds": 1.5331646269987687
+          "seconds": 2.6379541239998616
         },
         "mutation": "net_lower_missing",
         "z3_caught": true,
@@ -360,34 +360,34 @@
         "z3_properties_violated": [
           "POST_net"
         ],
-        "z3_seconds_to_first_ce": 0.034888358999523916,
+        "z3_seconds_to_first_ce": 0.03241018900007475,
         "z3_unknown": []
       },
       {
         "hypothesis": {
           "caught": true,
-          "examples_run": 139,
+          "examples_run": 253,
           "max_examples": 600,
           "n_caught": 3,
           "n_seeds": 3,
           "runs": [
             {
               "caught": true,
-              "examples_run": 139,
+              "examples_run": 170,
               "seed": 11
             },
             {
               "caught": true,
-              "examples_run": 12,
+              "examples_run": 253,
               "seed": 22
             },
             {
               "caught": true,
-              "examples_run": 109,
+              "examples_run": 75,
               "seed": 33
             }
           ],
-          "seconds": 1.5107809860000998
+          "seconds": 3.41391048100013
         },
         "mutation": "cap_pos_only",
         "z3_caught": true,
@@ -413,7 +413,7 @@
           "POST_cap",
           "EXACT"
         ],
-        "z3_seconds_to_first_ce": 0.018595585999719333,
+        "z3_seconds_to_first_ce": 0.018575695999970776,
         "z3_unknown": []
       }
     ],
@@ -431,7 +431,7 @@
     ],
     "scaling": [
       {
-        "max_seconds": 0.05275138499928289,
+        "max_seconds": 0.05273856000030719,
         "model": {
           "bool_vars": 1,
           "dag_nodes": 275,
@@ -450,19 +450,19 @@
           "SHRINK": "proved"
         },
         "seconds": {
-          "EXACT": 0.019184602999303024,
-          "POST_breaker": 0.03726570300023013,
-          "POST_cap": 0.02758595999875979,
-          "POST_cash": 0.024125566998918657,
-          "POST_gross": 0.022123569000541465,
-          "POST_net": 0.04047670399995695,
-          "POST_short": 0.017498393999630935,
-          "SHRINK": 0.05275138499928289
+          "EXACT": 0.018472243999895,
+          "POST_breaker": 0.036671519999799784,
+          "POST_cap": 0.026582458000120823,
+          "POST_cash": 0.023479962999772397,
+          "POST_gross": 0.021416172000044753,
+          "POST_net": 0.038434745999893494,
+          "POST_short": 0.01676330999998754,
+          "SHRINK": 0.05273856000030719
         },
-        "total_seconds": 0.24101188499662385
+        "total_seconds": 0.23455897299982098
       },
       {
-        "max_seconds": 0.30098739300046873,
+        "max_seconds": 0.29509309100012615,
         "model": {
           "bool_vars": 1,
           "dag_nodes": 371,
@@ -481,19 +481,19 @@
           "SHRINK": "proved"
         },
         "seconds": {
-          "EXACT": 0.06152635400030704,
-          "POST_breaker": 0.17990619100055483,
-          "POST_cap": 0.19634838000092714,
-          "POST_cash": 0.08613185900139797,
-          "POST_gross": 0.10186771699954988,
-          "POST_net": 0.281123499999012,
-          "POST_short": 0.10653863400148111,
-          "SHRINK": 0.30098739300046873
+          "EXACT": 0.05968642700008786,
+          "POST_breaker": 0.1727710879999904,
+          "POST_cap": 0.19748897999988912,
+          "POST_cash": 0.10074302000020907,
+          "POST_gross": 0.10288202199990337,
+          "POST_net": 0.2809698550004214,
+          "POST_short": 0.10441889000003357,
+          "SHRINK": 0.29509309100012615
         },
-        "total_seconds": 1.3144300280036987
+        "total_seconds": 1.314053373000661
       },
       {
-        "max_seconds": 4.215452088999882,
+        "max_seconds": 4.0662471010000445,
         "model": {
           "bool_vars": 1,
           "dag_nodes": 467,
@@ -512,19 +512,19 @@
           "SHRINK": "proved"
         },
         "seconds": {
-          "EXACT": 0.4358717920003983,
-          "POST_breaker": 0.7288567639989196,
-          "POST_cap": 1.0507520320006734,
-          "POST_cash": 0.4025675910015707,
-          "POST_gross": 0.5289545010000438,
-          "POST_net": 1.191912776999743,
-          "POST_short": 0.6148973580002348,
-          "SHRINK": 4.215452088999882
+          "EXACT": 0.3765526589995716,
+          "POST_breaker": 0.8454446129999269,
+          "POST_cap": 0.9945100079999065,
+          "POST_cash": 0.5093613010003537,
+          "POST_gross": 0.45712398900013795,
+          "POST_net": 1.4279166269998314,
+          "POST_short": 0.5826795899997705,
+          "SHRINK": 4.0662471010000445
         },
-        "total_seconds": 9.169264904001466
+        "total_seconds": 9.259835887999543
       },
       {
-        "max_seconds": 10.105174996000642,
+        "max_seconds": 10.24163011399969,
         "model": {
           "bool_vars": 1,
           "dag_nodes": 563,
@@ -543,16 +543,16 @@
           "SHRINK": "unknown"
         },
         "seconds": {
-          "EXACT": 7.938307203001386,
-          "POST_breaker": 9.374732166001195,
-          "POST_cap": 8.787942652999845,
-          "POST_cash": 2.925998869999603,
-          "POST_gross": 2.6360422330017172,
-          "POST_net": 5.907440820001284,
-          "POST_short": 8.568164526001055,
-          "SHRINK": 10.105174996000642
+          "EXACT": 8.66345698799978,
+          "POST_breaker": 8.656814779000342,
+          "POST_cap": 10.238674331999846,
+          "POST_cash": 2.7248431410002922,
+          "POST_gross": 2.410849958000199,
+          "POST_net": 6.683160266000414,
+          "POST_short": 8.719966060999923,
+          "SHRINK": 10.24163011399969
         },
-        "total_seconds": 56.24380346700673
+        "total_seconds": 58.339395639000486
       }
     ],
     "timeout_ms": 60000,
@@ -579,9 +579,9 @@
           "seed": 33
         }
       ],
-      "seconds": 8.841814494000573
+      "seconds": 16.21322995499986
     },
-    "z3_version": "5.4.1"
+    "z3_version": "5.5.0"
   },
   "name": "p5rg_smt",
   "provenance": {

@@ -1,5 +1,5 @@
 {
-  "code_version": "2027dab68c99ea383f2c34d4781b3191361d24aa",
+  "code_version": "3dfa36b00c0b544060e359c405b44c772005898e",
   "config": {
     "eps": 1e-06,
     "n": 17,
@@ -7,10 +7,10 @@
     "rho": 0.3,
     "sigma": 0.3
   },
-  "created_utc": "2026-11-25T13:29:21+00:00",
+  "created_utc": "2026-12-26T09:09:07+00:00",
   "environment": {
     "numpy": "2.5.5",
-    "platform": "Linux-6.18.44-fc-v880-x86_64-with-glibc2.39",
+    "platform": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
     "python": "3.13.18",
     "scipy": "1.18.1"
   },
@@ -217,55 +217,55 @@
           "max_rank": 1,
           "nparams": 99,
           "price_tt": 0.218457838762294,
-          "seconds": 0.16541127499999675
+          "seconds": 0.09662138300063816
         },
         {
           "max_rank": 2,
           "nparams": 264,
           "price_tt": 0.1023180647959305,
-          "seconds": 0.19471959899988178
+          "seconds": 0.10955538600046566
         },
         {
           "max_rank": 3,
           "nparams": 495,
           "price_tt": 0.08872753493461902,
-          "seconds": 0.18863125500001843
+          "seconds": 0.12123912500010192
         },
         {
           "max_rank": 4,
           "nparams": 792,
           "price_tt": 0.090221093232327,
-          "seconds": 0.27998222499991243
+          "seconds": 0.14581902800000535
         },
         {
           "max_rank": 6,
           "nparams": 1584,
           "price_tt": 0.08923104380171835,
-          "seconds": 0.2709867620001205
+          "seconds": 0.18844106200049282
         },
         {
           "max_rank": 8,
           "nparams": 2640,
           "price_tt": 0.08940829094301124,
-          "seconds": 0.44800077700006113
+          "seconds": 0.2661614130001908
         },
         {
           "max_rank": 12,
           "nparams": 5544,
           "price_tt": 0.08942150499160596,
-          "seconds": 0.838433656999996
+          "seconds": 0.547610368000278
         },
         {
           "max_rank": 16,
           "nparams": 9504,
           "price_tt": 0.08942294433191406,
-          "seconds": 1.4172765850000815
+          "seconds": 1.151562673000626
         },
         {
           "max_rank": 24,
           "nparams": 20592,
           "price_tt": 0.08942315347210679,
-          "seconds": 2.4864704110000275
+          "seconds": 1.9527493750001668
         }
       ]
     },
@@ -273,12 +273,12 @@
     "scaling": [
       {
         "cross_evals": 7336,
-        "cross_seconds": 0.004986287000065204,
+        "cross_seconds": 0.005269219999718189,
         "cross_test_err": 0.0,
         "d": 2,
         "dense_size": 289,
         "full_array_bytes": 2312,
-        "full_seconds": 0.0016718720000881149,
+        "full_seconds": 0.0014093399995545042,
         "h": 0.1875,
         "init_nparams": 544,
         "init_ranks": [
@@ -302,16 +302,16 @@
         ],
         "steps": 5,
         "tt_nparams_final": 544,
-        "tt_seconds": 0.015481369000099221
+        "tt_seconds": 0.012531468999441131
       },
       {
         "cross_evals": 62960,
-        "cross_seconds": 0.01466405299993312,
+        "cross_seconds": 0.012993237000046065,
         "cross_test_err": 4.834841984920834e-16,
         "d": 3,
         "dense_size": 4913,
         "full_array_bytes": 39304,
-        "full_seconds": 0.010716379000086818,
+        "full_seconds": 0.008944731000156025,
         "h": 0.1875,
         "init_nparams": 5491,
         "init_ranks": [
@@ -340,16 +340,16 @@
         ],
         "steps": 8,
         "tt_nparams_final": 2431,
-        "tt_seconds": 0.15762675900009526
+        "tt_seconds": 0.13074782800049434
       },
       {
         "cross_evals": 548718,
-        "cross_seconds": 0.08133286400016004,
+        "cross_seconds": 0.07352714399985416,
         "cross_test_err": 1.733693042523113e-15,
         "d": 4,
         "dense_size": 83521,
         "full_array_bytes": 668168,
-        "full_seconds": 0.2515025200000309,
+        "full_seconds": 0.2135343779991672,
         "h": 0.1875,
         "init_nparams": 19074,
         "init_ranks": [
@@ -383,16 +383,16 @@
         ],
         "steps": 11,
         "tt_nparams_final": 7344,
-        "tt_seconds": 3.903741410000066
+        "tt_seconds": 3.6947884810006144
       },
       {
         "cross_evals": 1094962,
-        "cross_seconds": 0.15569172100003925,
+        "cross_seconds": 0.13012595899999724,
         "cross_test_err": 2.606087236057276e-15,
         "d": 5,
         "dense_size": 1419857,
         "full_array_bytes": 11358856,
-        "full_seconds": 9.079754457000035,
+        "full_seconds": 9.590956248999646,
         "h": 0.1875,
         "init_nparams": 38165,
         "init_ranks": [
@@ -431,11 +431,11 @@
         ],
         "steps": 14,
         "tt_nparams_final": 14229,
-        "tt_seconds": 36.9743399529998
+        "tt_seconds": 36.063773158000004
       },
       {
         "cross_evals": 1641206,
-        "cross_seconds": 0.2919348650000302,
+        "cross_seconds": 0.2613186290000158,
         "cross_test_err": 2.146821331501934e-15,
         "d": 6,
         "dense_size": 24137569,
@@ -482,7 +482,7 @@
         ],
         "steps": 17,
         "tt_nparams_final": 8840,
-        "tt_seconds": 55.292152879000014
+        "tt_seconds": 53.13081169799989
       }
     ],
     "sigma": 0.3

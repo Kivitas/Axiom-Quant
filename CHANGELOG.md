@@ -2,11 +2,30 @@
 
 All notable changes to **Axiom-Quant** are documented here.
 
+## [Unreleased]
+
+### Added
+- [docs/INSTALL.md](docs/INSTALL.md): step-by-step installation for Windows 10/11, macOS 12 or newer and Linux.
+- `scripts/check_install.py`: starts the app, loads a file, runs one analysis and stops, to check an installation.
+- CI installs and tests on macOS 15 (Apple silicon and Intel) and Windows Server 2025.
+
+### Changed
+- Recorded benchmark results were run again with the corrected code wherever their exact input data could be recovered; the rest are
+  listed as older in `docs/RESULTS.md`. What changed and what did not: [docs/BENCHMARK_REGENERATION.md](docs/BENCHMARK_REGENERATION.md).
+- Decision-task records store file paths relative to the data folder instead of absolute paths of the machine that ran them.
+
+### Fixed
+- `kalman.fit_mle`: 0.3.0 scaled the diffuse prior with the data, which put rounding noise into the numerical gradient, so the fit could
+  stop early for data at a high level. Trend-cycle model of US log GDP: log-likelihood -480.20 without standard errors, now -479.72 with
+  them. The fit also reports convergence correctly (20 of 20 simulated local-level series, before 0 of 20).
+- Windows: saving could fail while another program had the file open; very long URLs gave an internal error; the paper builder used the
+  system text encoding and failed when its output was on another drive.
+
 ## [0.3.0] - 2026-12-26
 
 ### Changed: numbers you may see differ
 These are corrections. Results saved or recorded with earlier code can differ on a re-run. The stored benchmark, decision and
-evidence results under `benchmarks/results/` (and the figures and `docs/RESULTS.md` built from them) were **not** regenerated.
+evidence results under `benchmarks/results/` (and the figures and `docs/RESULTS.md` built from them) were **not** regenerated in this release (see Unreleased above).
 "Before" means commit `5822d7c`.
 
 | Function | Before | After |

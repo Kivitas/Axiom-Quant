@@ -6,7 +6,7 @@
 
 We specify price-time-priority matching for a limit order book as an executable model, state
 8 invariants, and ask the Z3 solver to prove them by bounded model checking.
-8 of 8 invariants were proved at the headline bound; Z3 produced a counterexample for 8 of 8 mutants, 8 counterexamples replayed concretely, and a derandomised random-testing run caught the mutant in every one of its seeds for 8 of 8 mutants.
+8 of 8 invariants were proved at the headline bound; Z3 produced a counterexample for 8 of 8 mutants, 8 counterexamples replayed concretely, and a derandomised random-testing run caught the mutant in every one of its seeds for 7 of 8 mutants.
 A Rust matching engine is then tested for conformance against the same specification by differential testing on
 simulated order flow, and its lock-free queues are model-checked with loom on small models.
 Every differential run produced output identical to the reference, and every engine mutant was caught.
@@ -27,22 +27,22 @@ The model keeps both sides of the book as price levels holding first-in first-ou
 may be a limit order (good-till-cancel or immediate-or-cancel), a market order or a cancel. The invariants are listed in
 Table 1. The headline check unrolls the specification for 3 events
 on a book with 4 price levels and quantities up to 3; the solver
-used was Z3 version 5.4.1, and the whole headline check took
-3.4 seconds over 809 term-graph nodes.
+used was Z3 version 5.5.0, and the whole headline check took
+2.7 seconds over 809 term-graph nodes.
 
 
 **Table 1.** Invariants checked by Z3 at the headline bound (bounded model checking, unrolling the specification).
 
 | id | statement | Z3 verdict | seconds |
 |---|---|---|---|
-| I0 | well-formed: distinct sequence numbers, seq < nxt, prices/quantities in bounds | proved | 0.47 |
-| I1 | book not crossed (best bid < best ask) | proved | 0.34 |
-| I2 | quantity conservation (incoming = fills + rested + cancelled; book total moves by exactly fills/rested/cancelled) | proved | 0.99 |
-| I3 | every fill is at the resting order's price and within the incoming limit | proved | 0.31 |
-| I4 | price priority (no fill at a worse price while a better resting price had quantity left) | proved | 0.38 |
-| I5 | time priority (no fill while an older order at the same price had quantity left) | proved | 0.34 |
-| I6 | no negative quantities; fills > 0 and <= both orders' remaining quantity | proved | 0.31 |
-| I7 | IOC / market orders never rest | proved | 0.25 |
+| I0 | well-formed: distinct sequence numbers, seq < nxt, prices/quantities in bounds | proved | 0.29 |
+| I1 | book not crossed (best bid < best ask) | proved | 0.29 |
+| I2 | quantity conservation (incoming = fills + rested + cancelled; book total moves by exactly fills/rested/cancelled) | proved | 0.79 |
+| I3 | every fill is at the resting order's price and within the incoming limit | proved | 0.26 |
+| I4 | price priority (no fill at a worse price while a better resting price had quantity left) | proved | 0.30 |
+| I5 | time priority (no fill while an older order at the same price had quantity left) | proved | 0.28 |
+| I6 | no negative quantities; fills > 0 and <= both orders' remaining quantity | proved | 0.26 |
+| I7 | IOC / market orders never rest | proved | 0.19 |
 
 *Verdicts are read from the record; a verdict other than proved would appear here unchanged.*
 
@@ -50,7 +50,7 @@ used was Z3 version 5.4.1, and the whole headline check took
 
 ![Figure 1](../../../docs/figures/lob_formal_proved_table.png)
 
-**Figure 1.** Z3 verdict per invariant and bound, as plotted from the proof record. *Source: record p6lob_proofs, run 1a0f238dc53c, code 2027dab68c; simulated data; figure file lob_formal_proved_table.png carries its own provenance footer.*
+**Figure 1.** Z3 verdict per invariant and bound, as plotted from the proof record. *Source: record p6lob_proofs, run 1a0f238dc53c, code 4785668c45; simulated data; figure file lob_formal_proved_table.png carries its own provenance footer.*
 
 
 **Arithmetic encodings.**  Quantity conservation was also checked with machine integers because overflow is a
@@ -62,13 +62,13 @@ on it, and an entry reading `unknown` means the solver gave up, not that the pro
 
 | property | encoding | precondition | verdict | seconds |
 |---|---|---|---|---|
-| U32_CONS | integer, quantities in [0,2^32-1] (exact; no-underflow argument) | False | proved | 0.51 |
-| U32_DEPTH | integer, quantities in [0,2^32-1] with mod 2^32 | False | counterexample | 2.9 |
-| U32_DEPTH | integer, quantities in [0,2^32-1] with mod 2^32 | True | proved | 3.3 |
-| BV_DEPTH | bit-vector, 32-bit quantities, free (non-deterministic) maker selection | False | counterexample | 2.4 |
-| BV_CONS | bit-vector, 2-bit quantities, free (non-deterministic) maker selection | False | proved | 0.87 |
+| U32_CONS | integer, quantities in [0,2^32-1] (exact; no-underflow argument) | False | proved | 1.0 |
+| U32_DEPTH | integer, quantities in [0,2^32-1] with mod 2^32 | False | counterexample | 1.6 |
+| U32_DEPTH | integer, quantities in [0,2^32-1] with mod 2^32 | True | proved | 2.8 |
+| BV_DEPTH | bit-vector, 32-bit quantities, free (non-deterministic) maker selection | False | counterexample | 1.0 |
+| BV_CONS | bit-vector, 2-bit quantities, free (non-deterministic) maker selection | False | proved | 0.90 |
 | BV_CONS | bit-vector, 3-bit quantities, free (non-deterministic) maker selection | False | proved | 15 |
-| BV_DEPTH | bit-vector, 8-bit quantities, free (non-deterministic) maker selection | True | proved | 11 |
+| BV_DEPTH | bit-vector, 8-bit quantities, free (non-deterministic) maker selection | True | proved | 14 |
 | BV_CONS | bit-vector, 8-bit quantities, free (non-deterministic) maker selection | False | unknown | 45 |
 
 
@@ -89,21 +89,22 @@ by the same random-testing procedure as a control: it was flagged as buggy in
 | locked_book_allowed | counterexample | ['I1'] | True | 5 of 5 |
 | ioc_remainder_rests | counterexample | ['I7'] | True | 5 of 5 |
 | double_count_fill | counterexample | ['I2'] | True | 5 of 5 |
-| skip_price_priority | counterexample | ['I4'] | True | 5 of 5 |
-| partial_off_by_one | counterexample | ['I2', 'I6'] | True | 5 of 5 |
+| skip_price_priority | counterexample | ['I4'] | True | 4 of 5 |
+| partial_off_by_one | counterexample | ['I2'] | True | 5 of 5 |
 | ignore_limit | counterexample | ['I3'] | True | 5 of 5 |
 
 
 Z3 returned a counterexample for every mutant, and the counterexample was replayed concretely in
 8 of 8 cases.
-Random testing with the same fixed budget also caught every mutant in every seed, so on this small set it was not weaker than
-the solver; the solver's advantage is a guarantee at the bound rather than extra bug-finding power here.
+Random testing with a fixed budget caught a mutant in 39 of
+40 mutant–seed pairs, while the solver caught every mutant it is
+credited with above. The count depends on the seeds and the library version; the solver's result at the bound does not.
 The set of mutants was chosen by the implementer and is small; it is a sanity check, not a coverage measure.
 
 
 ![Figure 2](../../../docs/figures/lob_formal_mutation_results.png)
 
-**Figure 2.** Specification mutants: Z3 counterexamples versus a derandomised random-testing baseline. *Source: record p6lob_mutants, run fdaa730edafb, code 2027dab68c; simulated data; figure file lob_formal_mutation_results.png carries its own provenance footer.*
+**Figure 2.** Specification mutants: Z3 counterexamples versus a derandomised random-testing baseline. *Source: record p6lob_mutants, run fdaa730edafb, code 4785668c45; simulated data; figure file lob_formal_mutation_results.png carries its own provenance footer.*
 
 
 ## Conformance of the Rust engine
@@ -209,8 +210,8 @@ limitations above say exactly how modest.
 | lob_engine_mutants | 3f352c2df7f8 | aa697eba2f | synthetic | 12345 |
 | lob_engine_perf | 25e087b03fe0 | aa697eba2f | synthetic | 12345 |
 | lob_engine_verification | f93086e35be2 | aa697eba2f | synthetic | 12345 |
-| p6lob_mutants | fdaa730edafb | 2027dab68c | synthetic | 0 |
-| p6lob_proofs | 1a0f238dc53c | 2027dab68c | synthetic | 0 |
+| p6lob_mutants | fdaa730edafb | 4785668c45 | synthetic | 0 |
+| p6lob_proofs | 1a0f238dc53c | 4785668c45 | synthetic | 0 |
 
 
 ## References

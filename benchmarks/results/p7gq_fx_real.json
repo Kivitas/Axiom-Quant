@@ -1,5 +1,5 @@
 {
-  "code_version": "2027dab68c99ea383f2c34d4781b3191361d24aa",
+  "code_version": "4785668c45ab301413c2da38cca9ee70f7659561",
   "config": {
     "alignment": "inner join on calendar date; NaN observations dropped (never filled)",
     "ecb_url": "https://data-api.ecb.europa.eu/service/data/EXR/D.USD+JPY+GBP+CHF+CAD.EUR.SP00.A?format=csvdata&startPeriod=1999-01-01&endPeriod=2026-11-13",
@@ -14,10 +14,10 @@
     "quick": false,
     "window": "1999-01-04 .. 2026-11-13 (ECB window; FRED legs to 2026-11-13/20)"
   },
-  "created_utc": "2026-11-25T13:34:48+00:00",
+  "created_utc": "2026-12-26T08:44:34+00:00",
   "environment": {
     "numpy": "2.5.5",
-    "platform": "Linux-6.18.44-fc-v880-x86_64-with-glibc2.39",
+    "platform": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
     "python": "3.13.18",
     "scipy": "1.18.1"
   },

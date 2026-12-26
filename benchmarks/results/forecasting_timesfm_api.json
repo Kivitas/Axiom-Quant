@@ -1,5 +1,5 @@
 {
-  "code_version": "aa3ae5f32faa6fcc7ba8a0cbba768321dbea7665",
+  "code_version": "3dfa36b00c0b544060e359c405b44c772005898e",
   "config": {
     "cpu_count": 4,
     "fine_tuning": "NOT attempted: every TimesFM result here is zero-shot",
@@ -8,86 +8,86 @@
     "real_api": "from timesfm3 import TimesFM3Forecaster; TimesFM3Forecaster.from_pretrained(repo, device='cpu').predict_batch(contexts, horizon, return_quantiles=True, past_only_covariates=, past_future_covariates=) -> generator of ForecastOutput(forecast=median (H,), quantiles (H,9))",
     "repo": "google/timesfm-3.0-pytorch",
     "timesfm_version": "3.0.2 (pip)",
-    "torch": "2.15.0+cpu",
+    "torch": "2.10.0+cpu",
     "torch_threads": 1,
-    "weights_snapshot": "43046b85ec22d584a13f8098c2ed39c889e129c2"
+    "weights_snapshot": "297aa8f81ab7e152fa70c00de64e2da596d50572"
   },
-  "created_utc": "2026-11-23T17:02:25+00:00",
+  "created_utc": "2026-12-26T09:21:32+00:00",
   "environment": {
     "numpy": "2.5.5",
-    "platform": "Linux-6.18.44-fc-v726-x86_64-with-glibc2.39",
+    "platform": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
     "python": "3.13.18",
     "scipy": "1.18.1"
   },
   "metrics": {
     "speed": {
-      "load_seconds": 74.72150262500008,
-      "loadavg_1min": 1.15673828125,
+      "load_seconds": 2.2364572349997616,
+      "loadavg_1min": 4.20654296875,
       "rows": [
         {
           "batch": 1,
           "context": 128,
           "horizon": 12,
-          "seconds": 0.3870755140000597,
-          "seconds_per_series": 0.3870755140000597
+          "seconds": 0.3498397010002918,
+          "seconds_per_series": 0.3498397010002918
         },
         {
           "batch": 1,
           "context": 360,
           "horizon": 12,
-          "seconds": 0.5269235549999962,
-          "seconds_per_series": 0.5269235549999962
+          "seconds": 0.5268086969999786,
+          "seconds_per_series": 0.5268086969999786
         },
         {
           "batch": 1,
           "context": 512,
           "horizon": 12,
-          "seconds": 0.4539684505000423,
-          "seconds_per_series": 0.4539684505000423
+          "seconds": 0.42769020449986783,
+          "seconds_per_series": 0.42769020449986783
         },
         {
           "batch": 1,
           "context": 512,
           "horizon": 60,
-          "seconds": 0.460134263499981,
-          "seconds_per_series": 0.460134263499981
+          "seconds": 0.43014525650005453,
+          "seconds_per_series": 0.43014525650005453
         },
         {
           "batch": 8,
           "context": 512,
           "horizon": 12,
-          "seconds": 1.1625572469999383,
-          "seconds_per_series": 0.1453196558749923
+          "seconds": 1.0343810194999605,
+          "seconds_per_series": 0.12929762743749507
         },
         {
           "batch": 1,
           "context": 2048,
           "horizon": 12,
-          "seconds": 0.7403293960000497,
-          "seconds_per_series": 0.7403293960000497
+          "seconds": 0.6371853625000767,
+          "seconds_per_series": 0.6371853625000767
         },
         {
           "batch": 1,
           "context": 15360,
           "horizon": 12,
-          "seconds": 3.722813835000011,
-          "seconds_per_series": 3.722813835000011
+          "seconds": 3.6041763404996345,
+          "seconds_per_series": 3.6041763404996345
         }
       ],
       "thread_scaling": [
         {
-          "loadavg_1min": 1.14404296875,
-          "seconds_batch8": 0.948123305000081,
+          "loadavg_1min": 4.10986328125,
+          "seconds_batch8": 0.9234768819997043,
           "threads": 1
         },
         {
-          "loadavg_1min": 1.14404296875,
-          "seconds_batch8": 0.6661089740000534,
+          "loadavg_1min": 4.10986328125,
+          "seconds_batch8": 0.5734135290003906,
           "threads": 2
         },
         {
-          "loadavg_1min": 1.14404296875,
-          "seconds_batch8": 0.4405550789999779,
+          "loadavg_1min": 4.6474609375,
+          "seconds_batch8": 15.731522052999935,
           "threads": 4
         }
       ],
@@ -124,5 +124,5 @@
     "source": "random-walk inputs to TimesFM 3.0",
     "synthetic": true
   },
-  "run_id": "969faea6c4ba"
+  "run_id": "4fadda0b8824"
 }

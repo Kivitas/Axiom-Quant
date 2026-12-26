@@ -1,5 +1,5 @@
 {
-  "code_version": "2027dab68c99ea383f2c34d4781b3191361d24aa",
+  "code_version": "4785668c45ab301413c2da38cca9ee70f7659561",
   "config": {
     "P": 4,
     "QMAX": 3,
@@ -16,10 +16,10 @@
     "k": 3,
     "quick": false
   },
-  "created_utc": "2026-11-25T13:27:15+00:00",
+  "created_utc": "2026-12-26T08:44:26+00:00",
   "environment": {
     "numpy": "2.5.5",
-    "platform": "Linux-6.18.44-fc-v880-x86_64-with-glibc2.39",
+    "platform": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
     "python": "3.13.18",
     "scipy": "1.18.1"
   },
@@ -57,15 +57,8 @@
         "events": [
           [
             "limit",
-            "S",
-            1,
-            1,
-            "GTC"
-          ],
-          [
-            "limit",
             "B",
-            2,
+            4,
             3,
             "GTC"
           ],
@@ -73,8 +66,15 @@
             "limit",
             "S",
             1,
-            1,
+            2,
             "IOC"
+          ],
+          [
+            "limit",
+            "S",
+            4,
+            2,
+            "GTC"
           ]
         ],
         "hypothesis": {
@@ -84,22 +84,22 @@
           "runs": [
             {
               "caught": true,
-              "examples_run": 55,
+              "examples_run": 76,
               "seed": 11
             },
             {
               "caught": true,
-              "examples_run": 102,
+              "examples_run": 45,
               "seed": 22
             },
             {
               "caught": true,
-              "examples_run": 61,
+              "examples_run": 44,
               "seed": 33
             },
             {
               "caught": true,
-              "examples_run": 61,
+              "examples_run": 81,
               "seed": 44
             },
             {
@@ -123,31 +123,42 @@
         "one_step_example": {
           "event": [
             "limit",
-            "B",
-            4,
+            "S",
+            2,
             3,
-            "GTC"
+            "IOC"
           ],
           "pre": {
             "asks": [
               [
-                1,
                 4,
+                0,
                 1
               ],
               [
+                4,
+                1,
+                2
+              ]
+            ],
+            "bids": [
+              [
+                1,
                 2,
-                2,
+                3
+              ],
+              [
+                1,
+                3,
                 1
               ],
               [
                 3,
-                1,
+                4,
                 1
               ]
             ],
-            "bids": [],
-            "nxt": 7
+            "nxt": 6
           },
           "property": "I3",
           "replay_violated": [
@@ -165,21 +176,21 @@
             "cancelled": 0,
             "event": [
               "limit",
-              "S",
-              1,
-              1,
+              "B",
+              4,
+              3,
               "GTC"
             ],
             "fills": [],
             "post": {
-              "asks": [
+              "asks": [],
+              "bids": [
                 [
-                  1,
+                  4,
                   0,
-                  1
+                  3
                 ]
               ],
-              "bids": [],
               "nxt": 1
             },
             "pre": {
@@ -187,48 +198,48 @@
               "bids": [],
               "nxt": 0
             },
-            "rested": 1,
+            "rested": 3,
             "violated": []
           },
           {
             "cancelled": 0,
             "event": [
               "limit",
-              "B",
+              "S",
+              1,
               2,
-              3,
-              "GTC"
+              "IOC"
             ],
             "fills": [
               [
                 0,
-                2,
-                1
+                1,
+                2
               ]
             ],
             "post": {
               "asks": [],
               "bids": [
                 [
-                  2,
-                  1,
-                  2
+                  4,
+                  0,
+                  1
                 ]
               ],
               "nxt": 2
             },
             "pre": {
-              "asks": [
+              "asks": [],
+              "bids": [
                 [
-                  1,
+                  4,
                   0,
-                  1
+                  3
                 ]
               ],
-              "bids": [],
               "nxt": 1
             },
-            "rested": 2,
+            "rested": 0,
             "violated": [
               "I3",
               "I4"
@@ -239,49 +250,46 @@
             "event": [
               "limit",
               "S",
-              1,
-              1,
-              "IOC"
+              4,
+              2,
+              "GTC"
             ],
             "fills": [
               [
-                1,
-                1,
+                0,
+                4,
                 1
               ]
             ],
             "post": {
-              "asks": [],
-              "bids": [
+              "asks": [
                 [
+                  4,
                   2,
-                  1,
                   1
                 ]
               ],
+              "bids": [],
               "nxt": 3
             },
             "pre": {
               "asks": [],
               "bids": [
                 [
-                  2,
-                  1,
-                  2
+                  4,
+                  0,
+                  1
                 ]
               ],
               "nxt": 2
             },
-            "rested": 0,
-            "violated": [
-              "I3",
-              "I4"
-            ]
+            "rested": 1,
+            "violated": []
           }
         ],
         "z3_caught": true,
         "z3_result": "counterexample",
-        "z3_seconds": 0.2983068630001071,
+        "z3_seconds": 0.28679264099991997,
         "z3_violated": [
           "I3",
           "I4"
@@ -292,14 +300,7 @@
         "events": [
           [
             "limit",
-            "B",
-            1,
-            1,
-            "GTC"
-          ],
-          [
-            "limit",
-            "B",
+            "S",
             1,
             1,
             "GTC"
@@ -308,8 +309,13 @@
             "limit",
             "S",
             1,
-            3,
-            "IOC"
+            2,
+            "GTC"
+          ],
+          [
+            "market",
+            "B",
+            2
           ]
         ],
         "hypothesis": {
@@ -324,12 +330,12 @@
             },
             {
               "caught": true,
-              "examples_run": 118,
+              "examples_run": 106,
               "seed": 22
             },
             {
               "caught": true,
-              "examples_run": 105,
+              "examples_run": 67,
               "seed": 33
             },
             {
@@ -339,7 +345,7 @@
             },
             {
               "caught": true,
-              "examples_run": 116,
+              "examples_run": 49,
               "seed": 55
             }
           ]
@@ -357,36 +363,48 @@
         },
         "one_step_example": {
           "event": [
-            "market",
+            "limit",
             "S",
-            3
+            2,
+            3,
+            "GTC"
           ],
           "pre": {
             "asks": [
               [
                 4,
                 3,
-                2
+                3
+              ],
+              [
+                4,
+                5,
+                3
+              ],
+              [
+                4,
+                6,
+                3
               ]
             ],
             "bids": [
               [
                 1,
-                0,
-                1
+                1,
+                2
               ],
               [
-                1,
-                1,
-                1
+                3,
+                2,
+                2
               ],
               [
-                2,
-                2,
-                1
+                3,
+                4,
+                2
               ]
             ],
-            "nxt": 5
+            "nxt": 7
           },
           "property": "I5",
           "replay_violated": [
@@ -402,21 +420,21 @@
             "cancelled": 0,
             "event": [
               "limit",
-              "B",
+              "S",
               1,
               1,
               "GTC"
             ],
             "fills": [],
             "post": {
-              "asks": [],
-              "bids": [
+              "asks": [
                 [
                   1,
                   0,
                   1
                 ]
               ],
+              "bids": [],
               "nxt": 1
             },
             "pre": {
@@ -431,15 +449,14 @@
             "cancelled": 0,
             "event": [
               "limit",
-              "B",
+              "S",
               1,
-              1,
+              2,
               "GTC"
             ],
             "fills": [],
             "post": {
-              "asks": [],
-              "bids": [
+              "asks": [
                 [
                   1,
                   0,
@@ -448,54 +465,53 @@
                 [
                   1,
                   1,
-                  1
+                  2
                 ]
               ],
+              "bids": [],
               "nxt": 2
             },
             "pre": {
-              "asks": [],
-              "bids": [
+              "asks": [
                 [
                   1,
                   0,
                   1
                 ]
               ],
+              "bids": [],
               "nxt": 1
             },
-            "rested": 1,
+            "rested": 2,
             "violated": []
           },
           {
-            "cancelled": 1,
+            "cancelled": 0,
             "event": [
-              "limit",
-              "S",
-              1,
-              3,
-              "IOC"
+              "market",
+              "B",
+              2
             ],
             "fills": [
               [
                 1,
                 1,
-                1
-              ],
-              [
-                0,
-                1,
-                1
+                2
               ]
             ],
             "post": {
-              "asks": [],
+              "asks": [
+                [
+                  1,
+                  0,
+                  1
+                ]
+              ],
               "bids": [],
               "nxt": 3
             },
             "pre": {
-              "asks": [],
-              "bids": [
+              "asks": [
                 [
                   1,
                   0,
@@ -504,9 +520,10 @@
                 [
                   1,
                   1,
-                  1
+                  2
                 ]
               ],
+              "bids": [],
               "nxt": 2
             },
             "rested": 0,
@@ -517,7 +534,7 @@
         ],
         "z3_caught": true,
         "z3_result": "counterexample",
-        "z3_seconds": 0.4506810899999891,
+        "z3_seconds": 0.2799218060004023,
         "z3_violated": [
           "I5"
         ]
@@ -526,24 +543,22 @@
         "correct_spec_clean": true,
         "events": [
           [
-            "limit",
+            "market",
             "S",
+            3
+          ],
+          [
+            "limit",
+            "B",
+            4,
             3,
-            1,
             "GTC"
           ],
           [
             "limit",
             "S",
             4,
-            2,
-            "GTC"
-          ],
-          [
-            "limit",
-            "B",
-            3,
-            2,
+            1,
             "GTC"
           ]
         ],
@@ -554,27 +569,27 @@
           "runs": [
             {
               "caught": true,
-              "examples_run": 35,
+              "examples_run": 93,
               "seed": 11
             },
             {
               "caught": true,
-              "examples_run": 152,
+              "examples_run": 44,
               "seed": 22
             },
             {
               "caught": true,
-              "examples_run": 62,
+              "examples_run": 189,
               "seed": 33
             },
             {
               "caught": true,
-              "examples_run": 86,
+              "examples_run": 46,
               "seed": 44
             },
             {
               "caught": true,
-              "examples_run": 91,
+              "examples_run": 52,
               "seed": 55
             }
           ]
@@ -594,8 +609,8 @@
           "event": [
             "limit",
             "S",
-            2,
-            2,
+            1,
+            3,
             "GTC"
           ],
           "pre": {
@@ -603,10 +618,20 @@
               [
                 3,
                 0,
+                2
+              ],
+              [
+                4,
+                5,
                 1
               ]
             ],
             "bids": [
+              [
+                1,
+                4,
+                2
+              ],
               [
                 2,
                 1,
@@ -616,14 +641,9 @@
                 2,
                 2,
                 1
-              ],
-              [
-                2,
-                3,
-                3
               ]
             ],
-            "nxt": 4
+            "nxt": 7
           },
           "property": "I1",
           "replay_violated": [
@@ -636,23 +656,15 @@
         ],
         "trace": [
           {
-            "cancelled": 0,
+            "cancelled": 3,
             "event": [
-              "limit",
+              "market",
               "S",
-              3,
-              1,
-              "GTC"
+              3
             ],
             "fills": [],
             "post": {
-              "asks": [
-                [
-                  3,
-                  0,
-                  1
-                ]
-              ],
+              "asks": [],
               "bids": [],
               "nxt": 1
             },
@@ -661,7 +673,36 @@
               "bids": [],
               "nxt": 0
             },
-            "rested": 1,
+            "rested": 0,
+            "violated": []
+          },
+          {
+            "cancelled": 0,
+            "event": [
+              "limit",
+              "B",
+              4,
+              3,
+              "GTC"
+            ],
+            "fills": [],
+            "post": {
+              "asks": [],
+              "bids": [
+                [
+                  4,
+                  1,
+                  3
+                ]
+              ],
+              "nxt": 2
+            },
+            "pre": {
+              "asks": [],
+              "bids": [],
+              "nxt": 1
+            },
+            "rested": 3,
             "violated": []
           },
           {
@@ -670,89 +711,39 @@
               "limit",
               "S",
               4,
-              2,
+              1,
               "GTC"
             ],
             "fills": [],
             "post": {
               "asks": [
                 [
-                  3,
-                  0,
-                  1
-                ],
-                [
                   4,
-                  1,
-                  2
-                ]
-              ],
-              "bids": [],
-              "nxt": 2
-            },
-            "pre": {
-              "asks": [
-                [
-                  3,
-                  0,
+                  2,
                   1
-                ]
-              ],
-              "bids": [],
-              "nxt": 1
-            },
-            "rested": 2,
-            "violated": []
-          },
-          {
-            "cancelled": 0,
-            "event": [
-              "limit",
-              "B",
-              3,
-              2,
-              "GTC"
-            ],
-            "fills": [],
-            "post": {
-              "asks": [
-                [
-                  3,
-                  0,
-                  1
-                ],
-                [
-                  4,
-                  1,
-                  2
                 ]
               ],
               "bids": [
                 [
-                  3,
-                  2,
-                  2
+                  4,
+                  1,
+                  3
                 ]
               ],
               "nxt": 3
             },
             "pre": {
-              "asks": [
-                [
-                  3,
-                  0,
-                  1
-                ],
+              "asks": [],
+              "bids": [
                 [
                   4,
                   1,
-                  2
+                  3
                 ]
               ],
-              "bids": [],
               "nxt": 2
             },
-            "rested": 2,
+            "rested": 1,
             "violated": [
               "I1"
             ]
@@ -760,7 +751,7 @@
         ],
         "z3_caught": true,
         "z3_result": "counterexample",
-        "z3_seconds": 0.3437515100001747,
+        "z3_seconds": 0.2910828039998705,
         "z3_violated": [
           "I1"
         ]
@@ -771,20 +762,23 @@
           [
             "limit",
             "B",
-            1,
-            1,
+            2,
+            2,
             "IOC"
-          ],
-          [
-            "cancel",
-            0
           ],
           [
             "limit",
             "B",
-            1,
+            3,
             1,
             "IOC"
+          ],
+          [
+            "limit",
+            "S",
+            4,
+            3,
+            "GTC"
           ]
         ],
         "hypothesis": {
@@ -809,7 +803,7 @@
             },
             {
               "caught": true,
-              "examples_run": 35,
+              "examples_run": 22,
               "seed": 44
             },
             {
@@ -833,37 +827,37 @@
         "one_step_example": {
           "event": [
             "limit",
-            "B",
-            3,
+            "S",
+            4,
             3,
             "IOC"
           ],
           "pre": {
             "asks": [
               [
-                4,
-                0,
-                2
+                3,
+                3,
+                1
               ],
               [
                 4,
-                3,
-                1
+                4,
+                3
               ]
             ],
             "bids": [
               [
-                1,
-                1,
-                1
+                2,
+                0,
+                2
               ],
               [
                 2,
-                2,
-                2
+                1,
+                1
               ]
             ],
-            "nxt": 4
+            "nxt": 5
           },
           "property": "I7",
           "replay_violated": [
@@ -880,8 +874,8 @@
             "event": [
               "limit",
               "B",
-              1,
-              1,
+              2,
+              2,
               "IOC"
             ],
             "fills": [],
@@ -889,9 +883,9 @@
               "asks": [],
               "bids": [
                 [
-                  1,
+                  2,
                   0,
-                  1
+                  2
                 ]
               ],
               "nxt": 1
@@ -901,43 +895,17 @@
               "bids": [],
               "nxt": 0
             },
-            "rested": 1,
+            "rested": 2,
             "violated": [
               "I7"
             ]
-          },
-          {
-            "cancelled": 1,
-            "event": [
-              "cancel",
-              0
-            ],
-            "fills": [],
-            "post": {
-              "asks": [],
-              "bids": [],
-              "nxt": 2
-            },
-            "pre": {
-              "asks": [],
-              "bids": [
-                [
-                  1,
-                  0,
-                  1
-                ]
-              ],
-              "nxt": 1
-            },
-            "rested": 0,
-            "violated": []
           },
           {
             "cancelled": 0,
             "event": [
               "limit",
               "B",
-              1,
+              3,
               1,
               "IOC"
             ],
@@ -946,8 +914,61 @@
               "asks": [],
               "bids": [
                 [
-                  1,
                   2,
+                  0,
+                  2
+                ],
+                [
+                  3,
+                  1,
+                  1
+                ]
+              ],
+              "nxt": 2
+            },
+            "pre": {
+              "asks": [],
+              "bids": [
+                [
+                  2,
+                  0,
+                  2
+                ]
+              ],
+              "nxt": 1
+            },
+            "rested": 1,
+            "violated": [
+              "I7"
+            ]
+          },
+          {
+            "cancelled": 0,
+            "event": [
+              "limit",
+              "S",
+              4,
+              3,
+              "GTC"
+            ],
+            "fills": [],
+            "post": {
+              "asks": [
+                [
+                  4,
+                  2,
+                  3
+                ]
+              ],
+              "bids": [
+                [
+                  2,
+                  0,
+                  2
+                ],
+                [
+                  3,
+                  1,
                   1
                 ]
               ],
@@ -955,18 +976,27 @@
             },
             "pre": {
               "asks": [],
-              "bids": [],
+              "bids": [
+                [
+                  2,
+                  0,
+                  2
+                ],
+                [
+                  3,
+                  1,
+                  1
+                ]
+              ],
               "nxt": 2
             },
-            "rested": 1,
-            "violated": [
-              "I7"
-            ]
+            "rested": 3,
+            "violated": []
           }
         ],
         "z3_caught": true,
         "z3_result": "counterexample",
-        "z3_seconds": 0.3432002319998446,
+        "z3_seconds": 0.1909913639997285,
         "z3_violated": [
           "I7"
         ]
@@ -977,23 +1007,18 @@
           [
             "limit",
             "S",
-            3,
+            2,
             1,
             "GTC"
           ],
           [
-            "limit",
+            "market",
             "B",
-            4,
-            3,
-            "IOC"
+            2
           ],
           [
-            "limit",
-            "B",
-            2,
-            3,
-            "GTC"
+            "cancel",
+            0
           ]
         ],
         "hypothesis": {
@@ -1003,12 +1028,12 @@
           "runs": [
             {
               "caught": true,
-              "examples_run": 35,
+              "examples_run": 52,
               "seed": 11
             },
             {
               "caught": true,
-              "examples_run": 48,
+              "examples_run": 55,
               "seed": 22
             },
             {
@@ -1018,12 +1043,12 @@
             },
             {
               "caught": true,
-              "examples_run": 72,
+              "examples_run": 25,
               "seed": 44
             },
             {
               "caught": true,
-              "examples_run": 68,
+              "examples_run": 38,
               "seed": 55
             }
           ]
@@ -1041,48 +1066,30 @@
         },
         "one_step_example": {
           "event": [
-            "limit",
-            "B",
-            3,
-            3,
-            "GTC"
+            "market",
+            "S",
+            3
           ],
           "pre": {
-            "asks": [
-              [
-                3,
-                2,
-                1
-              ],
-              [
-                3,
-                4,
-                2
-              ],
-              [
-                4,
-                1,
-                2
-              ]
-            ],
+            "asks": [],
             "bids": [
               [
                 1,
-                5,
-                1
+                1,
+                2
               ],
               [
                 2,
                 0,
-                3
+                1
               ],
               [
-                2,
+                3,
                 3,
                 1
               ]
             ],
-            "nxt": 6
+            "nxt": 5
           },
           "property": "I2",
           "replay_violated": [
@@ -1099,7 +1106,7 @@
             "event": [
               "limit",
               "S",
-              3,
+              2,
               1,
               "GTC"
             ],
@@ -1107,7 +1114,7 @@
             "post": {
               "asks": [
                 [
-                  3,
+                  2,
                   0,
                   1
                 ]
@@ -1124,18 +1131,16 @@
             "violated": []
           },
           {
-            "cancelled": 1,
+            "cancelled": 0,
             "event": [
-              "limit",
+              "market",
               "B",
-              4,
-              3,
-              "IOC"
+              2
             ],
             "fills": [
               [
                 0,
-                3,
+                2,
                 1
               ]
             ],
@@ -1147,7 +1152,7 @@
             "pre": {
               "asks": [
                 [
-                  3,
+                  2,
                   0,
                   1
                 ]
@@ -1163,22 +1168,13 @@
           {
             "cancelled": 0,
             "event": [
-              "limit",
-              "B",
-              2,
-              3,
-              "GTC"
+              "cancel",
+              0
             ],
             "fills": [],
             "post": {
               "asks": [],
-              "bids": [
-                [
-                  2,
-                  2,
-                  3
-                ]
-              ],
+              "bids": [],
               "nxt": 3
             },
             "pre": {
@@ -1186,13 +1182,13 @@
               "bids": [],
               "nxt": 2
             },
-            "rested": 3,
+            "rested": 0,
             "violated": []
           }
         ],
         "z3_caught": true,
         "z3_result": "counterexample",
-        "z3_seconds": 0.3442288130001998,
+        "z3_seconds": 0.2285478769999827,
         "z3_violated": [
           "I2"
         ]
@@ -1204,50 +1200,52 @@
             "limit",
             "S",
             2,
-            1,
+            3,
             "GTC"
           ],
           [
             "limit",
             "S",
             1,
-            3,
+            2,
             "GTC"
           ],
           [
-            "market",
+            "limit",
             "B",
-            2
+            2,
+            2,
+            "IOC"
           ]
         ],
         "hypothesis": {
           "budget": 400,
-          "n_caught": 5,
+          "n_caught": 4,
           "n_seeds": 5,
           "runs": [
             {
               "caught": true,
-              "examples_run": 90,
+              "examples_run": 100,
               "seed": 11
             },
             {
               "caught": true,
-              "examples_run": 135,
+              "examples_run": 141,
               "seed": 22
             },
             {
-              "caught": true,
-              "examples_run": 105,
+              "caught": false,
+              "examples_run": 400,
               "seed": 33
             },
             {
               "caught": true,
-              "examples_run": 148,
+              "examples_run": 45,
               "seed": 44
             },
             {
               "caught": true,
-              "examples_run": 123,
+              "examples_run": 138,
               "seed": 55
             }
           ]
@@ -1268,45 +1266,29 @@
             "limit",
             "S",
             2,
-            2,
+            3,
             "IOC"
           ],
           "pre": {
-            "asks": [
-              [
-                4,
-                2,
-                3
-              ],
-              [
-                4,
-                3,
-                1
-              ],
-              [
-                4,
-                5,
-                3
-              ]
-            ],
+            "asks": [],
             "bids": [
               [
                 1,
-                4,
+                3,
                 1
-              ],
-              [
-                2,
-                0,
-                3
               ],
               [
                 3,
                 1,
                 1
+              ],
+              [
+                4,
+                2,
+                3
               ]
             ],
-            "nxt": 6
+            "nxt": 7
           },
           "property": "I4",
           "replay_violated": [
@@ -1324,7 +1306,7 @@
               "limit",
               "S",
               2,
-              1,
+              3,
               "GTC"
             ],
             "fills": [],
@@ -1333,7 +1315,7 @@
                 [
                   2,
                   0,
-                  1
+                  3
                 ]
               ],
               "bids": [],
@@ -1344,7 +1326,7 @@
               "bids": [],
               "nxt": 0
             },
-            "rested": 1,
+            "rested": 3,
             "violated": []
           },
           {
@@ -1353,7 +1335,7 @@
               "limit",
               "S",
               1,
-              3,
+              2,
               "GTC"
             ],
             "fills": [],
@@ -1362,12 +1344,12 @@
                 [
                   1,
                   1,
-                  3
+                  2
                 ],
                 [
                   2,
                   0,
-                  1
+                  3
                 ]
               ],
               "bids": [],
@@ -1378,32 +1360,29 @@
                 [
                   2,
                   0,
-                  1
+                  3
                 ]
               ],
               "bids": [],
               "nxt": 1
             },
-            "rested": 3,
+            "rested": 2,
             "violated": []
           },
           {
             "cancelled": 0,
             "event": [
-              "market",
+              "limit",
               "B",
-              2
+              2,
+              2,
+              "IOC"
             ],
             "fills": [
               [
                 0,
                 2,
-                1
-              ],
-              [
-                1,
-                1,
-                1
+                2
               ]
             ],
             "post": {
@@ -1412,6 +1391,11 @@
                   1,
                   1,
                   2
+                ],
+                [
+                  2,
+                  0,
+                  1
                 ]
               ],
               "bids": [],
@@ -1422,12 +1406,12 @@
                 [
                   1,
                   1,
-                  3
+                  2
                 ],
                 [
                   2,
                   0,
-                  1
+                  3
                 ]
               ],
               "bids": [],
@@ -1441,7 +1425,7 @@
         ],
         "z3_caught": true,
         "z3_result": "counterexample",
-        "z3_seconds": 0.4108611379999729,
+        "z3_seconds": 0.3400350219999382,
         "z3_violated": [
           "I4"
         ]
@@ -1452,19 +1436,22 @@
           [
             "limit",
             "B",
-            2,
             1,
+            3,
             "GTC"
-          ],
-          [
-            "cancel",
-            1
           ],
           [
             "limit",
             "S",
             1,
-            3,
+            2,
+            "GTC"
+          ],
+          [
+            "limit",
+            "B",
+            1,
+            1,
             "GTC"
           ]
         ],
@@ -1514,27 +1501,22 @@
         "one_step_example": {
           "event": [
             "limit",
-            "B",
-            3,
-            3,
-            "GTC"
+            "S",
+            2,
+            2,
+            "IOC"
           ],
           "pre": {
             "asks": [
               [
                 3,
-                1,
-                1
-              ],
-              [
-                4,
                 3,
-                1
+                3
               ],
               [
                 4,
-                5,
-                1
+                2,
+                2
               ]
             ],
             "bids": [
@@ -1544,9 +1526,14 @@
                 3
               ],
               [
+                1,
+                1,
+                3
+              ],
+              [
                 2,
-                2,
-                2
+                5,
+                1
               ]
             ],
             "nxt": 6
@@ -1559,8 +1546,7 @@
         },
         "replay_confirmed": true,
         "replay_violated": [
-          "I2",
-          "I6"
+          "I2"
         ],
         "trace": [
           {
@@ -1568,8 +1554,8 @@
             "event": [
               "limit",
               "B",
-              2,
               1,
+              3,
               "GTC"
             ],
             "fills": [],
@@ -1577,9 +1563,9 @@
               "asks": [],
               "bids": [
                 [
-                  2,
+                  1,
                   0,
-                  1
+                  3
                 ]
               ],
               "nxt": 1
@@ -1589,39 +1575,7 @@
               "bids": [],
               "nxt": 0
             },
-            "rested": 1,
-            "violated": []
-          },
-          {
-            "cancelled": 0,
-            "event": [
-              "cancel",
-              1
-            ],
-            "fills": [],
-            "post": {
-              "asks": [],
-              "bids": [
-                [
-                  2,
-                  0,
-                  1
-                ]
-              ],
-              "nxt": 2
-            },
-            "pre": {
-              "asks": [],
-              "bids": [
-                [
-                  2,
-                  0,
-                  1
-                ]
-              ],
-              "nxt": 1
-            },
-            "rested": 0,
+            "rested": 3,
             "violated": []
           },
           {
@@ -1630,57 +1584,72 @@
               "limit",
               "S",
               1,
-              3,
+              2,
               "GTC"
             ],
             "fills": [
               [
                 0,
-                2,
-                1
+                1,
+                2
               ]
             ],
             "post": {
-              "asks": [
+              "asks": [],
+              "bids": [],
+              "nxt": 2
+            },
+            "pre": {
+              "asks": [],
+              "bids": [
+                [
+                  1,
+                  0,
+                  3
+                ]
+              ],
+              "nxt": 1
+            },
+            "rested": 0,
+            "violated": [
+              "I2"
+            ]
+          },
+          {
+            "cancelled": 0,
+            "event": [
+              "limit",
+              "B",
+              1,
+              1,
+              "GTC"
+            ],
+            "fills": [],
+            "post": {
+              "asks": [],
+              "bids": [
                 [
                   1,
                   2,
-                  2
-                ]
-              ],
-              "bids": [
-                [
-                  2,
-                  0,
-                  -1
+                  1
                 ]
               ],
               "nxt": 3
             },
             "pre": {
               "asks": [],
-              "bids": [
-                [
-                  2,
-                  0,
-                  1
-                ]
-              ],
+              "bids": [],
               "nxt": 2
             },
-            "rested": 2,
-            "violated": [
-              "I2",
-              "I6"
-            ]
+            "rested": 1,
+            "violated": []
           }
         ],
         "z3_caught": true,
         "z3_result": "counterexample",
-        "z3_seconds": 0.2690674560001298,
+        "z3_seconds": 0.22068630499961728,
         "z3_violated": [
-          "I2",
-          "I6"
+          "I2"
         ]
       },
       {
@@ -1688,23 +1657,23 @@
         "events": [
           [
             "limit",
-            "B",
-            1,
-            1,
-            "GTC"
-          ],
-          [
-            "limit",
-            "B",
-            2,
+            "S",
+            3,
             1,
             "GTC"
           ],
           [
             "limit",
             "S",
-            3,
             2,
+            2,
+            "GTC"
+          ],
+          [
+            "limit",
+            "B",
+            1,
+            3,
             "IOC"
           ]
         ],
@@ -1715,12 +1684,12 @@
           "runs": [
             {
               "caught": true,
-              "examples_run": 90,
+              "examples_run": 52,
               "seed": 11
             },
             {
               "caught": true,
-              "examples_run": 55,
+              "examples_run": 39,
               "seed": 22
             },
             {
@@ -1730,12 +1699,12 @@
             },
             {
               "caught": true,
-              "examples_run": 86,
+              "examples_run": 45,
               "seed": 44
             },
             {
               "caught": true,
-              "examples_run": 67,
+              "examples_run": 49,
               "seed": 55
             }
           ]
@@ -1755,38 +1724,43 @@
           "event": [
             "limit",
             "S",
-            4,
-            1,
-            "GTC"
+            2,
+            2,
+            "IOC"
           ],
           "pre": {
             "asks": [
               [
-                4,
+                2,
                 1,
-                3
+                1
+              ],
+              [
+                3,
+                4,
+                1
               ],
               [
                 4,
                 5,
-                2
+                1
               ]
             ],
             "bids": [
               [
                 1,
                 0,
-                2
-              ],
-              [
-                2,
-                4,
                 3
               ],
               [
+                1,
+                2,
+                1
+              ],
+              [
+                1,
                 3,
-                3,
-                2
+                3
               ]
             ],
             "nxt": 6
@@ -1805,21 +1779,21 @@
             "cancelled": 0,
             "event": [
               "limit",
-              "B",
-              1,
+              "S",
+              3,
               1,
               "GTC"
             ],
             "fills": [],
             "post": {
-              "asks": [],
-              "bids": [
+              "asks": [
                 [
-                  1,
+                  3,
                   0,
                   1
                 ]
               ],
+              "bids": [],
               "nxt": 1
             },
             "pre": {
@@ -1834,60 +1808,60 @@
             "cancelled": 0,
             "event": [
               "limit",
-              "B",
+              "S",
               2,
-              1,
+              2,
               "GTC"
             ],
             "fills": [],
             "post": {
-              "asks": [],
-              "bids": [
-                [
-                  1,
-                  0,
-                  1
-                ],
+              "asks": [
                 [
                   2,
                   1,
-                  1
-                ]
-              ],
-              "nxt": 2
-            },
-            "pre": {
-              "asks": [],
-              "bids": [
+                  2
+                ],
                 [
-                  1,
+                  3,
                   0,
                   1
                 ]
               ],
+              "bids": [],
+              "nxt": 2
+            },
+            "pre": {
+              "asks": [
+                [
+                  3,
+                  0,
+                  1
+                ]
+              ],
+              "bids": [],
               "nxt": 1
             },
-            "rested": 1,
+            "rested": 2,
             "violated": []
           },
           {
             "cancelled": 0,
             "event": [
               "limit",
-              "S",
+              "B",
+              1,
               3,
-              2,
               "IOC"
             ],
             "fills": [
               [
                 1,
                 2,
-                1
+                2
               ],
               [
                 0,
-                1,
+                3,
                 1
               ]
             ],
@@ -1897,19 +1871,19 @@
               "nxt": 3
             },
             "pre": {
-              "asks": [],
-              "bids": [
-                [
-                  1,
-                  0,
-                  1
-                ],
+              "asks": [
                 [
                   2,
                   1,
+                  2
+                ],
+                [
+                  3,
+                  0,
                   1
                 ]
               ],
+              "bids": [],
               "nxt": 2
             },
             "rested": 0,
@@ -1920,13 +1894,13 @@
         ],
         "z3_caught": true,
         "z3_result": "counterexample",
-        "z3_seconds": 0.32181907499989393,
+        "z3_seconds": 0.24477755999987494,
         "z3_violated": [
           "I3"
         ]
       }
     ],
-    "z3_version": "5.4.1"
+    "z3_version": "5.5.0"
   },
   "name": "p6lob_mutants",
   "provenance": {

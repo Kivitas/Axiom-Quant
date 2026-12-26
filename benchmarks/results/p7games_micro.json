@@ -1,12 +1,12 @@
 {
-  "code_version": "2027dab68c99ea383f2c34d4781b3191361d24aa",
+  "code_version": "4785668c45ab301413c2da38cca9ee70f7659561",
   "config": {
     "quick": false
   },
-  "created_utc": "2026-11-25T13:32:20+00:00",
+  "created_utc": "2026-12-26T08:43:02+00:00",
   "environment": {
     "numpy": "2.5.5",
-    "platform": "Linux-6.18.44-fc-v880-x86_64-with-glibc2.39",
+    "platform": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
     "python": "3.13.18",
     "scipy": "1.18.1"
   },
@@ -310,9 +310,9 @@
           0.08933535925722895,
           0.08735122879129599
         ],
-        "mm_profit_on_buys": -0.00773470287018992,
+        "mm_profit_on_buys": -0.007734702870189634,
         "mm_profit_on_buys_se": 0.006068012081301789,
-        "mm_profit_on_sells": 0.019391917453936116,
+        "mm_profit_on_sells": 0.019391917453935884,
         "mm_profit_on_sells_se": 0.006069108422492487,
         "price_increment_mean": -0.0005829500679156177,
         "price_increment_se": 0.0007588814082103675

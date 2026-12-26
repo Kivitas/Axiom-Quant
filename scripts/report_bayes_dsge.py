@@ -142,7 +142,7 @@ def build(fig_dir: pathlib.Path) -> list[str]:
         f"{ban['check_rwm']['max_rel_err_var']:.2f} (exact variances 100 and 19). Neal's funnel (d=10): centered parametrisation gives "
         f"{fun['nuts_centered']['n_div']} divergences ({fun['nuts_centered']['pct_div']:.1f}% of draws), E-BFMI "
         f"{fun['nuts_centered']['ebfmi_min']:.2f}, and var(v) = {fun['nuts_centered']['v_var']:.2f} against the exact 9: the sampler "
-        f"reports the problem (divergences, low E-BFMI) and is biased in the neck. The non-centered version has {fun['nuts']['n_div']} "
+        f"reports the problem through the low E-BFMI (the number of divergences varies a lot between runs) and is biased in the neck. The non-centered version has {fun['nuts']['n_div']} "
         f"divergences, E-BFMI {fun['nuts']['ebfmi_min']:.2f}, var(v) = {fun['nuts']['v_var']:.2f}. "
         f"Fraction of draws with v < -6 (exact 0.0228): centered {fun['nuts_centered']['frac_v_below_-6']:.4f}, non-centered {fun['nuts']['frac_v_below_-6']:.4f}.\n"
     )

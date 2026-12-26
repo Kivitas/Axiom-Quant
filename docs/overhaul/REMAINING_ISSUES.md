@@ -11,13 +11,14 @@ No finding rated critical was reported in any review round. Ordered by what to d
 6. Pin CI actions by SHA.
 
 ## Correctness and evidence
-7. Recorded results not regenerated, including after the 0.3.0 numerical corrections (CHANGELOG); `make data` and
-   `make reproduce` fail from a clean clone.
+7. 36 recorded real-data results still predate the 0.3.0 corrections because six of their input files are no longer published in the
+   pinned form (`docs/BENCHMARK_REGENERATION.md`). Owner decision: pin the current versions and replace those results, or keep them.
+   `make data` and `make reproduce` fail from a clean clone for the same reason.
 8. No market-data provider has been called live; `nasdaqdata`'s key test reports success without a request (BE-20).
 9. CM-11 unverified; CM-12 caveat only; McCrary under strong skew.
 10. Provider-row stripping in saves is heuristic (BE-06).
 11. `calibrate_heston` / `calibrate_bates` keep N=128 without the fourth cumulant (errors up to about 0.30 at T=10, LIMITATIONS 59).
-12. `kalman.fit_mle` often reports `converged=False` at the optimum; the Taylor rule with instruments returns a `nan`
+12. The Taylor rule with instruments returns a `nan`
     first-stage F; iterated `linear_gmm` has no convergence flag.
 13. NUTS on the banana target at `delta=0.8` (LIMITATIONS 19).
 14. QIS was not compared with the authors' output.
@@ -26,7 +27,8 @@ No finding rated critical was reported in any review round. Ordered by what to d
 15. No constraints file for Python dependencies.
 16. Pillow CVE-2026-137940 exception: remove when a fixed release exists.
 17. Cause of one early browser-test failure unconfirmed.
-18. Not tested: macOS, Windows, Firefox, Safari, screen readers.
+18. Not tested: macOS 12 to 14 and desktop Windows themselves (CI uses macOS 15 and Windows Server 2025), Firefox, Safari, screen
+    readers. Browser tests run on Linux only.
 19. `engine/Cargo.toml` is still at 0.2.0; the Python package is 0.3.0.
 
 ## Product and code

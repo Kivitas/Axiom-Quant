@@ -1,12 +1,12 @@
 {
-  "code_version": "aa3ae5f32faa6fcc7ba8a0cbba768321dbea7665",
+  "code_version": "4785668c45ab301413c2da38cca9ee70f7659561",
   "config": {
     "quick": false
   },
-  "created_utc": "2026-11-23T17:19:32+00:00",
+  "created_utc": "2026-12-26T08:40:26+00:00",
   "environment": {
     "numpy": "2.5.5",
-    "platform": "Linux-6.18.44-fc-v726-x86_64-with-glibc2.39",
+    "platform": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
     "python": "3.13.18",
     "scipy": "1.18.1"
   },
@@ -39,8 +39,8 @@
     "recovery": {
       "clayton": {
         "theta": {
-          "mean": 1.513738350356901,
-          "sd": 0.04040088697913314
+          "mean": 1.5137383551497396,
+          "sd": 0.04040089531791407
         },
         "truth": {
           "theta": 1.5

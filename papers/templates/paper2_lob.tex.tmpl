@@ -64,8 +64,9 @@ Z3 returned a counterexample for every mutant, and the counterexample was replay
 Z3 did \emph{not} find a counterexample for at least one mutant; that mutant is a hole in the invariant set.
 {{endif}}
 {{if rec:p6lob_mutants.metrics.mutants[*].hypothesis.n_caught|sum < rec:p6lob_mutants.metrics.mutants[*].hypothesis.n_seeds|sum}}
-Random testing with a fixed budget was weaker than the solver: it missed some mutants in some seeds, which is the reason to
-use proofs here.
+Random testing with a fixed budget caught a mutant in {{rec:p6lob_mutants.metrics.mutants[*].hypothesis.n_caught|sum|int}} of
+{{rec:p6lob_mutants.metrics.mutants[*].hypothesis.n_seeds|sum|int}} mutant--seed pairs, while the solver caught every mutant it is
+credited with above. The count depends on the seeds and the library version; the solver's result at the bound does not.
 {{else}}
 Random testing with the same fixed budget also caught every mutant in every seed, so on this small set it was not weaker than
 the solver; the solver's advantage is a guarantee at the bound rather than extra bug-finding power here.

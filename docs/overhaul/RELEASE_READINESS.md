@@ -5,7 +5,7 @@ a release with its recorded research numbers, or to be offered to other users ov
 
 | # | Check | Result |
 |---|---|---|
-| 1 | A new developer can run it | Yes on Linux (fresh clone); macOS and Windows untested |
+| 1 | A new developer can run it | Yes on Linux, macOS 15 and Windows Server 2025 (CI runs the commands of `docs/INSTALL.md`) |
 | 2 | Builds | Yes: wheel smoke test, Rust engine |
 | 3 | Core features work | Upload, chart, analyses, simulators, strategy tester, save and report are tested; live providers are **not** |
 | 4 | Critical calculations validated | Mostly; exceptions in `FINAL_QUANT_VALIDATION_REPORT.md` |
@@ -23,6 +23,7 @@ a release with its recorded research numbers, or to be offered to other users ov
 
 ## Before a release
 
-1. Decide on the recorded results: regenerate them from archived raw files, or mark them as predating the fixes.
+1. Decide on the recorded real-data results that could not be regenerated (`../BENCHMARK_REGENERATION.md`): keep them marked as older,
+   or pin the current input files and replace them.
 2. Review the branch diff, especially the changed numerical results (`../../CHANGELOG.md`).
 3. Verify the providers you intend to advertise with real keys.

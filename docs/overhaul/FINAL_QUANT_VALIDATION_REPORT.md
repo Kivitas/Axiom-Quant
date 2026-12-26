@@ -18,6 +18,5 @@ code, not about any market. Model summaries: `../METHODOLOGY.md`.
 * Literature references were not re-read against the original publications.
 * McCrary over-rejects under strong skew; GRS assumes excess returns that the user must supply (CM-12).
 * No corporate-action, calendar or survivorship handling.
-* **Recorded numbers in `docs/RESULTS.md`, `benchmarks/results/` and the papers were not regenerated after these fixes.** Treat
-  any of them that depends on a corrected routine as unverified. A clean clone cannot regenerate the real-data ones because
-  upstream series have been revised.
+* Recorded numbers were regenerated on 2026-12-26 where the pinned input files could be recovered. **The records listed at the top of
+  `docs/RESULTS.md` still predate these fixes**, because publishers revised six input files (`../BENCHMARK_REGENERATION.md`).

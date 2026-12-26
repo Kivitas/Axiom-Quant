@@ -1,5 +1,5 @@
 {
-  "code_version": "aa3ae5f32faa6fcc7ba8a0cbba768321dbea7665",
+  "code_version": "4785668c45ab301413c2da38cca9ee70f7659561",
   "config": {
     "H": 12,
     "note": "CPI, INDPRO, UNRATE from ALFRED as published on the vintage date; FFR and 10Y are not revised and are taken from the latest series truncated at the same last date. Realised values are the LATEST vintage (i.e. revised), not the first release; the vintage date may be later than the series' last observation by the publication lag.",
@@ -11,10 +11,10 @@
       "2019-12-31"
     ]
   },
-  "created_utc": "2026-11-23T17:11:10+00:00",
+  "created_utc": "2026-12-26T08:43:28+00:00",
   "environment": {
     "numpy": "2.5.5",
-    "platform": "Linux-6.18.44-fc-v726-x86_64-with-glibc2.39",
+    "platform": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
     "python": "3.13.18",
     "scipy": "1.18.1"
   },

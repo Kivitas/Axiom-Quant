@@ -100,7 +100,7 @@ def build(fig_dir: pathlib.Path) -> list[str]:
                    ("RMS inventory", "rms_inventory"), ("certainty equivalent (gamma=0.1)", "certainty_equiv")):
         w(f"| {lab} | {s_[k]:.4g} +/- {s_[k + '_se']:.2g} | {n_[k]:.4g} +/- {n_[k + '_se']:.2g} |")
     w(f"\nSimulated certainty equivalent of the HJB strategy vs the HJB value theta(0,0) = {hm['metrics']['theta_00']:.4f}: z = {hm['metrics']['ce_hjb_minus_theta00_z']:+.2f} "
-      "(time-step 1e-3 discretisation of the fills; standard errors shown, +/- = 1 s.e.). Mean PnL is statistically similar to naive quoting by construction of the matched spread; the gain is lower variance and inventory risk.\n")
+      "(standard errors shown, +/- = 1 s.e.). The simulation allows at most one fill per side and time step of 1e-3, which puts it slightly below the continuous-time value (LIMITATIONS 60). Mean PnL is statistically similar to naive quoting by construction of the matched spread; the gain is lower variance and inventory risk.\n")
     w("![PnL and inventory](figures/exec_hjb_pnl.png)\n")
 
     # ---------------- MFG

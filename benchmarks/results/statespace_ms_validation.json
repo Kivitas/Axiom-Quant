@@ -1,15 +1,15 @@
 {
-  "code_version": "aa3ae5f32faa6fcc7ba8a0cbba768321dbea7665",
+  "code_version": "3dfa36b00c0b544060e359c405b44c772005898e",
   "config": {
     "crosscheck": "statsmodels MarkovRegression at identical parameters",
     "n": 500,
     "quick": false,
     "seed": 30303
   },
-  "created_utc": "2026-11-23T17:06:34+00:00",
+  "created_utc": "2026-12-26T09:03:57+00:00",
   "environment": {
     "numpy": "2.5.5",
-    "platform": "Linux-6.18.44-fc-v726-x86_64-with-glibc2.39",
+    "platform": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
     "python": "3.13.18",
     "scipy": "1.18.1"
   },
@@ -79,7 +79,7 @@
       ],
       "loglik_own_em": -848.3302469755761,
       "loglik_own_mle": -848.3209714505593,
-      "loglik_statsmodels_fit": -848.3209714868084,
+      "loglik_statsmodels_fit": -848.3209714972467,
       "mu_own": [
         -1.0377895993341446,
         0.8024378027371702
@@ -88,7 +88,7 @@
         -1.0,
         1.0
       ],
-      "own_minus_statsmodels": 3.624904820753727e-08,
+      "own_minus_statsmodels": 4.668731889978517e-08,
       "se": {
         "K": 2,
         "P_offdiag": [

@@ -120,8 +120,10 @@ make reproduce    # re-run all benchmarks; needs the forecast and other ML extra
 
 **Reproducing the real-data studies.** Raw files are not committed, and `data/MANIFEST.json` pins their exact bytes. When a
 publisher revises or extends a series, a fresh download no longer matches and `make data` stops with `DataIntegrityError` (seen
-for `VIXCLS` on 2026-12-24). The recorded results stay readable, but they cannot be regenerated from a clean clone without the
-original raw files. Do not edit a hash to get past this.
+for `VIXCLS` on 2026-12-24). So the real-data results cannot be regenerated from a clean clone. On 2026-12-26 all benchmarks were run
+again with the corrected code: 133 of the 139 pinned files could be recovered, and results that need one of the other six still
+predate the corrections. [docs/BENCHMARK_REGENERATION.md](docs/BENCHMARK_REGENERATION.md) lists what changed. Do not edit a hash to
+get past the error.
 
 Optional extras defined in `pyproject.toml`: `econ`, `forecast`, `bayes` (`jax`), `decide` (`torch`, `transformers`), `verify` (`hypothesis`, `z3-solver`), `app` (`fastapi`, `uvicorn`, `pyarrow`, `openpyxl`, `httpx`), `dev` (tests, lint, `playwright`), `quantum` (`sympy`), `geometry` (`POT`, `ripser`, `gudhi`), `crosscheck` (`iisignature`). See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
