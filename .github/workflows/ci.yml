@@ -32,13 +32,16 @@ jobs:
       - name: Run non-browser tests
         env:
           OMP_NUM_THREADS: "1"
-        run: pytest -n auto --timeout=300 -m "not slow" --ignore-glob='tests/test_app_e2e*' --ignore-glob='tests/test_app_frontend*' --ignore=tests/test_overhaul_backend_browser.py
+        run: pytest -n auto --timeout=300 -m "not slow" --ignore-glob='tests/test_app_e2e*' --ignore-glob='tests/test_app_frontend*' --ignore=tests/test_overhaul_backend_browser.py --ignore=tests/test_overhaul_frontend.py --ignore=tests/test_overhaul_critique_ux.py --ignore=tests/test_v3_frontend.py
       - name: Verify papers build (no LaTeX compile)
         if: matrix.python == '3.12'
         run: PYTHONPATH=. python scripts/build_papers.py --no-compile
       - name: Verify docs site build
         if: matrix.python == '3.12'
         run: PYTHONPATH=. python scripts/build_docs_site.py
+      - name: Check documented counts, API routes and links against the code
+        if: matrix.python == '3.12'
+        run: python scripts/check_docs.py
 
   browser:
     runs-on: ubuntu-latest
@@ -56,7 +59,9 @@ jobs:
       - name: Run browser tests (a missing browser fails, it does not skip)
         env:
           AXIOM_REQUIRE_BROWSER: "1"
-        run: pytest --timeout=300 tests/test_app_e2e*.py tests/test_app_frontend*.py tests/test_overhaul_backend_browser.py
+        run: >
+          pytest --timeout=300 tests/test_app_e2e*.py tests/test_app_frontend*.py tests/test_overhaul_backend_browser.py
+          tests/test_overhaul_frontend.py tests/test_overhaul_critique_ux.py tests/test_v3_frontend.py
 
   slow:
     runs-on: ubuntu-latest
@@ -169,3 +174,15 @@ jobs:
         run: cargo test
       - name: Run clippy
         run: cargo clippy --all-targets -- -D warnings
+      # Building cargo-audit takes minutes, so the binary is cached and rebuilt only when the pinned version changes.
+      - name: Cache cargo-audit
+        id: cargo-audit
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/cargo-audit
+          key: cargo-audit-0.23.0-${{ runner.os }}-${{ runner.arch }}
+      - name: Install cargo-audit
+        if: steps.cargo-audit.outputs.cache-hit != 'true'
+        run: cargo install cargo-audit --version 0.23.0 --locked
+      - name: Check Rust dependencies for known vulnerabilities (engine/Cargo.lock)
+        run: cargo audit
