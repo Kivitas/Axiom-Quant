@@ -167,7 +167,7 @@ def test_cr02_queued_jobs_leave_worker_threads_free(monkeypatch):
     import httpx
 
     monkeypatch.setattr(limits, "SLOTS", threading.BoundedSemaphore(1))
-    monkeypatch.setattr(limits, "SLOT_WAIT_S", 3.0)
+    monkeypatch.setattr(limits, "SLOT_WAIT_S", 60.0)
     app = create_app()
 
     async def go():
@@ -175,7 +175,9 @@ def test_cr02_queued_jobs_leave_worker_threads_free(monkeypatch):
         async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as c:
             assert limits.SLOTS.acquire(blocking=False)
             queued = [asyncio.create_task(c.post("/api/simlab/run", json={"simulator": "gbm"})) for _ in range(60)]
-            await asyncio.sleep(0.3)
+            refused, deadline = 60 - limits.MAX_WAITING, time.monotonic() + 30
+            while sum(q.done() for q in queued) < refused and time.monotonic() < deadline:
+                await asyncio.sleep(0.02)  # until every request has arrived, however slow the machine
             t = time.monotonic()
             r = await c.get("/api/state")
             took = time.monotonic() - t
@@ -185,7 +187,7 @@ def test_cr02_queued_jobs_leave_worker_threads_free(monkeypatch):
 
     status, took, codes = asyncio.run(go())
     assert status == 200 and took < 1.0, took
-    assert codes.count(503) >= 60 - limits.MAX_WAITING - 1  # the queue is bounded; the excess is refused at once
+    assert codes.count(503) == 60 - limits.MAX_WAITING and codes.count(200) == limits.MAX_WAITING  # the queue is bounded; the excess is refused at once
 
 
 def test_cr07_deletes_take_the_store_lock(monkeypatch):
