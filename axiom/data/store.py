@@ -54,7 +54,7 @@ def _atomic_write(path: Path, data: bytes) -> None:
     tmp = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
     try:
         tmp.write_bytes(data)
-        os.replace(tmp, path)
+        paths.replace_file(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)
 

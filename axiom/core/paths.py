@@ -9,10 +9,25 @@ from __future__ import annotations
 import json
 import os
 import pathlib
+import time
 
 PACKAGE_ROOT = pathlib.Path(__file__).resolve().parents[1]
 CHECKOUT_ROOT: pathlib.Path | None = PACKAGE_ROOT.parent if (PACKAGE_ROOT.parent / "pyproject.toml").is_file() else None
+WINDOWS = os.name == "nt"
 PACKAGED_MANIFEST = PACKAGE_ROOT / "data" / "MANIFEST.json"
+
+
+def replace_file(src: pathlib.Path, dst: pathlib.Path, wait_s: float = 2.0) -> None:
+    """``os.replace``, retried for up to ``wait_s`` on Windows, which refuses it while any program has ``dst`` open."""
+    deadline = time.monotonic() + wait_s
+    while True:
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if not WINDOWS or time.monotonic() > deadline:
+                raise
+            time.sleep(0.01)
 
 
 def axiom_home() -> pathlib.Path:
@@ -43,7 +58,7 @@ def manifest_path() -> pathlib.Path:
         target.parent.mkdir(parents=True, exist_ok=True)
         tmp = target.with_name(f".{target.name}.{os.getpid()}.tmp")
         tmp.write_text(json.dumps(merged, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
-        os.replace(tmp, target)
+        replace_file(tmp, target)
     return target
 
 

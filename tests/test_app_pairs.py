@@ -598,13 +598,14 @@ def test_pairs_backtest_prefix_invariance_including_scrambled_future(hedge):
     rng = np.random.default_rng(0)
     for m in (90, 200, 321, 450):
         part = SP.run_pipeline(py[: m + 1], px[: m + 1], p)
-        assert np.array_equal(full["equity"][: m + 1], part["equity"]), (hedge, m)
-        assert np.array_equal(full["target"][: m + 1][:-1], part["target"][:-1])
+        # to rounding: vectorised sums can differ in the last digit with the array length
+        assert np.allclose(full["equity"][: m + 1], part["equity"], rtol=1e-12, atol=0), (hedge, m)
+        assert np.allclose(full["target"][: m + 1][:-1], part["target"][:-1], rtol=1e-12, atol=0)
         jy, jx = py.copy(), px.copy()
         jy[m + 1:] = 50 + 100 * rng.random(len(jy) - m - 1)
         jx[m + 1:] = 50 + 100 * rng.random(len(jx) - m - 1)
         alt = SP.run_pipeline(jy, jx, p)
-        assert np.array_equal(full["equity"][: m + 1], alt["equity"][: m + 1]), (hedge, m)
+        assert np.allclose(full["equity"][: m + 1], alt["equity"][: m + 1], rtol=1e-12, atol=0), (hedge, m)
 
 
 def test_static_full_sample_is_look_ahead_and_inflates_noise_performance():

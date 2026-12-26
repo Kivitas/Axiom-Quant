@@ -342,3 +342,28 @@ def test_saves_module_has_no_path_into_the_dataset_store():
 
     src = pathlib.Path(saves.__file__).read_text()
     assert "add_upload" not in src and "add_provider_result" not in src and "_add(" not in src and "default_rng" not in src
+
+
+@pytest.mark.parametrize("windows", [True, False])
+def test_replace_waits_for_a_file_that_is_open_elsewhere_on_windows_only(tmp_path, monkeypatch, windows):
+    from axiom.core import paths
+
+    src, dst, real, calls = tmp_path / "a", tmp_path / "b", os.replace, []
+    src.write_text("new")
+    dst.write_text("old")
+
+    def busy(a, b):
+        calls.append(1)
+        if len(calls) < 3:
+            raise PermissionError(13, "Access is denied")
+        real(a, b)
+
+    monkeypatch.setattr(paths, "WINDOWS", windows)
+    monkeypatch.setattr(paths.os, "replace", busy)
+    if windows:
+        paths.replace_file(src, dst)
+        assert dst.read_text() == "new" and len(calls) == 3
+    else:
+        with pytest.raises(PermissionError):
+            paths.replace_file(src, dst)
+        assert dst.read_text() == "old"

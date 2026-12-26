@@ -34,7 +34,7 @@ from axiom.app.kernel import CODE_VERSION, clean, dataset_provenance
 from axiom.app.serialization import to_series
 from axiom.app.simlab import BANNER_PURE, BANNER_REAL, WATERMARK, WATERMARK_REAL
 from axiom.app.state import AppState, InvalidInputError
-from axiom.core.paths import axiom_home
+from axiom.core.paths import axiom_home, replace_file
 
 log = logging.getLogger("axiom.app.saves")
 _COUNT_LOCK = threading.Lock()
@@ -90,7 +90,7 @@ def _atomic_write(path: pathlib.Path, data: bytes) -> None:
             fh.write(data)
             fh.flush()
             os.fsync(fh.fileno())
-        os.replace(tmp, path)
+        replace_file(tmp, path)
     finally:
         if tmp.exists():
             tmp.unlink()

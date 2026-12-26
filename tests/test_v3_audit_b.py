@@ -47,12 +47,12 @@ def test_egarch_and_gjr_are_unit_equivariant(garch_y):
     s = 1e-2
     a, b = (garch.fit_garch(garch_y * k, "gjr", "normal") for k in (1.0, s))
     np.testing.assert_allclose(b.theta / [s, s * s, 1, 1, 1], a.theta, rtol=1e-6, atol=1e-8)
-    np.testing.assert_allclose(b.se_robust / [s, s * s, 1, 1, 1], a.se_robust, rtol=1e-4)
+    np.testing.assert_allclose(b.se_robust / [s, s * s, 1, 1, 1], a.se_robust, rtol=5e-4)  # numerical Hessian: 1.02e-4 on an Intel Mac
     a, b = (garch.fit_garch(garch_y * k, "egarch", "normal") for k in (1.0, s))
     beta = a.params["beta"]
     assert b.params["omega"] == pytest.approx(a.params["omega"] + (1 - beta) * np.log(s * s), abs=1e-6)
     np.testing.assert_allclose(b.theta[2:], a.theta[2:], atol=1e-6)
-    np.testing.assert_allclose(b.se_robust[2:], a.se_robust[2:], rtol=5e-4)  # numerical Hessian: 1.02e-4 on an Intel Mac
+    np.testing.assert_allclose(b.se_robust[2:], a.se_robust[2:], rtol=5e-4)
     # a start in the units of the data must be honoured: a refit from the optimum stays there
     c = garch.fit_garch(garch_y * s, "egarch", "normal", start=b.theta, compute_se=False)
     np.testing.assert_allclose(c.theta, b.theta, atol=2e-3)
