@@ -83,7 +83,7 @@ def _gpd_nll_and_grad(params: np.ndarray, y: np.ndarray) -> tuple[float, np.ndar
 
     if abs(xi) < 1e-6:
         # Smooth Taylor expansion around xi = 0
-        nll = n * lb + float(np.sum(t)) - 0.5 * xi * float(np.sum(t * t))
+        nll = n * lb + (1.0 + xi) * float(np.sum(t)) - 0.5 * xi * float(np.sum(t * t))
         g_xi = float(np.sum(t - 0.5 * t * t + xi * (-t * t + (2.0 / 3.0) * t * t * t)))
         g_lb = n - (1.0 + xi) * float(np.sum(t / np.maximum(1.0 + xi * t, 1e-30)))
         return float(nll), np.array([g_xi, g_lb], dtype=float)
@@ -145,6 +145,12 @@ def fit_gpd_mle(excesses) -> dict:
         if best is None or res.fun < best.fun:
             best = res
 
+    # near the support edge 1 + xi y_max / beta = 0 the line search stalls on the infeasible side: finish derivative-free
+    polish = optimize.minimize(lambda th: _gpd_nll_and_grad(th, y)[0], best.x, method="Nelder-Mead", bounds=bounds,
+                               options={"xatol": 1e-9, "fatol": 1e-10, "maxiter": 4000})
+    if polish.fun <= best.fun:
+        best = polish
+
     xi = float(best.x[0])
     beta = float(np.exp(best.x[1]))
 
@@ -195,23 +201,33 @@ def fit_gev(block_maxima) -> dict:
     sd = float(np.std(x, ddof=1))
     if sd <= 0.0:
         raise ValueError("block_maxima must not be constant")
-    sig0 = max(sd * np.sqrt(6.0) / np.pi, 1e-6)
-    mu0 = float(np.mean(x) - 0.5772156649 * sig0)
+    # Work on (x - median) / scale: starts, tolerances and Hessian steps then do not depend on the units of the data
+    med = float(np.median(x))
+    scale = float(np.subtract(*np.quantile(x, [0.75, 0.25]))) or sd
+    z = (x - med) / scale
 
-    bounds = [(-np.inf, np.inf), (np.log(sd * 1e-4), np.log(sd * 1e3)), (-0.499, 5.0)]
-    starts = [
-        np.array([mu0, np.log(sig0), 0.1]),
-        np.array([mu0, np.log(sig0), 0.0]),
-        np.array([mu0, np.log(sig0), -0.1]),
-    ]
+    # Starts match the sample median and IQR at each shape (moments are useless for heavy tails: infinite for xi >= 1/2)
+    def quantile_factor(p: float, xi: float) -> float:
+        g = -np.log(p)
+        return float(-np.log(g) if xi == 0.0 else (g**-xi - 1.0) / xi)
+
+    bounds = [(-np.inf, np.inf), (np.log(1e-6), np.log(1e6)), (-0.499, 5.0)]
     best = None
-    for s in starts:
-        res = optimize.minimize(_gev_nll, s, args=(x,), method="L-BFGS-B", bounds=bounds, options={"ftol": 1e-14})
+    for xi0 in (0.0, -0.25, 0.25, 0.75):
+        s0 = 1.0 / (quantile_factor(0.75, xi0) - quantile_factor(0.25, xi0))
+        start = np.array([-s0 * quantile_factor(0.5, xi0), np.log(s0), xi0])
+        if not np.isfinite(_gev_nll(start, z)):  # xi0 = 0 is always feasible
+            continue
+        for _ in range(2):  # the restart guards against a collapsed simplex
+            res = optimize.minimize(_gev_nll, start, args=(z,), method="Nelder-Mead", bounds=bounds,
+                                    options={"xatol": 1e-8, "fatol": 1e-10, "maxiter": 4000})
+            start = res.x
         if best is None or res.fun < best.fun:
             best = res
 
-    mu, ls, xi = (float(v) for v in best.x)
-    sigma = float(np.exp(ls))
+    mu = med + scale * float(best.x[0])
+    sigma = scale * float(np.exp(best.x[1]))
+    xi = float(best.x[2])
 
     # Numerical Hessian for SEs
     p0 = best.x.copy()
@@ -223,16 +239,16 @@ def fit_gev(block_maxima) -> dict:
             ej = np.zeros(3)
             ei[i] = h[i]
             ej[j] = h[j]
-            fpp = _gev_nll(p0 + ei + ej, x)
-            fpm = _gev_nll(p0 + ei - ej, x)
-            fmp = _gev_nll(p0 - ei + ej, x)
-            fmm = _gev_nll(p0 - ei - ej, x)
+            fpp = _gev_nll(p0 + ei + ej, z)
+            fpm = _gev_nll(p0 + ei - ej, z)
+            fmp = _gev_nll(p0 - ei + ej, z)
+            fmm = _gev_nll(p0 - ei - ej, z)
             H[i, j] = H[j, i] = (fpp - fpm - fmp + fmm) / (4.0 * h[i] * h[j])
     se_mu = se_sigma = se_xi = float("nan")
     if np.all(np.isfinite(H)):
         try:
             cov = np.linalg.inv(H)
-            se_mu = float(np.sqrt(max(cov[0, 0], 0.0)))
+            se_mu = float(scale * np.sqrt(max(cov[0, 0], 0.0)))
             se_sigma = float(sigma * np.sqrt(max(cov[1, 1], 0.0)))
             se_xi = float(np.sqrt(max(cov[2, 2], 0.0)))
         except np.linalg.LinAlgError:
@@ -245,7 +261,7 @@ def fit_gev(block_maxima) -> dict:
         "se_mu": se_mu,
         "se_sigma": se_sigma,
         "se_xi": se_xi,
-        "loglik": float(-best.fun),
+        "loglik": float(-best.fun - x.size * np.log(scale)),
         "n": int(x.size),
         "converged": bool(best.success),
     }

@@ -181,6 +181,18 @@ def baw_american(
 
 
 # --------------------------------------------------------------------------------------------- PSOR American PDE
+def _terminal_boundary(K: float, r: float, q: float, kind: str) -> float:
+    """Exercise boundary as t -> T: just before expiry a call is exercised where S > K and q S > r K, a put where S < K
+    and r K > q S.  Never exercised: +inf (call) or NaN (put)."""
+    if kind == "call":
+        if q > 0:
+            return float(max(K, r / q * K))
+        return float(K) if r < 0 and r < q else math.inf
+    if q > 0:
+        return float(min(K, r / q * K)) if r > 0 else math.nan
+    return float(K) if r > q else math.nan
+
+
 @dataclass(frozen=True)
 class AmericanPDEResult:
     price: float
@@ -257,7 +269,7 @@ def psor_american(
             vr = float(S[-1] * math.exp(-q * t_cur) - K * math.exp(-r * t_cur))
             vr = max(vr, float(payoff[-1]))
         else:
-            vl = float(K - S[0])  # early exercise floor holds at S_min
+            vl = max(float(K - S[0]), float(K * math.exp(-r * t_cur) - S[0] * math.exp(-q * t_cur)))  # r < 0: no exercise
             vr = 0.0
         rhs = ra * V[:-2] + rb * V[1:-1] + rc * V[2:]
         rhs[0] -= a * vl
@@ -288,10 +300,7 @@ def psor_american(
         if active.size > 0:
             idx = active[-1] if kind == "put" else active[0]
             boundary[nt - step] = float(S[1 + idx])
-    if kind == "call":
-        boundary[-1] = float(max(K, (r / q) * K)) if q > 0 else float("inf")
-    else:
-        boundary[-1] = float(min(K, (r / q) * K)) if q > 0 else float(K)
+    boundary[-1] = _terminal_boundary(K, r, q, kind)
     price = float(np.interp(x0, x, V))
     converged = worst < tol
     if not converged:

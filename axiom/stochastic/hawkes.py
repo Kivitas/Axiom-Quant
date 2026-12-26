@@ -76,10 +76,10 @@ def expected_count(mu: float, alpha: float, beta: float, T: float) -> float:
     """E N(T) for the process started empty at t = 0 (exact; see module docstring)."""
     _check_params(mu, alpha, beta)
     g = beta - alpha
-    if abs(g) < 1e-12:  # critical: m(t) = mu (1 + beta t) -> integral
-        return mu * T + 0.5 * mu * beta * T * T
-    m_inf = beta * mu / g
-    return float(m_inf * T + (mu - m_inf) * (1.0 - np.exp(-g * T)) / g)
+    # = mu T + alpha mu T^2 h(g T), h(x) = (x - 1 + exp(-x)) / x^2: no 1/g^2 cancellation near criticality (h(0) = 1/2)
+    x = g * T
+    h = 0.5 - x / 6 + x**2 / 24 - x**3 / 120 + x**4 / 720 if abs(x) < 1e-2 else (x + np.expm1(-x)) / x**2
+    return float(mu * T + alpha * mu * T * T * h)
 
 
 def _as_times(times, T: float) -> np.ndarray:
@@ -240,10 +240,10 @@ def intensity_at(grid, times, mu: float, alpha: float, beta: float) -> np.ndarra
     t = np.asarray(times, dtype=float)
     g = np.asarray(grid, dtype=float)
     if t.size == 0:
-        return np.full(g.shape, mu)
+        return np.full(g.shape, float(mu))
     S = 1.0 + recursion_A(t, beta)  # excitation state right after each event (in units of alpha)
     k = np.searchsorted(t, g, side="left") - 1  # last event strictly before g
-    out = np.full(g.shape, mu)
+    out = np.full(g.shape, float(mu))  # an integer mu must not make this an integer array
     ok = k >= 0
     out[ok] = mu + alpha * S[k[ok]] * np.exp(-beta * (g[ok] - t[k[ok]]))
     return out

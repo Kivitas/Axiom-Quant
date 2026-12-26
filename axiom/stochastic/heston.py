@@ -54,7 +54,8 @@ def _cf(u, T, r, p: HestonParams, S0, q: float = 0.0):
     stable = np.real(b) >= 0
     with np.errstate(divide="ignore", invalid="ignore"):
         bpd = np.where(stable, b + d, -(p.xi**2) * a / np.where(stable, 1.0, b - d))
-        w = np.where(stable, -a / np.where(stable, b + d, 1.0), (b - d) / p.xi**2)
+        bpd = np.where(bpd == 0.0, 1.0, bpd)  # only at kappa = u = 0, where w = 0 and the cf is 1
+        w = np.where(stable, -a / np.where(stable, bpd, 1.0), (b - d) / p.xi**2)
     g = p.xi**2 * w / bpd
     e = np.exp(-d * T)
     z = g * (1 - e) / (1 - g)  # (1 - g e)/(1 - g) = 1 + z

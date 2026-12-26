@@ -123,7 +123,7 @@ def cost_variance_closed_discrete(p: ACParams) -> tuple[float, float]:
     """Closed forms of Almgren-Chriss (2001) for the exact-kappa optimal path."""
     k, tau, T, X, N = discrete_kappa(p), p.tau, p.T, p.X, p.N
     u, v = k * T, k * tau
-    if p.lam == 0.0 or u < 1e-8:
+    if p.lam == 0.0 or u < 1e-4:  # the closed form loses eps/u^2 to cancellation, the limit only O(u^2)
         E = 0.5 * p.gamma * X**2 + p.eps * X + p.eta_t * X**2 / T
         V = p.sigma**2 * X**2 * T * (N - 1) * (2 * N - 1) / (6.0 * N**2)
         return float(E), float(V)
@@ -140,7 +140,7 @@ def cost_variance_closed_discrete(p: ACParams) -> tuple[float, float]:
 def cost_variance_closed_continuous(X: float, T: float, sigma: float, gamma: float, eta: float, eps: float, kappa: float):
     """Continuous-time closed forms for x(t) = X sinh(kappa (T-t))/sinh(kappa T)."""
     u = kappa * T
-    if u < 1e-8:
+    if u < 1e-4:  # as above
         return 0.5 * gamma * X**2 + eps * X + eta * X**2 / T, sigma**2 * X**2 * T / 3.0
     d = -np.expm1(-2.0 * u)
     e2u = np.exp(-2.0 * u)

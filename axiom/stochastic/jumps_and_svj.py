@@ -170,10 +170,10 @@ def kou_call_cos(
     T: float,
     p: KouParams,
     q: float = 0.0,
-    N: int = 256,
+    N: int | None = None,
     L: float = 12.0,
 ):
-    """European call price under Kou (2002) via Fang-Oosterlee COS inversion."""
+    """European call price under Kou (2002) via Fang-Oosterlee COS inversion (``N=None``: terms doubled until settled)."""
     # Exact cumulants of ln(S_T / S_0)
     mu_j = p.p_up / p.eta1 - (1.0 - p.p_up) / p.eta2
     c1 = (r - q - 0.5 * p.sigma * p.sigma - p.lam * p.kappa_j + p.lam * mu_j) * T
@@ -281,12 +281,19 @@ def bates_cf(u, T: float, r: float, p: BatesParams, S0: float, q: float = 0.0):
 
 
 def _heston_cumulants(T: float, r: float, q: float, p: HestonParams) -> tuple[float, float]:
-    """First two cumulants (c1, c2) of ln(S_T / S_0) under Heston (Fang & Oosterlee 2008)."""
+    """First two cumulants (c1, c2) of ln(S_T / S_0) under Heston, exact for every kappa >= 0.
+
+    From dv = kappa (theta - v) dt + xi sqrt(v) dW2: c2 = int_0^T E[v_u] (1 - rho xi B + xi^2 B^2 / 4) du with
+    B = (1 - exp(-kappa (T - u))) / kappa.  The xi^2 bracket is theta (4 e - 5); the often quoted (6 e - 7) is wrong.
+    """
     k, th, xi, rho, v0 = p.kappa, p.theta, p.xi, p.rho, p.v0
-    if k < 1e-8:
-        c1 = (r - q - 0.5 * v0) * T
-        c2 = max(v0 * T, 1e-10)
-        return float(c1), float(c2)
+    if k * T < 0.5:  # the closed form cancels like 1/kappa^3; the integrands are smooth, so 20 nodes are exact here
+        x, w = np.polynomial.legendre.leggauss(20)
+        u, w = 0.5 * T * (x + 1.0), 0.5 * T * w
+        ev = th + (v0 - th) * np.exp(-k * u)
+        B = (T - u) if k == 0.0 else -np.expm1(-k * (T - u)) / k
+        c2 = float(w @ (ev * (1.0 - rho * xi * B + 0.25 * xi * xi * B * B)))
+        return float((r - q) * T - 0.5 * (w @ ev)), max(c2, 1e-10)
     ek = np.exp(-k * T)
     c1 = (r - q) * T + (1.0 - ek) * (th - v0) / (2.0 * k) - 0.5 * th * T
     c2 = (
@@ -296,7 +303,7 @@ def _heston_cumulants(T: float, r: float, q: float, p: HestonParams) -> tuple[fl
             xi * T * k * ek * (v0 - th) * (8.0 * k * rho - 4.0 * xi)
             + k * rho * xi * (1.0 - ek) * (16.0 * th - 8.0 * v0)
             + 2.0 * th * k * T * (-4.0 * k * rho * xi + xi * xi + 4.0 * k * k)
-            + xi * xi * ((th - 2.0 * v0) * np.exp(-2.0 * k * T) + th * (6.0 * ek - 7.0) + 2.0 * v0)
+            + xi * xi * ((th - 2.0 * v0) * np.exp(-2.0 * k * T) + th * (4.0 * ek - 5.0) + 2.0 * v0)
             + 8.0 * k * k * (v0 - th) * (1.0 - ek)
         )
     )
@@ -310,14 +317,11 @@ def bates_call(
     T: float,
     p: BatesParams,
     q: float = 0.0,
-    N: int = 256,
+    N: int | None = None,
     L: float = 12.0,
 ):
-    """European call price under Bates (1996) SVJ via Fang-Oosterlee COS inversion."""
-    c1_h, c2_h = _heston_cumulants(T, r, q, p.heston)
-    c1 = c1_h + p.lam * (p.mu_j - p.kappa_j) * T
-    c2 = c2_h + p.lam * (p.mu_j * p.mu_j + p.sigma_j * p.sigma_j) * T
-    c4 = p.lam * T * (p.mu_j**4 + 6.0 * p.mu_j**2 * p.sigma_j**2 + 3.0 * p.sigma_j**4)
+    """European call price under Bates (1996) SVJ via Fang-Oosterlee COS inversion (``N=None``: doubled until settled)."""
+    # cos_price takes c1, c2 and c4 from the cf: leaving out the Heston part of c4 truncates the tails (1e-3 for xi ~ 1)
     return cos_price(
         lambda u: bates_cf(u, T, r, p, S0, q=q),
         S0,
@@ -328,9 +332,6 @@ def bates_call(
         q=q,
         N=N,
         L=L,
-        c1=c1,
-        c2=c2,
-        c4=c4,
     )
 
 
