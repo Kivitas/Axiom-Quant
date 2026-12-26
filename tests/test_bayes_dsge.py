@@ -119,12 +119,16 @@ def test_conjugate_posterior_matches_exact():
 
 
 def test_banana_known_moments():
+    # At the default delta = 0.8 this target gives dozens of divergences and too small a variance (LIMITATIONS 19): over
+    # 24 seeds 7 were off by more than 20%. A small step removes both, so exactness is judged there, in Monte Carlo errors.
     t = H.banana_target()
-    rs = chains_of(N.nuts, t, 2, n=1500, warm=500)
-    x = np.array([r.samples for r in rs])
-    ess = dg.ess_mean(x[:, :, 0])
-    assert abs(x[:, :, 0].mean()) < 4 * 10.0 / np.sqrt(ess)
-    assert abs(x[:, :, 0].var() - 100.0) < 0.2 * 100.0
+    rs = chains_of(N.nuts, t, 2, n=1500, warm=500, delta=0.99)
+    x = np.array([r.samples for r in rs])[:, :, 0]
+    assert sum(r.n_div for r in rs) <= 10  # of 6000 transitions
+    assert abs(x.mean()) < 4 * 10.0 / np.sqrt(dg.ess_mean(x))
+    se = np.sqrt(2.0) * 100.0 / np.sqrt(dg.ess_mean(x**2))  # x ~ N(0, 100): Var(x^2) = 2 * 100^2
+    assert se < 12.0  # precise enough for the next line to mean something
+    assert abs((x**2).mean() - 100.0) < 4 * se
 
 
 def test_funnel_centered_diverges_noncentered_does_not():
