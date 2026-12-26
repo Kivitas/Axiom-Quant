@@ -11,7 +11,7 @@ No finding rated critical was reported in any review round. Ordered by what to d
 6. Pin CI actions by SHA.
 
 ## Correctness and evidence
-7. 36 recorded real-data results still predate the 0.3.0 corrections because six of their input files are no longer published in the
+7. 33 recorded real-data results still predate the 0.3.0 corrections because six of their input files are no longer published in the
    pinned form (`docs/BENCHMARK_REGENERATION.md`). Owner decision: pin the current versions and replace those results, or keep them.
    `make data` and `make reproduce` fail from a clean clone for the same reason.
 8. No market-data provider has been called live; `nasdaqdata`'s key test reports success without a request (BE-20).

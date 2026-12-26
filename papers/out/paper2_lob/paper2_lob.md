@@ -126,13 +126,13 @@ The single-producer and multi-producer queues were model-checked with loom, whic
 exhaustively *for small models*. The record holds 8 models, of which
 8 behaved as required; the required outcome includes failing on the
 deliberately broken variants, which is what shows that loom can see the ordering bugs in question. The longest model took
-28.7 seconds.
+20.4 seconds.
 
 ## Latency, honestly
 
 Measurements ran on 4 shared virtual CPUs
 (Intel(R) Xeon(R) Processor @ 2.10GHz); the record notes: “shared 4-vCPU cloud VM, no core isolation, other jobs running; NOT production/colocated numbers”. The timer
-itself costs a median of 45 ns per call, so the fastest
+itself costs a median of 28 ns per call, so the fastest
 operations are close to the measurement floor. Table 4 shows the per-operation latencies and, in the last columns,
 how far the p99 latency moved between 10 repeats of the same workload.
 
@@ -141,22 +141,22 @@ how far the p99 latency moved between 10 repeats of the same workload.
 
 | operation | p50 | p99 | p99.99 | p99 min over repeats | p99 max over repeats |
 |---|---|---|---|---|---|
-| limit insert | 103 | 392 | 23743 | 333 | 392 |
-| marketable limit | 102 | 364 | 24879 | 234 | 385 |
-| cancel | 198 | 504 | 29679 | 317 | 504 |
-| replace | 133 | 437 | 25599 | 207 | 444 |
+| limit insert | 97 | 383 | 16831 | 383 | 446 |
+| marketable limit | 105 | 400 | 16279 | 400 | 459 |
+| cancel | 190 | 493 | 22159 | 493 | 679 |
+| replace | 75 | 296 | 11631 | 296 | 494 |
 
 
 
 ![Figure 3](../../../docs/figures/lob_latency.png)
 
-**Figure 3.** Per-operation engine latency on simulated order flow (shared 4-vCPU cloud VM without core isolation; tails include VM scheduling noise; SIMULATED order flow). *Source: record lob_engine_perf, run 25e087b03fe0, code aa697eba2f; simulated data; figure file lob_latency.png carries its own provenance footer.*
+**Figure 3.** Per-operation engine latency on simulated order flow (shared 4-vCPU cloud VM without core isolation; tails include VM scheduling noise; SIMULATED order flow). *Source: record lob_engine_perf, run 25e087b03fe0, code 4785668c45; simulated data; figure file lob_latency.png carries its own provenance footer.*
 
 
 Table 5 compares the lock-free queues with a mutex-protected queue.
 Averaged over all repeats, the lock-free multi-producer queue had the lower p99 queue latency
-(868255 ns versus
-6468238 ns for the mutex).
+(3629 ns versus
+39556 ns for the mutex).
 Saturated throughput was higher for the lock-free queue on average.
 Scheduler noise on a shared machine dominates the far tail, so these are statements about this machine and this synthetic
 workload only.
@@ -166,15 +166,15 @@ workload only.
 
 | queue | latency p50 (ns) | p99 (ns) | p99.9 (ns) | saturated msgs/s |
 |---|---|---|---|---|
-| lock-free SPSC | 340 | 16991 | 164223 | 5812838 |
-| lock-free MPMC | 352 | 84927 | 334079 | 4649066 |
-| mutex-protected | 473 | 105151 | 1131519 | 1929919 |
+| lock-free SPSC | 346 | 2937 | 10655 | 11378578 |
+| lock-free MPMC | 368 | 1090 | 24927 | 7646175 |
+| mutex-protected | 711 | 5627 | 39711 | 1883244 |
 
 
 
 ![Figure 4](../../../docs/figures/lob_queues.png)
 
-**Figure 4.** Queue latency, lock-free versus mutex-protected, paced and saturated. *Source: record lob_engine_perf, run 25e087b03fe0, code aa697eba2f; simulated data; figure file lob_queues.png carries its own provenance footer.*
+**Figure 4.** Queue latency, lock-free versus mutex-protected, paced and saturated. *Source: record lob_engine_perf, run 25e087b03fe0, code 4785668c45; simulated data; figure file lob_queues.png carries its own provenance footer.*
 
 
 ## Limitations
@@ -206,10 +206,10 @@ limitations above say exactly how modest.
 
 | record | run id | code version | data | seed |
 |---|---|---|---|---|
-| lob_engine_loom | 33bd83bb6341 | aa697eba2f | synthetic | 12345 |
-| lob_engine_mutants | 3f352c2df7f8 | aa697eba2f | synthetic | 12345 |
-| lob_engine_perf | 25e087b03fe0 | aa697eba2f | synthetic | 12345 |
-| lob_engine_verification | f93086e35be2 | aa697eba2f | synthetic | 12345 |
+| lob_engine_loom | 33bd83bb6341 | 4785668c45 | synthetic | 12345 |
+| lob_engine_mutants | 3f352c2df7f8 | 4785668c45 | synthetic | 12345 |
+| lob_engine_perf | 25e087b03fe0 | 4785668c45 | synthetic | 12345 |
+| lob_engine_verification | f93086e35be2 | 4785668c45 | synthetic | 12345 |
 | p6lob_mutants | fdaa730edafb | 4785668c45 | synthetic | 0 |
 | p6lob_proofs | 1a0f238dc53c | 4785668c45 | synthetic | 0 |
 

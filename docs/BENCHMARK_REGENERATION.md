@@ -6,9 +6,9 @@ corrected code on 2026-12-26 (Python 3.13, numpy 2.5.5, scipy 1.18.1, as in the 
 
 | | Records |
 |---|---|
-| Replaced, no value differs | 87 |
-| Replaced, some values differ | 33 |
-| **Not replaced** (an input file could not be recovered) | 28 |
+| Replaced, no value differs | 91 |
+| Replaced, some values differ | 35 |
+| **Not replaced** (an input file could not be recovered) | 33 |
 
 A value counts as different when it moves by more than one part in a million; timings and machine load are left out.
 
@@ -39,6 +39,9 @@ In the trial runs on substitute data:
   0.09 in AUROC. Differences of this size between models of this size should not be read as findings.
 * The credit-spread series starts a month later, which reverses one KPSS stationarity verdict and moves its tail dependence with the
   market (t copula, GARCH-filtered: 0.219 -> 0.195).
+* Decision pipeline: the same models and abstention rules are chosen, and the probability of overfitting is 0.442 instead of 0.445. The
+  combined strategy with abstention trails buy-and-hold in both runs (Sharpe difference -0.50 -> -0.57); in the trial run the 95%
+  interval no longer includes zero.
 
 | Record | File that could not be recovered | Values that differ in the trial run |
 |---|---|---|
@@ -49,6 +52,10 @@ In the trial runs on substitute data:
 | `btr_real_tail_dependence` | fred_BAMLH0A0HYM2, french_F-F_Research_Data_Factors_daily | 5681 of 11800 |
 | `btr_real_var_backtest` | french_F-F_Research_Data_Factors_daily | 9366 of 56289 |
 | `decide_data_real` | fred_BAMLH0A0HYM2, french_25_Portfolios_5x5_Daily, french_F-F_Research_Data_Factors_daily | 2142 of 4628 |
+| `decision_pipeline_abstention` | fred_BAMLH0A0HYM2, french_25_Portfolios_5x5_Daily, french_F-F_Research_Data_Factors_daily | 1278 of 1892 |
+| `decision_pipeline_audit` | fred_BAMLH0A0HYM2, french_25_Portfolios_5x5_Daily, french_F-F_Research_Data_Factors_daily | 19 of 186 |
+| `decision_pipeline_augmentation` | fred_BAMLH0A0HYM2, french_25_Portfolios_5x5_Daily, french_F-F_Research_Data_Factors_daily | 492 of 873 |
+| `decision_pipeline_backtest` | fred_BAMLH0A0HYM2, french_25_Portfolios_5x5_Daily, french_F-F_Research_Data_Factors_daily | 8048 of 50231 |
 | `fisher_real_trigger` | french_F-F_Research_Data_Factors_daily | 6649 of 19768 |
 | `forecasting_real_abs_mkt` | french_F-F_Research_Data_Factors_daily | 33915 of 38278 |
 | `forecasting_real_mkt_ret` | french_F-F_Research_Data_Factors_daily | 33637 of 38278 |
@@ -59,6 +66,7 @@ In the trial runs on substitute data:
 | `p5rg_real_25` | french_25_Portfolios_5x5_Daily, french_F-F_Research_Data_Factors_daily | 7465 of 121295 |
 | `p5rg_real_market` | french_F-F_Research_Data_Factors_daily | 6073 of 121284 |
 | `rhen_engine_real` | fred_BAMLH0A0HYM2, french_25_Portfolios_5x5_Daily, french_F-F_Research_Data_Factors_daily | 5417 of 13309 |
+| `rhen_scaleup_real` | fred_BAMLH0A0HYM2, french_25_Portfolios_5x5_Daily, french_F-F_Research_Data_Factors_daily | 55 of 113 |
 | `rmtr_real_crisis_25` | french_25_Portfolios_5x5_Daily, french_F-F_Research_Data_Factors_daily | 3792 of 9011 |
 | `rmtr_real_crisis_48` | french_48_Industry_Portfolios_daily, french_F-F_Research_Data_Factors_daily | 4218 of 9011 |
 | `rmtr_real_portfolio` | french_25_Portfolios_5x5_Daily, french_48_Industry_Portfolios_daily, french_F-F_Research_Data_Factors_daily | 1819 of 3906 |
@@ -70,10 +78,6 @@ In the trial runs on substitute data:
 | `wass_real_market` | french_F-F_Research_Data_Factors_daily | 7971 of 31699 |
 | `wass_real_panel` | french_48_Industry_Portfolios_daily, french_F-F_Research_Data_Factors_daily | 5706 of 23682 |
 | `wass_real_timesfm` | french_F-F_Research_Data_Factors_daily | 506 of 1064 |
-
-## Runs not finished yet
-
-`decision_pipeline_abstention`, `decision_pipeline_audit`, `decision_pipeline_augmentation`, `decision_pipeline_backtest`, `decision_pipeline_sim_rows`, `lob_engine_loom`, `lob_engine_mutants`, `lob_engine_perf`, `lob_engine_verification`, `rhen_scaleup_real`, `rhen_scaleup_synthetic`.
 
 ## Replaced records with different values
 
@@ -91,6 +95,7 @@ In the trial runs on substitute data:
 | `fisher_trigger_synthetic` | 72 of 3888 | GARCH rolling fits: rejects non-stationary starts |
 | `ising_autocorr` | 17 of 77 | timings only |
 | `ising_fss` | 6 of 855 | numerical derivative noise in the error estimate |
+| `lob_engine_perf` | 120 of 9661 | speed measurements on a shared four-core machine with some other load; tail latencies vary by orders of magnitude between runs |
 | `p5pf_synthetic_validation` | 1 of 135 | risk-parity solver error, now at rounding level |
 | `p5rg_smt` | 34 of 396 | newer Z3 and Hypothesis versions: timings and search order; every proof has the same result |
 | `p6lob_mutants` | 538 of 965 | newer Z3 and Hypothesis versions: other counterexamples. Z3 still catches 8 of 8 broken variants; random testing missed one of 40 (variant, seed) pairs within its budget, before none |
@@ -99,6 +104,7 @@ In the trial runs on substitute data:
 | `p7qfin_qae_validation` | 294 of 675 | end points of the price grid get half weight (trapezoidal rule) |
 | `pde` | 1 of 15 | local volatility evaluated differently at the grid edge (change of 0.0002 in the price) |
 | `rhen_engine_synthetic` | 203 of 8604 | trained on the changed simulated decision data |
+| `rhen_scaleup_synthetic` | 22 of 198 | trained on the changed simulated decision data |
 | `rmtr_synthetic_validation` | 9 of 8290 | corrected finite-size Tracy-Widom edge (n = T - 1 throughout) |
 | `schrodinger_targetzone` | 153 of 2404 | Monte Carlo check follows another random path; still agrees with the exact result |
 | `statespace_garch_recovery` | 93 of 227 | corrected GARCH fit and standard errors |
@@ -115,4 +121,4 @@ In the trial runs on substitute data:
 
 ## Replaced records with no different value
 
-`bayes_leapfrog`, `bayes_sbc_conjugate`, `btr_engine_validation`, `btr_validation_copula`, `btr_validation_cv`, `btr_validation_evt`, `btr_validation_sharpe`, `btr_validation_varbt`, `dsge_solution`, `exec_ac_dp`, `exec_ac_montecarlo`, `exec_ac_nonlinear`, `exec_ac_validation`, `exec_hjb_solution`, `exec_mfg_convergence`, `exec_mfg_equilibrium`, `exec_ow`, `fisher_geometry`, `fisher_identification`, `fisher_natural_gradient`, `fisher_validation`, `forecasting_real_cpi_mm`, `forecasting_real_dgs10_chg`, `forecasting_real_unrate`, `forecasting_real_vix`, `forecasting_synth_ar1_gauss`, `forecasting_synth_ar_garch_t`, `forecasting_timesfm_api`, `fp_absorbing`, `fp_convergence`, `fp_double_well`, `fp_montecarlo`, `fp_ou`, `fp_positivity`, `fp_shock`, `greeks`, `hawkes_estimation`, `hawkes_validation`, `ising_hysteresis`, `ising_phase`, `ising_quench`, `ising_validation`, `mc_convergence`, `p5rg_adversarial`, `p7games_abm`, `p7games_cognition`, `p7games_ewl`, `p7games_micro`, `p7games_nash`, `p7gq_fx_real`, `p7gq_holonomy_sim`, `p7gq_qft_dynamic`, `p7gq_qft_loop`, `p7gq_qft_series`, `p7qfin_qaoa`, `p7qfin_qubo_baselines`, `p7tnet_compress`, `p7tnet_cross`, `p7tnet_dmrg`, `p7tnet_pde`, `p7tnet_pde_rank`, `potts3`, `rmt`, `rough`, `schrodinger_cir`, `schrodinger_ou`, `schrodinger_wells`, `sig_synthetic_classification`, `sig_validation`, `statespace_ms_recovery`, `statespace_real_msgdp`, `statespace_unitroot`, `stylized_facts`, `tda_synth_regime`, `tda_validation`, `var_family_bvar_sim`, `var_family_esg_sim`, `var_family_lp_var_sim`, `var_family_svar_sim`, `var_family_us_esg`, `var_family_us_forecast`, `var_family_us_vintage`, `var_family_var_sim`, `wass_synth_detect`, `wass_val_1d`, `wass_val_sinkhorn`, `wass_val_sliced`.
+`bayes_leapfrog`, `bayes_sbc_conjugate`, `btr_engine_validation`, `btr_validation_copula`, `btr_validation_cv`, `btr_validation_evt`, `btr_validation_sharpe`, `btr_validation_varbt`, `decision_pipeline_sim_rows`, `dsge_solution`, `exec_ac_dp`, `exec_ac_montecarlo`, `exec_ac_nonlinear`, `exec_ac_validation`, `exec_hjb_solution`, `exec_mfg_convergence`, `exec_mfg_equilibrium`, `exec_ow`, `fisher_geometry`, `fisher_identification`, `fisher_natural_gradient`, `fisher_validation`, `forecasting_real_cpi_mm`, `forecasting_real_dgs10_chg`, `forecasting_real_unrate`, `forecasting_real_vix`, `forecasting_synth_ar1_gauss`, `forecasting_synth_ar_garch_t`, `forecasting_timesfm_api`, `fp_absorbing`, `fp_convergence`, `fp_double_well`, `fp_montecarlo`, `fp_ou`, `fp_positivity`, `fp_shock`, `greeks`, `hawkes_estimation`, `hawkes_validation`, `ising_hysteresis`, `ising_phase`, `ising_quench`, `ising_validation`, `lob_engine_loom`, `lob_engine_mutants`, `lob_engine_verification`, `mc_convergence`, `p5rg_adversarial`, `p7games_abm`, `p7games_cognition`, `p7games_ewl`, `p7games_micro`, `p7games_nash`, `p7gq_fx_real`, `p7gq_holonomy_sim`, `p7gq_qft_dynamic`, `p7gq_qft_loop`, `p7gq_qft_series`, `p7qfin_qaoa`, `p7qfin_qubo_baselines`, `p7tnet_compress`, `p7tnet_cross`, `p7tnet_dmrg`, `p7tnet_pde`, `p7tnet_pde_rank`, `potts3`, `rmt`, `rough`, `schrodinger_cir`, `schrodinger_ou`, `schrodinger_wells`, `sig_synthetic_classification`, `sig_validation`, `statespace_ms_recovery`, `statespace_real_msgdp`, `statespace_unitroot`, `stylized_facts`, `tda_synth_regime`, `tda_validation`, `var_family_bvar_sim`, `var_family_esg_sim`, `var_family_lp_var_sim`, `var_family_svar_sim`, `var_family_us_esg`, `var_family_us_forecast`, `var_family_us_vintage`, `var_family_var_sim`, `wass_synth_detect`, `wass_val_1d`, `wass_val_sinkhorn`, `wass_val_sliced`.

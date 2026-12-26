@@ -1,14 +1,14 @@
 {
-  "code_version": "aa697eba2fe90aa7082928f068c313ec9f3c5d48",
+  "code_version": "4785668c45ab301413c2da38cca9ee70f7659561",
   "config": {
     "flow": "SIMULATED order flow (Hawkes arrivals, random-walk mid, random event mix); not market data",
     "quick": false,
     "what": "loom"
   },
-  "created_utc": "2026-11-24T10:30:38+00:00",
+  "created_utc": "2026-12-26T09:44:05+00:00",
   "environment": {
     "numpy": "2.5.5",
-    "platform": "Linux-6.18.44-fc-v819-x86_64-with-glibc2.39",
+    "platform": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
     "python": "3.13.18",
     "scipy": "1.18.1"
   },
@@ -29,19 +29,19 @@
         "passed": true
       },
       "loom_mpmc_1_producer_2_consumers": {
-        "loom_seconds": 17.68,
+        "loom_seconds": 13.19,
         "model": "MPMC cap 2, 1 producer x2, 2 consumers x1 try-once + drain; exhaustive",
         "must_fail_in_loom": false,
         "passed": true
       },
       "loom_mpmc_2_producers_1_consumer": {
-        "loom_seconds": 28.66,
+        "loom_seconds": 20.41,
         "model": "MPMC cap 2, 2 producers x1, 1 consumer x2 (spinning); exhaustive",
         "must_fail_in_loom": false,
         "passed": true
       },
       "loom_mpmc_2_producers_2_consumers": {
-        "loom_seconds": 3.16,
+        "loom_seconds": 2.29,
         "model": "MPMC cap 2, 2 producers x1, 2 consumers x1 try-once + drain; preemption bound 2 (NOT exhaustive)",
         "must_fail_in_loom": false,
         "passed": true
@@ -53,7 +53,7 @@
         "passed": true
       },
       "loom_spsc_three_items_wraparound": {
-        "loom_seconds": 0.7,
+        "loom_seconds": 0.31,
         "model": "SPSC cap 2, 3 items (ring wraps, producer blocks when full); exhaustive",
         "must_fail_in_loom": false,
         "passed": true
