@@ -23,7 +23,6 @@ a release with its recorded research numbers, or to be offered to other users ov
 
 ## Before a release
 
-1. Decide on the recorded real-data results that could not be regenerated (`../BENCHMARK_REGENERATION.md`): keep them marked as older,
-   or pin the current input files and replace them.
+1. Done 2026-12-26: the 33 real-data results that could not be regenerated stay, marked as older (`../BENCHMARK_REGENERATION.md`).
 2. Review the branch diff, especially the changed numerical results (`../../CHANGELOG.md`).
 3. Verify the providers you intend to advertise with real keys.

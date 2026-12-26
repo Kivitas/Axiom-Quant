@@ -26,7 +26,7 @@ Those runs are not stored, because they would mix data revisions with the code c
 
 ## Records that were not replaced
 
-They still show the results of November 2026, made before the corrections, and `docs/RESULTS.md` lists them at the top.
+The owner decided to keep them. They still show the results of November 2026, made before the corrections, and `docs/RESULTS.md` lists them at the top.
 In the trial runs on substitute data:
 
 * Backtest overfitting: estimated probability 0.363 -> 0.367; none of the 392 strategies is significant after correction, as before.

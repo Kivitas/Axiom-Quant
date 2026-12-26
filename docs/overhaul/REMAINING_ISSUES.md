@@ -12,7 +12,7 @@ No finding rated critical was reported in any review round. Ordered by what to d
 
 ## Correctness and evidence
 7. 33 recorded real-data results still predate the 0.3.0 corrections because six of their input files are no longer published in the
-   pinned form (`docs/BENCHMARK_REGENERATION.md`). Owner decision: pin the current versions and replace those results, or keep them.
+   pinned form (`docs/BENCHMARK_REGENERATION.md`). The owner decided on 2026-12-26 to keep them, marked as older.
    `make data` and `make reproduce` fail from a clean clone for the same reason.
 8. No market-data provider has been called live; `nasdaqdata`'s key test reports success without a request (BE-20).
 9. CM-11 unverified; CM-12 caveat only; McCrary under strong skew.
