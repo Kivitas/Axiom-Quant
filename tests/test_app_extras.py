@@ -63,7 +63,8 @@ def test_annotations_roundtrip_atomic_and_private_files(client, home):
     assert back["annotations"][1]["text"] == "note line <b>x</b>"  # newline -> space; markup kept as literal text, never interpreted
     files = list((home / "annotations").iterdir())
     assert [f.name for f in files] == [f"{SHA}.json"]  # no temp files left behind
-    assert oct(files[0].stat().st_mode & 0o777) == "0o600"
+    if os.name == "posix":  # Windows has no mode bits: the user profile's permissions protect the file
+        assert oct(files[0].stat().st_mode & 0o777) == "0o600"
     doc = json.loads(files[0].read_text())
     assert doc["format"] == "axiom-annotations/1" and doc["sha256"] == SHA
     assert client.delete(f"/api/annotations/{SHA}").json() == {"deleted": SHA, "existed": True}

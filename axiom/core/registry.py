@@ -97,7 +97,7 @@ def record_run(name: str, config: dict, metrics: dict, provenance: Provenance, o
         "config": cfg,
         "metrics": _jsonable(metrics),
     }
-    (out_dir / f"{name}.json").write_text(json.dumps(record, indent=2, sort_keys=True))
+    (out_dir / f"{name}.json").write_text(json.dumps(record, indent=2, sort_keys=True), encoding="utf-8", newline="\n")
     return record
 
 
@@ -105,4 +105,4 @@ def load_run(name: str, out_dir: Path | None = None) -> dict:
     path = (Path(out_dir) if out_dir else RESULTS_DIR) / f"{name}.json"
     if not path.exists():
         raise FileNotFoundError(f"no recorded run {name!r} at {path}; run the benchmark first")
-    return json.loads(path.read_text())
+    return json.loads(path.read_text(encoding="utf-8"))

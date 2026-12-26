@@ -46,7 +46,7 @@ class DataIntegrityError(RuntimeError):
 
 
 def _read_manifest() -> dict:
-    return json.loads(MANIFEST.read_text()) if MANIFEST.exists() else {}
+    return json.loads(MANIFEST.read_text(encoding="utf-8")) if MANIFEST.exists() else {}
 
 
 def _atomic_write(path: Path, data: bytes) -> None:

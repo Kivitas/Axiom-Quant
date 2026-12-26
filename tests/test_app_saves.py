@@ -76,7 +76,7 @@ def test_save_list_get_delete_roundtrip_and_file_layout(api, home):
     sid = r.json()["save_id"]
     assert re.fullmatch(r"sv_\d{8}T\d{6}_[0-9a-f]{8}", sid) and r.json()["saved_at"]
     path = home / "saves" / f"{sid}.json"
-    assert path.is_file() and stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert path.is_file() and (os.name != "posix" or stat.S_IMODE(path.stat().st_mode) == 0o600)
     assert not [p for p in (home / "saves").iterdir() if p.name.startswith(".")]  # no temp files left behind
     full = c.get(f"/api/saves/{sid}").json()
     assert full["header"] == "AXIOM by kivitas" and full["app"] == "AXIOM" and full["developer"] == "kivitas"
@@ -94,6 +94,7 @@ def test_save_list_get_delete_roundtrip_and_file_layout(api, home):
 def test_default_home_is_dot_axiom(monkeypatch, tmp_path):
     monkeypatch.delenv("AXIOM_HOME", raising=False)
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))  # Windows
     assert saves.saves_dir() == tmp_path / ".axiom" / "saves"
 
 

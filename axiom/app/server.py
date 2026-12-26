@@ -27,6 +27,18 @@ STATIC_DIR = pathlib.Path(__file__).resolve().parent / "static"
 
 
 # ------------------------------------------------------------------------------------------------ app factory
+class _Static(StaticFiles):
+    """A path the file system cannot hold is not found. Starlette recognises only ENAMETOOLONG, Windows reports other codes."""
+
+    def lookup_path(self, path: str):
+        try:
+            return super().lookup_path(path)
+        except PermissionError:
+            raise
+        except OSError:
+            return "", None
+
+
 def create_app(provider_factory: ProviderFactory | None = None, static_dir: pathlib.Path | None = None,
                allowed_hosts: list[str] | None = None, webhook_hosts: list[str] | None = None,
                isolate: bool = False) -> FastAPI:
@@ -74,5 +86,5 @@ def create_app(provider_factory: ProviderFactory | None = None, static_dir: path
 
     sd = static_dir or STATIC_DIR
     if (sd / "index.html").is_file():
-        app.mount("/", StaticFiles(directory=str(sd), html=True), name="static")
+        app.mount("/", _Static(directory=str(sd), html=True), name="static")
     return app

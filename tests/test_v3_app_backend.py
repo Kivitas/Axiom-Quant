@@ -28,6 +28,7 @@ from axiom.app.server import create_app  # noqa: E402
 from axiom.app.uploads import UploadError, parse_upload  # noqa: E402
 
 BASE = "http://127.0.0.1"
+KILL, KILLED = (signal.SIGKILL, "-9") if hasattr(signal, "SIGKILL") else (signal.SIGTERM, "15")  # Windows ends the process at once
 
 
 def bars(n: int = 400, seed: int = 0, extra: int = 0) -> bytes:
@@ -159,16 +160,16 @@ def test_time_limit(live, monkeypatch):
 def test_worker_crash_is_a_typed_error(live):
     t, out = live.slow("crash-me-1")
     (w,) = live.runner.pool._busy
-    os.kill(w.pid, signal.SIGKILL)  # what the kernel's out-of-memory killer does
+    os.kill(w.pid, KILL)  # what the kernel's out-of-memory killer does
     t.join(10)
-    assert out[0].status_code == 500 and etype(out[0]) == "WorkerCrashed" and "-9" in out[0].text
+    assert out[0].status_code == 500 and etype(out[0]) == "WorkerCrashed" and KILLED in out[0].text
     live.works()
 
 
 def test_idle_worker_that_died_is_replaced(live):
     live.works()
     for w in live.runner.pool.workers():
-        os.kill(w.pid, signal.SIGKILL)
+        os.kill(w.pid, KILL)
         assert until(lambda pid=w.pid: gone(pid))
     live.works()
 

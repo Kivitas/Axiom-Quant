@@ -9,6 +9,7 @@ import io
 import json
 import logging
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -340,19 +341,11 @@ JUNK = [None, True, 0, -1, 10**400, 1e308, "", "x", "\ud800", "a" * 5000, [], [[
 
 
 def _nested(k):
-    o: object = 1
-    for _ in range(k):
-        o = [o]
-    return o
+    return f"@nested{k}@"  # expanded by _send as text: no Python version can encode deep lists on every platform
 
 
 def _send(c, method, path, payload):
-    limit = sys.getrecursionlimit()
-    sys.setrecursionlimit(20_000)  # Python < 3.12 cannot encode the deep payloads otherwise; the server keeps its own limit
-    try:
-        body = json.dumps(payload).encode()
-    finally:
-        sys.setrecursionlimit(limit)
+    body = re.sub(r'"@nested(\d+)@"', lambda m: "[" * int(m[1]) + "1" + "]" * int(m[1]), json.dumps(payload)).encode()
     return c.request(method, path, content=body, headers={"Content-Type": "application/json"})
 
 

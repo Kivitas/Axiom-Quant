@@ -141,7 +141,7 @@ def main():
             last_phase = phase
         L.extend(importlib.import_module(f"report_{name}").build(FIG))
         L.append("")
-    (ROOT / "docs" / "RESULTS.md").write_text("\n".join(L) + "\n")
+    (ROOT / "docs" / "RESULTS.md").write_text("\n".join(L) + "\n", encoding="utf-8", newline="\n")
     print("wrote docs/RESULTS.md and", len(list(FIG.glob("*.png"))), "figures")
 
 

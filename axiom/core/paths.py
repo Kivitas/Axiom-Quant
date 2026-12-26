@@ -42,7 +42,7 @@ def manifest_path() -> pathlib.Path:
     if merged != local or not target.exists():
         target.parent.mkdir(parents=True, exist_ok=True)
         tmp = target.with_name(f".{target.name}.{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(merged, indent=2, sort_keys=True) + "\n")
+        tmp.write_text(json.dumps(merged, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
         os.replace(tmp, target)
     return target
 

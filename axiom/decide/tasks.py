@@ -206,7 +206,7 @@ def generate_real(out_dir: Path = OUT_DIR, step: int = STEP) -> dict:
             sha = write_jsonl(lines, path)
             labs_split = np.array([_label_of(ln) for ln in lines])
             info["files"][f"{task}/{split}"] = {
-                "path": str(path), "sha256": sha, "n": len(lines), "label_rate": _rate(spec, labs_split),
+                "path": path.relative_to(out_dir).as_posix(), "sha256": sha, "n": len(lines), "label_rate": _rate(spec, labs_split),
                 "first_date": lines[0]["date"] if lines else None, "last_date": lines[-1]["date"] if lines else None}
     return info
 
@@ -276,7 +276,7 @@ def generate_s1(out_dir: Path = OUT_DIR, sizes: dict | None = None, seed: int = 
         path = out_dir / "s1_regime" / f"{split}.jsonl"
         sha = write_jsonl(lines, path)
         lab = np.array([_label_of(ln) for ln in lines])
-        info["files"][f"s1_regime/{split}"] = {"path": str(path), "sha256": sha, "n": len(lines), "label_rate": _rate(spec, lab)}
+        info["files"][f"s1_regime/{split}"] = {"path": path.relative_to(out_dir).as_posix(), "sha256": sha, "n": len(lines), "label_rate": _rate(spec, lab)}
         info["diagnostics"][split] = diag
     return info
 

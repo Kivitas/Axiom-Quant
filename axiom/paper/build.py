@@ -156,7 +156,7 @@ class PaperBuilder:
         if not (figures_dir and out_dir and template_dir):
             paths.require_checkout(ROOT, "building a paper with the default folders")
         self.spec_path = Path(spec_path)
-        self.spec: dict[str, Any] = json.loads(self.spec_path.read_text())
+        self.spec: dict[str, Any] = json.loads(self.spec_path.read_text(encoding="utf-8"))
         self.pid: str = self.spec["id"]
         self.results_dir = Path(results_dir) if results_dir else RESULTS_DIR
         self.figures_dir = Path(figures_dir) if figures_dir else ROOT / "docs" / "figures"
@@ -477,7 +477,10 @@ class PaperBuilder:
         if not path.exists():
             raise RefError(f"figure file missing: {path}")
         rec = self.fetch(f["record"])
-        rel = os.path.relpath(path, self.out_dir).replace(os.sep, "/")
+        try:
+            rel = os.path.relpath(path, self.out_dir).replace(os.sep, "/")
+        except ValueError:  # Windows: the output is on another drive
+            rel = Path(path).resolve().as_posix()
         cap = self._plain(f["caption"], f"figure {fid}")
         src = (
             f"Source: record {f['record']}, run {rec['run_id']}, code {rec['code_version'][:10]}"
@@ -569,7 +572,7 @@ class PaperBuilder:
     # ---- driver
     def build(self, write: bool = True) -> dict[str, Any]:
         """Build the paper.  Returns {'tex','md','html','bound','records'}; raises BuildError on any problem."""
-        tmpl = (self.template_dir / self.spec["template"]).read_text()
+        tmpl = (self.template_dir / self.spec["template"]).read_text(encoding="utf-8")
         tree = parse_template(tmpl)
         self.load_records()
         self.validate_tree(tree, self.spec["template"])
@@ -691,8 +694,8 @@ def _subst(template: str, sub: dict | None) -> str:
 
 
 def _write_if_changed(path: Path, text: str) -> None:
-    if not path.exists() or path.read_text() != text:
-        path.write_text(text)
+    if not path.exists() or path.read_text(encoding="utf-8") != text:
+        path.write_text(text, encoding="utf-8", newline="\n")
 
 
 def build_paper(spec_path: Path, **kw: Any) -> dict[str, str]:

@@ -91,7 +91,7 @@ def test_no_external_urls(site: pathlib.Path) -> None:
         assert not re.search(r"(src|href)\s*=\s*[\"']?(https?:)?//", text), p
         for s in parser.scripts:
             assert "src" not in s, p
-    css = (site / "style.css").read_text()
+    css = (site / "style.css").read_text(encoding="utf-8")
     assert "http" not in css
 
 
@@ -106,7 +106,7 @@ def test_figures_have_alt_and_lazy(site: pathlib.Path) -> None:
 
 
 def test_app_screenshots_carry_mock_caption(site: pathlib.Path) -> None:
-    text = (site / "app.html").read_text()
+    text = (site / "app.html").read_text(encoding="utf-8")
     figs = re.findall(r"<figure>(.*?)</figure>", text, re.S)
     shots = [f for f in figs if "figures/app_" in f]
     assert shots
@@ -125,7 +125,7 @@ def test_no_js_needed(site: pathlib.Path) -> None:
         if p.name != "search.html":
             assert not parser.scripts, p
             assert "<script" not in text
-    search = (site / "search.html").read_text()
+    search = (site / "search.html").read_text(encoding="utf-8")
     assert len(parser.scripts) == 1 or search.count("<script") == 1
     # the whole index is present as plain links without JS, and no content is hidden by default
     assert search.count("data-h=") > 100 and " hidden" not in search.split("<script>")[0]
@@ -137,12 +137,12 @@ def test_branding_title_and_viewport(site: pathlib.Path) -> None:
     for p, text, _ in _pages(site):
         assert "AXIOM by kivitas" in text and "width=device-width" in text, p
         assert "<title>" in text and "prefers-color-scheme" not in text  # theming lives in style.css
-    assert "prefers-color-scheme:dark" in (site / "style.css").read_text()
+    assert "prefers-color-scheme:dark" in (site / "style.css").read_text(encoding="utf-8")
 
 
 def test_papers_note_and_sources_escaped(site: pathlib.Path) -> None:
     for p in site.glob("papers/paper*.html"):
-        assert "LaTeX was not compiled" in p.read_text()
+        assert "LaTeX was not compiled" in p.read_text(encoding="utf-8")
 
 
 def test_markdown_escapes_html_and_external_links() -> None:
