@@ -51,6 +51,7 @@ JOB_HEADER = "x-axiom-job"
 JOB_ID = re.compile(r"[A-Za-z0-9_-]{8,64}")
 START_TIMEOUT_S = 60.0  # importing the numerical stack takes a few seconds; not counted in the compute limit
 MAX_IDLE = 3  # as many as there are compute slots
+CLOSE_JOIN_S = 15.0  # how long closing the pool waits for workers already being closed
 _SECRET_NAME = re.compile(r"(?i)(key|token|secret|password)")
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,79}")
 # the only exceptions a worker can raise in the parent; everything else is the generic, redacted internal error
@@ -321,6 +322,7 @@ class WorkerPool:
         self._lock = threading.Lock()
         self._idle: list[Worker] = []
         self._busy: set[Worker] = set()
+        self._closing: set[threading.Thread] = set()
         self._closed = False
 
     def workers(self) -> list[Worker]:
@@ -341,11 +343,17 @@ class WorkerPool:
                 w = self._idle.pop()
                 if w.alive():
                     break
-                _start_thread(w.close)
+                self._discard(w)
             else:
                 w = Worker()
             self._busy.add(w)
             return w
+
+    def _discard(self, w: Worker) -> None:
+        """Close ``w`` in the background and remember the thread; the caller holds the lock."""
+        t = threading.Thread(target=w.close, daemon=True)
+        t.start()
+        self._closing = {x for x in self._closing if x.is_alive()} | {t}
 
     def give(self, w: Worker) -> None:
         with self._lock:
@@ -353,7 +361,7 @@ class WorkerPool:
             if w.alive() and not self._closed and len(self._idle) < MAX_IDLE:
                 self._idle.append(w)
                 return
-            _start_thread(w.close)
+            self._discard(w)
             if not self._closed and not self._idle:
                 try:
                     self._idle.append(Worker())
@@ -369,6 +377,12 @@ class WorkerPool:
             w.kill()
         for w in workers:
             w.close()
+        with self._lock:
+            closing = list(self._closing)
+        # multiprocessing joins its children at exit and fails on one that is being closed at that moment
+        end = time.monotonic() + CLOSE_JOIN_S
+        for t in closing:
+            t.join(max(0.0, end - time.monotonic()))
 
 
 # ------------------------------------------------------------------------------------------------ jobs
@@ -402,6 +416,12 @@ class Job:
     def check(self) -> None:
         if self._stop:
             raise CancelledJobError("the computation was cancelled")
+
+    def seal(self) -> None:
+        """No ``stop`` works from here on; raises if one already did, so that its ``True`` holds however the run ended."""
+        with self._lock:
+            self._can_stop = False
+            self.check()
 
     def advance(self, status: str, can_stop: bool) -> None:
         """Move on, unless the run was stopped first; from then on ``stop`` works only if ``can_stop``."""
@@ -494,6 +514,9 @@ class JobRunner:
             if self.pool is None:
                 raise
             raise CancelledJobError("the computation was cancelled because the app is stopping") from None
+        except Exception:
+            job.seal()  # a run that failed as it was cancelled answers Cancelled, not its own error
+            raise
         finally:
             if watch is not None:
                 watch.cancel()
@@ -508,7 +531,9 @@ class JobRunner:
                 raise WorkerCrashedError(f"no process could be started for this computation ({type(exc).__name__})") from None
             was_idle = worker.startup_s is not None
             try:
-                await self._race(job, worker, worker.wait_ready, START_TIMEOUT_S)
+                await self._race(job, worker, worker.wait_ready, START_TIMEOUT_S,
+                                 f"no process for this computation was ready within {START_TIMEOUT_S:g} s, so it was not started. "
+                                 "The machine may be overloaded: try again.")
                 return worker
             except BaseException as exc:
                 pool.give(worker)
@@ -519,7 +544,10 @@ class JobRunner:
         worker = await self._ready_worker(pool, job)
         try:
             msg = message_for(self.state, task, self.timeout_s)
-            status, value, records = await self._race(job, worker, lambda: worker.call(msg), self.timeout_s)
+            status, value, records = await self._race(
+                job, worker, lambda: worker.call(msg), self.timeout_s,
+                f"the computation was stopped after {self.timeout_s:g} s (the limit; AXIOM_COMPUTE_TIMEOUT_S). "
+                "Use a shorter sample or smaller settings.")
         finally:
             pool.give(worker)
         scrub = self.state.keys.scrub
@@ -534,8 +562,9 @@ class JobRunner:
         name = name if _IDENTIFIER.fullmatch(name) else "RemoteFailure"
         raise type(name, (RemoteFailure,), {})("the computation failed in its worker process (logged above)")
 
-    async def _race(self, job: Job, worker: Worker, fn: Callable[[], Any], limit_s: float) -> Any:
-        """``fn`` against the time limit and ``job.stop``; whichever ends it early kills the worker first."""
+    async def _race(self, job: Job, worker: Worker, fn: Callable[[], Any], limit_s: float, too_long: str) -> Any:
+        """``fn`` against the time limit and ``job.stop``; whichever ends it early kills the worker first. ``too_long`` is
+        the message if it was the limit."""
         fut = _in_thread(fn)
         stop = asyncio.ensure_future(job.stopped.wait())
         try:
@@ -545,8 +574,7 @@ class JobRunner:
             worker.kill()
             await asyncio.wait({fut})  # returns once the process is gone
             job.check()
-            raise ComputeTimeoutError(f"the computation was stopped after {limit_s:g} s (the limit; AXIOM_COMPUTE_TIMEOUT_S). "
-                                      "Use a shorter sample or smaller settings.")
+            raise ComputeTimeoutError(too_long)
         finally:
             stop.cancel()
             if not fut.done():  # this request itself was cancelled

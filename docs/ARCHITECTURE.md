@@ -1,6 +1,7 @@
 # AXIOM Quant architecture
 
-One Python distribution, one process. Library packages do the mathematics; `axiom.app` is a local web workbench over them.
+One Python distribution. Library packages do the mathematics; `axiom.app` is a local web workbench over them: one server
+process, plus worker processes for heavy computations when started with `python -m axiom.app`.
 The data rules it enforces are in [APP_DATA_POLICY.md](APP_DATA_POLICY.md), the HTTP contract in [APP_API.md](APP_API.md).
 
 ## Layers
@@ -23,7 +24,13 @@ The data rules it enforces are in [APP_DATA_POLICY.md](APP_DATA_POLICY.md), the 
 | `analyses.py`, `analyses_*.py` | analyses (`analyses.py` holds the built-ins, `run_analysis` and the `ANALYSES` registry) |
 | `simlab.py`, `simlab_*.py` | simulators, the same way (`SIMULATORS`) |
 | `state.py`, `uploads.py`, `saves.py`, `extras.py`, `replay.py` | in-memory datasets and keys; user files |
-| `security.py`, `limits.py` | request filtering and redaction; size and concurrency limits |
+| `security.py`, `limits.py` | request filtering and redaction; size, concurrency and time limits |
+| `jobs.py` | named, cancellable runs; the pool of `spawn` worker processes (one private pipe each; cancel and timeout kill the worker) |
+| `rerun.py` | repeat a saved request and compare the two answers |
+| `catalog.py` | category, data shape and parameter labels the front end shows for each analysis |
+| `strategy.py` | strategy tester; the session trial log lives in the server process, not in a worker |
+
+`create_app(isolate=False)`, the default for library users and tests, computes in threads, which cannot be killed.
 
 Import rule: packs import `kernel`, never `analyses.py` or `simlab.py` (those import the packs). `tests/test_overhaul_arch.py`
 checks this, that the app's import graph has no cycle, and that `core` stays a leaf.
@@ -32,7 +39,8 @@ checks this, that the app's import graph has no cycle, and that `core` stays a l
 
 ## Add an analysis
 
-Create `axiom/app/analyses_<topic>.py` (or append to an existing pack). Nothing else needs registering.
+Create `axiom/app/analyses_<topic>.py` (or append to an existing pack). Registration is automatic; also add an entry to
+`catalog.CATALOG` (a test requires it) and labels for new parameter names.
 
 ```python
 from axiom.app.kernel import INPUT_KIND, Analysis, P, Resolved, kv_block, need_rows, prep_series

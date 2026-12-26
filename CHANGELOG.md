@@ -2,7 +2,67 @@
 
 All notable changes to **Axiom-Quant** are documented here.
 
-## [0.2.1] - Unreleased
+## [0.3.0] - 2026-12-26
+
+### Changed: numbers you may see differ
+These are corrections. Results saved or recorded with earlier code can differ on a re-run. The stored benchmark, decision and
+evidence results under `benchmarks/results/` (and the figures and `docs/RESULTS.md` built from them) were **not** regenerated.
+"Before" means commit `5822d7c`.
+
+| Function | Before | After |
+|---|---|---|
+| `jumps_and_svj.bates_call`, `calibrate_*` (Heston cumulants) | wrong second cumulant and a wrong small-`kappa` branch: the COS price was wrong for slow mean reversion and `nan` at `kappa=0`. S0=K=100, T=1, r=3%, kappa=0.05, theta=v0=0.04, xi=0.4, rho=-0.7, no jumps: 2.9554, the no-arbitrage lower bound the price was clipped to | 8.4700, equal to the Heston integral. `bates_call` now takes its cumulants from the characteristic function and doubles the number of COS terms until settled |
+| `jumps_and_svj.kou_call_cos` | fixed 256 terms; too few at short maturity and low volatility. One-day example (sigma 0.05): 0.1781 | terms doubled until settled: 0.1604 (Lewis integral 0.1605) |
+| `tail_and_backtests.fit_gev` | could stop at its start value for heavy tails (a sample drawn with xi=0.6: xi=0.00, log-likelihood 372.9) | fitted in unit-free form: xi=0.54, log-likelihood 435.8 |
+| `tail_and_backtests.fit_gpd_mle` | stopped short of the maximum for short tails; depended on the units of the data; wrong likelihood to first order near xi=0 | extra derivative-free step, fit on `y / mean(y)`, corrected expansion |
+| `hawkes.expected_count` | cancellation near the critical branching ratio (mu=beta=1, alpha=1-1e-11, T=10: 9.9999) | 60.0000. An integer `mu` no longer truncates `intensity_at` |
+| `almgren_chriss` closed forms | rounding error for small `kappa*T` (example variance off by 2.5%) | the small-`kappa*T` limit is used below 1e-4 |
+| `american_and_exotics.psor_american`, put with `r < 0` | lower boundary used the intrinsic value and the last boundary point was a number (deep in the money, r=-20%, T=5: 96.07) | European lower boundary (267.90); boundary `nan` where there is no early exercise |
+| `garch.fit_garch`, `robust_se`, DCC | estimates and standard errors depended slightly on the units of the returns | fitted on standardised returns, reported in the input's units |
+| `kalman.fit_mle` | the diffuse prior could be informative for data with a high level or large units | the prior variance scales with the data; the returned model carries it |
+| `iv_gmm.iv_2sls`, J test with `hc1` / `hac` | J at the 2SLS estimate, over-rejecting: 10.8% at nominal 5% in a 4 000-draw heteroskedastic simulation | J at the two-step GMM estimate: 4.8% in the same simulation (the coefficients are still 2SLS) |
+| `causal.sun_abraham` | event-study standard errors ignored that cohorts share the controls, and counted the unit effects nested in the clusters | `w'Vw` with the full covariance, and nested effects left out of the small-sample factor. On a balanced 60-unit, 6-period design the second change alone makes standard errors about 9% smaller |
+| `causal.callaway_santanna` | a group of one unit was given zero variance | its standard error is `nan` |
+| `causal.synthetic_control` | weights depended on the units of the outcome | unit-free; warns if the optimiser does not converge |
+| `panel_fe_re` (Hausman) | the statistic and degrees of freedom depended on units | unit-free |
+| `growth_and_open.dornbusch_overshoot`, `phi > 0` | wrong eigenvalue; default overshoot ratio 2.224 | 2.093. With `phi = 0`, `delta` is not used, so results jump between `phi = 0` and small `phi > 0` (two different models) |
+| `growth_and_open.rck_saddle_path` | wrong path when starting far above the steady state | the search bracket is widened |
+| `rmt.core.mp_cdf` | numerical integration, inaccurate at the hard edge (`q=1`, x=1: 0.6064) | closed form: 0.6090 |
+| `statphys.noneq_langevin.crooks_test` | sign error in the BAR estimator with unequal forward and reverse sample sizes | corrected |
+
+### Changed: API
+- `rmt.core.mp_cdf` no longer takes `n_grid`.
+- CSV uploads: a file whose header and first row split into columns with another delimiter, while that character stays unquoted
+  inside the fields read, is now refused with a message naming the `delimiter` option.
+- `jumps_and_svj.kou_call_cos` and `bates_call` default to `N=None` (chosen by the function).
+- `backtest.sharpe_inference.sharpe_inference` returns `nan` for fields whose variance is not positive (series with few active
+  periods), with the reasons in `undefined`.
+
+### Added: library
+- `axiom/backtest/multiple_testing.py`: Hansen's SPA test, White's Reality Check, Romano-Wolf StepM, Holm / BH / BY adjusted p-values.
+- `axiom/backtest/sharpe_inference.py`: Sharpe standard error under skewness, kurtosis and AR(1), PSR, minimum track record,
+  minimum detectable Sharpe.
+- `axiom/risk/ebacktest.py`: anytime-valid e-backtests of VaR and ES forecasts.
+- `axiom/forecasting/online_conformal.py`: conformal PI control and decaying-step online conformal thresholds.
+- `axiom/portfolio/shrinkage.py`: quadratic-inverse shrinkage (QIS) covariance.
+Their measured limits are in LIMITATIONS 54 to 58.
+
+### Added: app
+- `python -m axiom.app` computes in worker processes: a run can be cancelled and stops after `AXIOM_COMPUTE_TIMEOUT_S` (default 120 s).
+- A saved analysis, comparison, simulation, strategy test or research bundle can be run again and compared with what was saved.
+- CSV uploads take a column delimiter and a decimal mark (`decimal=point`, when chosen, reads grouped `1,234` as 1234); the
+  upload form also has "sort rows by date". Re-running a save compares your columns even if they are named like metadata keys.
+- Four analyses: data-snooping tests (`strategy_spa`), Sharpe inference, VaR/ES e-backtest, online conformal bound. QIS is a
+  covariance choice in the portfolio analyses.
+- The strategy tester records the distinct configurations tried on a table in the session and reports a deflated Sharpe ratio.
+- The analysis picker groups by category, marks what the loaded data cannot run, and parameters have readable labels.
+
+### Added: CI and tooling
+- `scripts/check_docs.py` (`make check-docs`) checks documented counts, API routes and relative links against the code.
+- Coarse time and memory regression guards; all browser tests run in CI; `cargo audit` of the Rust dependencies.
+- Fast test suite at release: TESTCOUNT.
+
+## [0.2.1] - not released separately, included in 0.3.0
 
 ### Changed: behaviour you may notice (engineering review, 2026-12)
 - The app refuses inputs over per-analysis size limits, bounds concurrent work ("busy"), and checks `Host`, `Origin` and proxy headers. A tunnel that exposed the whole API no longer does; use `--webhook-host`.

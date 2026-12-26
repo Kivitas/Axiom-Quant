@@ -17,6 +17,9 @@ export function verdict(cmp, withData = true) {
   const n = cmp.n_differences || 0;
   const partly = cmp.n_not_compared ? " Raw data that the save did not keep could not be compared." : "";
   const values = n + (n === 1 ? " value differs" : " values differ");
+  if (withData && cmp.dataset_checked === false)
+    return ["Data not checked: this is not counted as a reproduction",
+      "The save records no hash of its table, so it is not known whether this is the same data. " + (cmp.identical ? "The numbers came out the same." : values + "."), "bad"];
   if (withData && cmp.dataset_match !== true)
     return ["Run on different data: this is not a reproduction",
       cmp.identical ? "The numbers came out the same, but the dataset is not the one this result was saved from."
@@ -42,7 +45,7 @@ export function comparisonPanel(cmp, withData = true) {
   const panel = el("div", { class: "comparison " + tone, "data-testid": "comparison" },
     el("h3", { class: "verdict", "data-testid": "rerun-verdict" }, title), el("p", null, text),
     el("table", { class: "checks" }, el("tbody", null,
-      withData ? check("Dataset", cmp.dataset_match === true, "Same (hash matches the save)", "Different (hash does not match the save)") : null,
+      withData ? check("Dataset", cmp.dataset_match === true, "Same (hash matches the save)", cmp.dataset_checked === false ? "Not checked (the save has no table hash)" : "Different (hash does not match the save)") : null,
       check("Code version", !!cmp.code_match, "Same", "Different"),
       check("Results", !!cmp.identical, cmp.n_not_compared ? "Identical in everything the save kept; " + cmp.n_not_compared + " raw item(s) not compared" : "Identical", n + " difference(s)"))));
   const notes = (cmp.notes || []).filter((x) => typeof x === "string");

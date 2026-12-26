@@ -1,30 +1,40 @@
-# Remaining issues (2026-12-24)
+# Remaining issues (2026-12-26, release 0.3.0)
 
 No finding rated critical was reported in any review round. Ordered by what to do first.
 
 ## Needs an owner decision
 1. Authentication for the app (SEC-07).
-2. May uploads persist on disk? Without that, datasets are lost on restart and saved results cannot be re-run (CU-23).
-3. Who is the primary user, and is the library a product of its own?
+2. May uploads persist on disk? Without that, datasets are lost on restart and "Run again" needs the data loaded again (CU-23).
+3. Who is the primary user, and is the library a product of its own? Which modules, if any, to delete.
 4. Differing defaults between tools: slippage 2 vs 5 bps, slow window 100 vs 50 (CU-19).
+5. Live provider checks (needs keys).
+6. Pin CI actions by SHA.
 
 ## Correctness and evidence
-5. Recorded results not regenerated; `make data` and `make reproduce` fail from a clean clone.
-6. No market-data provider has been called live; `nasdaqdata`'s key test reports success without a request (BE-20).
-7. CM-11 unverified; CM-12 caveat only; McCrary under strong skew.
-8. Provider-row stripping in saves is heuristic (BE-06).
+7. Recorded results not regenerated, including after the 0.3.0 numerical corrections (CHANGELOG); `make data` and
+   `make reproduce` fail from a clean clone.
+8. No market-data provider has been called live; `nasdaqdata`'s key test reports success without a request (BE-20).
+9. CM-11 unverified; CM-12 caveat only; McCrary under strong skew.
+10. Provider-row stripping in saves is heuristic (BE-06).
+11. `calibrate_heston` / `calibrate_bates` keep N=128 without the fourth cumulant (errors up to about 0.30 at T=10, LIMITATIONS 59).
+12. `kalman.fit_mle` often reports `converged=False` at the optimum; the Taylor rule with instruments returns a `nan`
+    first-stage F; iterated `linear_gmm` has no convergence flag.
+13. NUTS on the banana target at `delta=0.8` (LIMITATIONS 19).
+14. QIS was not compared with the authors' output.
 
 ## Reliability and operations
-9. No time limit or cancel for running computations (BE-03, CR-03).
-10. No time or memory regression guard (CR-05); CI actions not SHA-pinned, no constraints file, Rust not audited.
-11. Pillow CVE-2026-137940 exception: remove when a fixed release exists.
-12. Cause of one early browser-test failure unconfirmed.
+15. No constraints file for Python dependencies.
+16. Pillow CVE-2026-137940 exception: remove when a fixed release exists.
+17. Cause of one early browser-test failure unconfirmed.
+18. Not tested: macOS, Windows, Firefox, Safari, screen readers.
+19. `engine/Cargo.toml` is still at 0.2.0; the Python package is 0.3.0.
 
 ## Product and code
-13. Semicolon / decimal-comma files are refused; no column-mapping or sort control for shuffled files.
-14. Partial UX items: provider layout, confirmations, per-column units and y-axis labels from the server, field-level server
+20. No column-mapping control for uploads.
+21. Partial UX items: provider layout, confirmations, per-column units and y-axis labels from the server, field-level server
     errors (UX-07, 12, 14, 26, 27, 28, 33; CU-06, 10, 13, 20).
-15. Architecture findings ARCH-10, 14 and 15 not fixed; 09, 12 and 17 partly (`ARCHITECTURE_AUDIT.md`).
-16. A Johansen call can use about 1.5 GB of memory, so three at once about 4.5 GB.
-17. `var_es` with GARCH at 100 000 rows and large SVI chains remain slow.
-18. Parts of the second server review's probes were not repeated (CS-06, 08, 10; CR-05 to 08; CA-04, 05, 07).
+22. Architecture findings ARCH-10, 14 and 15 not fixed; 09, 12 and 17 partly (`ARCHITECTURE_AUDIT.md`).
+23. A Johansen call can use about 1.5 GB of memory, so three at once about 4.5 GB.
+24. `var_es` with GARCH at 100 000 rows and large SVI chains remain slow.
+25. Parts of the second server review's probes were not repeated (CS-06, 08, 10; CR-05 to 08; CA-04, 05, 07).
+26. Screenshots in `docs/figures/` predate the 0.3.0 front end.

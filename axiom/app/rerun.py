@@ -2,8 +2,10 @@
 
 The stored request is repeated as it is; only the dataset ids change, because ids do not outlive a session. A dataset is
 recognised by the hash of its table. The raw file or response hash is a fallback for finding it: the same bytes read with
-other options give another table, and then ``dataset_match`` is false. The comparison ignores time stamps, ids and
-provenance, compares numbers at relative tolerance 1e-9, and lists what the save did not keep as not compared.
+other options give another table, and then ``dataset_match`` is false; it is also false, with a note, when the save records
+no table hash to check against. The comparison ignores time stamps, ids and provenance where an answer keeps them (its top
+level and each bundle section, never under a name the user chose),
+compares numbers at relative tolerance 1e-9, and lists what the save did not keep as not compared.
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ MAX_DIFFERENCES = 50
 MAX_NOT_COMPARED = 50
 ABSENT = "(absent)"
 _IGNORED = frozenset({"computed_at", "retrieved_at", "uploaded_at", "dataset_id", "dataset_ids", "bundle_id", "provenance", "code_version"})
+_METADATA_PATH = re.compile(r"(sections\[\d+\])?")  # where the ``_IGNORED`` keys are the server's own
 _DATASET_ID = re.compile(r"\bds_[0-9a-f]{12}\b")
 
 
@@ -38,6 +41,7 @@ class Plan:
     task: Task
     saved: dict[str, Any]
     dataset_match: bool
+    dataset_checked: bool  # false: no known mismatch, but a dataset could not be compared with the saved one
     notes: list[str]
 
 
@@ -74,7 +78,7 @@ def _dataset_refs(o: Any, found: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _find(saved_id: str, prov: dict[str, Any], loaded: list[StoredDataset]) -> tuple[StoredDataset | None, bool]:
-    """The loaded dataset that is (or comes from) the saved one, and whether its table is the same."""
+    """The loaded dataset that is (or comes from) the saved one, and whether its table is known to be the same."""
     table, raw = prov.get("table_sha256"), prov.get("sha256")
     ordered = sorted(loaded, key=lambda d: d.id != saved_id)  # prefer the very same dataset if it is still loaded
     if table:
@@ -82,13 +86,11 @@ def _find(saved_id: str, prov: dict[str, Any], loaded: list[StoredDataset]) -> t
         if hit is not None:
             return hit, True
     hit = next((d for d in ordered if raw and d.provenance.get("sha256") == raw), None)
-    return hit, hit is not None and not table
+    return hit, False
 
 
 def _same_table(ds: StoredDataset, prov: dict[str, Any]) -> bool:
-    if prov.get("table_sha256"):
-        return ds.table_sha256 == prov["table_sha256"]
-    return bool(prov.get("sha256")) and ds.provenance.get("sha256") == prov["sha256"]
+    return bool(prov.get("table_sha256")) and ds.table_sha256 == prov["table_sha256"]
 
 
 def plan(state: AppState, save_id: str, body: dict[str, Any]) -> Plan:
@@ -130,10 +132,19 @@ def plan(state: AppState, save_id: str, body: dict[str, Any]) -> Plan:
                                       "give the dataset_id of a loaded dataset to use instead (the result is then not a reproduction).")
     for r in refs:
         r["dataset_id"] = use[r["dataset_id"]][0].id
-    for ds, same in use.values():
-        if not same:
+    unchecked = 0
+    for i, (ds, same) in use.items():
+        p = provs.get(i, {})
+        if same:
+            continue
+        if not p.get("table_sha256") and p.get("sha256") in (None, ds.provenance.get("sha256")):
+            unchecked += 1
+            notes.append(f"the save records no table hash, so whether dataset {ds.label!r} is the table it was computed from could "
+                         "not be checked: this is not counted as a reproduction")
+        else:
             notes.append(f"dataset {ds.label!r} is not the table this save was computed from: this is a new result, not a reproduction")
-    return Plan(task, save, all(same for _, same in use.values()), notes)
+    differ = sum(not same for _, same in use.values()) - unchecked
+    return Plan(task, save, differ + unchecked == 0, differ > 0 or unchecked == 0, notes)
 
 
 # ------------------------------------------------------------------------------------------------ comparison
@@ -178,7 +189,7 @@ class _Comparison:
             self.skip(path)
         elif isinstance(a, dict) and isinstance(b, dict):
             for k in [*a, *(k for k in b if k not in a)]:
-                if k in _IGNORED:
+                if k in _IGNORED and _METADATA_PATH.fullmatch(path):
                     continue
                 here = f"{path}.{k}" if path else k
                 if k not in a or k not in b:
@@ -216,5 +227,5 @@ def finish(p: Plan, raw: bytes) -> dict[str, Any]:
     if c.n_not_compared:
         notes.append(f"{c.n_not_compared} item(s) were not compared: raw data that the save did not keep, or counts of the session")
     return {"response": now, "comparison": {
-        "dataset_match": p.dataset_match, "code_match": code_match, "identical": c.count == 0, "differences": c.differences,
+        "dataset_match": p.dataset_match, "dataset_checked": p.dataset_checked, "code_match": code_match, "identical": c.count == 0, "differences": c.differences,
         "n_differences": c.count, "not_compared": c.not_compared, "n_not_compared": c.n_not_compared, "notes": notes}}

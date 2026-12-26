@@ -398,6 +398,17 @@ def test_rerun_different_numbers(page, saved):
     assert "1.0000000000001" in text and "1.0000000000002" in text and "first 50 of 120" in text
 
 
+def test_rerun_with_unchecked_data_says_so(page, saved):
+    sid, resp = saved
+    page.route("**/api/saves/*/rerun", lambda r: r.fulfill(json={"response": resp, "comparison": {
+        "dataset_match": False, "dataset_checked": False, "code_match": True, "identical": True, "differences": [], "n_differences": 0}}))
+    go(page, f"saved?id={sid}")
+    page.click("[data-testid=rerun]")
+    expect(page.locator("[data-testid=rerun-verdict]")).to_have_text("Data not checked: this is not counted as a reproduction")
+    expect(page.locator("[data-testid=comparison]")).to_contain_text("Not checked (the save has no table hash)")
+    assert "different data" not in page.inner_text("[data-testid=comparison]").lower()
+
+
 @pytest.mark.parametrize("identical", [True, False])
 def test_rerun_on_other_data_is_never_a_reproduction(page, saved, ids, identical):
     bodies: list = []

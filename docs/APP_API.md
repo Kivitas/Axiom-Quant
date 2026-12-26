@@ -139,11 +139,13 @@ when `result.tables/series/text` are malformed.
 * `GET /api/jobs` -> `{"jobs": [{"job", "what", "elapsed_s", "status"}]}`; `status` is `queued` or `running`, `what` a short
   description such as `analysis regimes`, `elapsed_s` counts from the request, waiting included.
 * `DELETE /api/jobs/{id}` -> `{"job": id, "cancelled": bool}`, with the same `Host` / `Origin` checks as every other write.
-  `true`: that run answers 409 `Cancelled`. `false`: no such run, it has already finished, or it cannot be stopped (below).
+  `true`: that run answers 409 `Cancelled`, also if its computation failed or timed out just as the request arrived.
+  `false`: no such run, it has already finished, or it cannot be stopped (below).
 * `python -m axiom.app` computes in separate worker processes. A run past the limit (`AXIOM_COMPUTE_TIMEOUT_S`, default 120
   seconds of computing, waiting not included) answers 504 `ComputeTimeout`; a worker that dies, for example out of memory,
   answers 500 `WorkerCrashed`. Closing the connection cancels the run. In each case the process is killed, its slot is freed and
-  the next run works. A bundle starts no new section after 75 % of the limit (at most 120 s).
+  the next run works. A worker process that is not ready within 60 seconds of being started also answers 504 `ComputeTimeout`,
+  with a message saying that the computation was not started; this time does not count towards the compute limit. A bundle starts no new section after 75 % of the limit (at most 120 s).
 * `create_app()` as a library (`isolate=False`) computes in threads, which cannot be killed: a queued run can be cancelled, a
   running one cannot (`"cancelled": false`), there is no time limit, and closing the connection does not stop a run.
 * A worker receives the request body and the datasets named in it. Provider keys and other secrets are not sent to it.
@@ -151,13 +153,16 @@ when `result.tables/series/text` are malformed.
 ### `POST /api/saves/{id}/rerun`
 Body `{"dataset_id"?: str}`, or none. Repeats the stored request of an analysis, comparison, simulation, strategy test or research
 bundle, in the same queue and with the same limits as any run, and answers
-`{"response": <the new answer>, "comparison": {"dataset_match", "code_match", "identical", "differences": [{"path", "saved", "now"}],
+`{"response": <the new answer>, "comparison": {"dataset_match", "dataset_checked", "code_match", "identical", "differences": [{"path", "saved", "now"}],
 "n_differences", "not_compared": [path], "n_not_compared", "notes": [str]}}`.
 * Datasets are found among the loaded ones by the SHA-256 of the table, else of the raw file or response. `dataset_match` is true
-  only if every table is the same. None found: 409 `DatasetMissing`.
+  only if every table is known to be the same. A save that records no table hash (hand-made or incomplete provenance) is never
+  matched on the raw hash alone: `dataset_match` and `dataset_checked` are false and a note says that it could not be checked. None found: 409
+  `DatasetMissing`.
 * `dataset_id` uses another loaded dataset instead (only for a save made from exactly one); with other data `dataset_match` is false.
 * `identical`: no difference among the compared values. It says nothing about the data: read it together with `dataset_match`.
-  Numbers are compared at relative tolerance 1e-9. Time stamps, ids and provenance are ignored. Raw price series, which saves
+  Numbers are compared at relative tolerance 1e-9. Time stamps, ids, provenance and the code version are ignored at the top
+  level of the answer and of each bundle section only; a column or other name of yours spelled like one of them is compared. Raw price series, which saves
   never keep, and counts of the session (table blocks with `"session": true`) are listed in `not_compared`. At most 50 differences are returned; `n_differences` is the full count. A key missing
   on one side is shown as `"(absent)"`; long texts are cut and lists or objects are described.
 * Saves of chart drawings, or of an analysis this version does not have: 422 `InvalidInput`.
@@ -168,8 +173,15 @@ bundle, in the same queue and with the same limits as any run, and answers
 * `decimal=comma` reads `1.234,56` as 1234.56 if the points group thousands correctly; `1.5`, `0.123`, `1.23,4` or `1,234.56` in such a
   column refuse the file. A column with points and no comma (`1.234`) is read as 1234 with a warning.
 * `decimal=comma` in a comma-separated file needs the decimal commas inside quotes and the same number of fields in every row.
-* Refused, with a message that names the option to set: a file that splits into columns only with another delimiter; and, with
-  a `delimiter` other than `comma` but no `decimal`, numbers that can be read two ways (`1,5`, `1.234`).
+* `decimal=comma` also reads `inf`, `-inf` and `infinity` as numbers; they do not change how the other values are read.
+* `decimal=point` given explicitly also reads a column of correctly grouped `1,234` / `2,345` as 1234 and 2345, and says so.
+  Without the option such a column stays text with a warning (a comma could be either sign).
+* Refused, with a message that names the option to set: a file that splits into columns only with another delimiter (or into
+  more of them); a file whose header and first row another delimiter splits into the same two or more columns while the fields
+  read with the current one still hold that character outside quotes (`Datum;Kurs, EUR` read at commas); and, with a
+  `delimiter` other than `comma` but no `decimal`, numbers that can be read two ways (`1,5`, `1.234`). A comma does not count
+  against a chosen `semicolon`, `tab` or `pipe` that splits header and first row evenly, nor with `decimal=comma`. Fields in
+  quotes never count.
 
 ### `GET /api/analyses`, `GET /api/simlab/simulators`
 Each analysis has `category` (at most eight names) and `shape`: `series` (one numeric column), `panel` (two or more), `ohlc` (columns

@@ -7,7 +7,7 @@
 
 **A reproducible, physics-informed quantitative finance, econometrics, and macroeconomics research platform.** Stochastic calculus, derivatives & fixed-income pricing, PDEs, quasi-Monte Carlo, Malliavin/likelihood-ratio Greeks, random matrix theory, empirical asset pricing, cointegration/VECM, IV/GMM, Bayesian DSGE, coherent risk, optimal execution, a formally verified risk gate and Rust matching engine, and a no-fabricated-data research dashboard — each validated against a known answer with its failures reported.
 
-> **Status: v0.2.0 (Phases 1-9 + Phase 3 quant/econ deepening).** Simulated benchmarks are flagged `synthetic=True`; real-data studies use public series (FRED/ALFRED, Fama-French, ECB) pinned by SHA-256 in `data/MANIFEST.json` and flagged `synthetic=False`. Nothing here is financial advice. See [LIMITATIONS.md](LIMITATIONS.md), [CHANGELOG.md](CHANGELOG.md), and the [roadmap](docs/PLAN.md).
+> **Status: v0.3.0 (2026-12-26).** Simulated benchmarks are flagged `synthetic=True`; real-data studies use public series (FRED/ALFRED, Fama-French, ECB) pinned by SHA-256 in `data/MANIFEST.json` and flagged `synthetic=False`. Nothing here is financial advice. See [LIMITATIONS.md](LIMITATIONS.md), [CHANGELOG.md](CHANGELOG.md), and the [roadmap](docs/PLAN.md).
 
 ## Run the dashboard
 
@@ -18,10 +18,11 @@ python3 -m venv .venv
 ```
 
 It starts empty: add your own provider key or upload a CSV, Parquet or `.xlsx` file. It is a single-user local tool with **no login**.
+Long computations run in separate processes, can be cancelled and stop after `AXIOM_COMPUTE_TIMEOUT_S` seconds (default 120).
 Configuration, testing, deployment and troubleshooting: [docs/OPERATIONS.md](docs/OPERATIONS.md). Models and their limits:
 [docs/METHODOLOGY.md](docs/METHODOLOGY.md).
 
-## What is implemented in v0.2.0
+## What is implemented in v0.3.0
 
 | Area | What exists | How it is validated |
 |---|---|---|
@@ -66,11 +67,13 @@ Configuration, testing, deployment and troubleshooting: [docs/OPERATIONS.md](doc
 | Gauge and Feynman analogies | FX triangle holonomy (simulated and real FRED and ECB data), perturbative expansion of an anharmonic process, loop and dynamic corrections | holonomy recovered to 1e-16; series coefficients match quadrature; **FRED crosses have zero holonomy by construction; 20-38 bp gap to ECB crosses is a fixing-time effect** |
 | Data providers and uploads (app back end) | adapters for **Alpaca** (dual-secret), FRED, Alpha Vantage, Tiingo, Polygon (Massive), Twelve Data, Finnhub, Nasdaq Data Link, EODHD and FMP with URL-escaped symbols, strict case-insensitive parameter allowlists, key testing, multi-symbol batch fetch, typed errors, multi-secret redaction; CSV/Parquet/Excel + **TradingView CSV export** auto-detection; opt-in authenticated **TradingView Pine alert webhook inbox** (strictly isolated from datasets) | contract, policy & adversarial security tests; **no live calls made here; TradingView has no public retail OHLCV API (no scraping)** |
 | Automated papers & docs site | number-bound LaTeX/Markdown/HTML papers (`scripts/build_papers.py`) and static docs site generator (`scripts/build_docs_site.py`, output to `docs/site/`) | three papers built byte-identically; HTML escaping hardened; **LaTeX never compiled (no TeX engine installed)** |
-| Dashboard (AXIOM by kivitas) | local FastAPI server + dependency-free web UI: 10 providers (keyed-first, dual-key Alpaca, key test, batch fetch, date presets, ticker hints), file upload (incl. TradingView CSV), TradingView-style candlestick charts (13 indicators + Trend/Momentum/Volatility presets, drawings, compare/ratio/spread, resampling, multi-chart layouts, bar replay, 1-click watchlist Fetch/Open, command palette), **57 analyses** (incl. searchable/categorized picker & **one-click Full Stock Tearsheet bundle**), permanently marked Simulation Lab (**21 simulators**), saved research & `research_bundle` exports (JSON/Markdown/HTML) | empty state by default; policy & security tests; thread-safe registries & replay locks; **no live provider calls made here** |
+| Dashboard (AXIOM by kivitas) | local FastAPI server + dependency-free web UI: 10 providers (keyed-first, dual-key Alpaca, key test, batch fetch, date presets, ticker hints), file upload (incl. TradingView CSV), TradingView-style candlestick charts (13 indicators + Trend/Momentum/Volatility presets, drawings, compare/ratio/spread, resampling, multi-chart layouts, bar replay, 1-click watchlist Fetch/Open, command palette), **61 analyses** (picker by category and data shape; **one-click Full Stock Tearsheet bundle**), permanently marked Simulation Lab (**21 simulators**), saved research with **run again and compare**, `research_bundle` exports (JSON/Markdown/HTML), cancellable computations with a time limit, CSV delimiter and decimal options, a session trial log with a deflated Sharpe ratio | empty state by default; policy & security tests; thread-safe registries & replay locks; **no live provider calls made here** |
 | Provenance | run registry, `synthetic` flag, code version in every record and figure | tests; figures are built only from recorded JSON |
 | Deep Quant (v0.2.1) | **Fourier & vol surfaces** (`fourier_and_surfaces.py`: COS, Carr-Madan FFT, Lewis, SVI + butterfly `g(k)` + RN density, Dupire local vol), **jumps & SVJ** (`jumps_and_svj.py`: Merton, Kou, Bates), **variance reduction** (`variance_reduction.py`: scrambled Halton, LHS, PCA paths, RQMC, pathwise/Vibrato Greeks, bridge barriers), **tail & ES backtests** (`tail_and_backtests.py`: Ferro-Segers, declustered POT, GPD Fisher SEs, GEV, CAViaR, DQ, Acerbi-Szekely Z1, exact FZ0 + DM, Berkowitz, Basel traffic light) | `tests/test_pillar_quant_deep.py` |
 | Deep Math & Physics (v0.2.1) | **spectral RMT** (`rmt/spectral.py`: Tracy-Widom F1/F2, BBP inversion, LW-2020 nonlinear shrinkage, free convolution), **SPD & OT geometry** (`geometry/spd_ot.py`: AIRM/LE/BW metrics, Frechet mean, curvature, unbalanced Sinkhorn, exact HiGHS EMD, Gromov-Wasserstein), **nonequilibrium & spin glasses** (`noneq_langevin.py`, `critical_and_spinglass.py`: BAOAB, Jarzynski/Crooks, FDT, MFPT, Eyring-Kramers, Onsager Ising, Wolff, SK exact/RS/TAP/PT), **open quantum & TEBD** (`open_and_ite.py`: Lindblad, Choi/CPTP, noisy EWL, MPS/TEBD) | `tests/test_pillar_math_physics_deep.py`, `tests/test_pillar_physics_deep.py` |
 | Deep Econ & Market Design (v0.2.1) | **causal inference** (`causal.py`: 2x2 DiD, Callaway-Sant'Anna, Sun-Abraham, sharp RDD + IK bandwidth + McCrary test, synthetic control), **panel & breaks** (`diagnostics_panel.py`: FE/RE/Hausman, clustered & Driscoll-Kraay SEs, Andrews Sup-Wald, Bai-Perron DP, quantile regression LP, Clark-West, MCS), **growth & open macro** (`growth_and_open.py`: RCK steady state/saddle path, IS-LM, Mundell-Fleming, Dornbusch, HP & Hamilton filters), **market design** (`market_design.py`: VCG auction, Gale-Shapley, Arrow-Debreu) | `tests/test_pillar_econ_deep.py` |
+| Data snooping & Sharpe inference (v0.3) | Hansen SPA, White Reality Check, Romano-Wolf StepM, Holm/BH/BY (`backtest/multiple_testing.py`); Sharpe standard error with skew, kurtosis and AR(1), minimum track record and detectable Sharpe (`backtest/sharpe_inference.py`) | agreement with `arch`, simulated size; **conservative with few bootstrap blocks; the Sharpe test over-rejects in short, skewed samples** (LIMITATIONS 54, 55) |
+| E-backtests, online conformal, QIS (v0.3) | anytime-valid VaR/ES backtests (`risk/ebacktest.py`), conformal PI and decaying-step thresholds (`forecasting/online_conformal.py`), quadratic-inverse shrinkage (`portfolio/shrinkage.py`) | simulation and deterministic bounds; **e-backtest is one-sided; coverage is long-run only; QIS not compared with the authors' output** (LIMITATIONS 56-58) |
 
 **Results** (figures and tables, generated from recorded runs): [docs/RESULTS.md](docs/RESULTS.md)
 
@@ -78,7 +81,9 @@ Configuration, testing, deployment and troubleshooting: [docs/OPERATIONS.md](doc
 
 ## Not implemented yet
 
+- Authentication, and storing uploaded datasets on disk (both need the owner's decision).
 - Compiling the generated LaTeX papers to PDF (no TeX engine in CI).
+- Testing on macOS, Windows, Firefox, Safari or with a screen reader.
 - Live verification of the 10 market-data provider adapters (requires user API keys).
 - Covariate doubly-robust Callaway-Sant'Anna ATT(g, t) (the current version uses unconditional parallel trends). The McCrary test uses a rule-of-thumb bandwidth without undersmoothing, so it can be somewhat over-sized in small samples.
 
@@ -89,6 +94,7 @@ git clone --recurse-submodules https://github.com/Kivitas/Axiom-Quant.git
 cd Axiom-Quant
 make install-all  # creates .venv with dev, verify, app, quantum extras
 make lint         # ruff check .
+make check-docs   # documented counts, API routes and links against the code
 make test-fast    # non-slow, non-browser pytest suite (no network needed)
 make engine       # Rust limit-order-book tests (requires cargo)
 make papers       # rebuild number-bound papers (--no-compile)
@@ -105,6 +111,8 @@ original raw files. Do not edit a hash to get past this.
 Optional extras defined in `pyproject.toml`: `econ`, `forecast`, `bayes` (`jax`), `decide` (`torch`, `transformers`), `verify` (`hypothesis`, `z3-solver`), `app` (`fastapi`, `uvicorn`, `pyarrow`, `openpyxl`, `httpx`), `dev` (tests, lint, `playwright`), `quantum` (`sympy`), `geometry` (`POT`, `ripser`, `gudhi`), `crosscheck` (`iisignature`). See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
 ## Screenshots
+
+> **These predate the current (0.3.0) front end**: they do not show the categorised analysis picker, Cancel, "Run again", the CSV options or the Validation analyses.
 
 > **These are not market data.** No provider keys exist in the build environment, so every screenshot uses a file of seeded random numbers that I generated and uploaded (the red tag in each image says so). They show the interface, not any market, and nothing here is evidence about real prices. Regenerate with the Playwright script described in `tests/test_app_e2e.py`.
 
@@ -134,6 +142,8 @@ Optional extras defined in `pyproject.toml`: `econ`, `forecast`, `bayes` (`jax`)
 
 ## Screenshots: advanced features
 
+> **These also predate the 0.3.0 front end.**
+>
 > **Also not market data.** These come from the real server running on uploaded files of seeded random numbers (`rng_testfile_*.csv`, visible in the status bar and dataset names). They show the interface only.
 
 ### Desktop (1280 px)
@@ -168,7 +178,7 @@ Optional extras defined in `pyproject.toml`: `econ`, `forecast`, `bayes` (`jax`)
 ```
 axiom/
   core/          provenance, run registry, seeded RNG
-  data/          hash-pinned real-data layer (FRED, ALFRED, Fama-French, ECB) + 9 provider adapters
+  data/          hash-pinned real-data layer (FRED, ALFRED, Fama-French, ECB) + 10 provider adapters
   pricing/       Black-Scholes, Asian, SABR, Vasicek/CIR/NSS rates & bonds, CRR/BAW/PSOR American, barriers
   stochastic/    Heston (CF, Euler, Andersen QE-M), rough Bergomi, Hawkes, stylized-facts checklist
   pde/           Crank-Nicolson, Fokker-Planck, Schrodinger mapping
@@ -179,11 +189,11 @@ axiom/
                  VAR/BVAR/SVAR, local projections, factors/GRS/Fama-MacBeth, cointegration/VECM, IV/2SLS/GMM
   bayes/         leapfrog HMC, multinomial NUTS, diagnostics (R-hat, ESS, E-BFMI)
   macro/         3-equation New-Keynesian DSGE, conditional scenarios, recession probit, Taylor rule, Okun's law
-  forecasting/   TimesFM 3.0 wrapper, baselines, evaluation, split-CQR & adaptive conformal
-  backtest/      no-look-ahead backtest engine, purged/CPCV validation, DSR, PBO
-  risk/          VaR/ES backtests, EVT, copulas, formally verified risk gate,
+  forecasting/   TimesFM 3.0 wrapper, baselines, evaluation, split-CQR, adaptive and online conformal
+  backtest/      no-look-ahead backtest engine, purged/CPCV validation, DSR, PBO, SPA/StepM, Sharpe inference
+  risk/          VaR/ES backtests and e-backtests, EVT, copulas, formally verified risk gate,
                  Cornish-Fisher VaR, Acerbi spectral risk, CDaR LP, fractional Kelly
-  portfolio/     mean-variance, min-variance, risk parity, CVaR LP, HRP/HERC, Black-Litterman
+  portfolio/     mean-variance, min-variance, risk parity, CVaR LP, HRP/HERC, Black-Litterman, QIS covariance
   geometry/      optimal transport (Wasserstein/Sinkhorn/sliced/barycenters), Fisher information geometry
   tda/           persistent homology (H0/H1), landscapes, bottleneck/Wasserstein distances
   signatures/    tensor algebra, Chen identity, log-signature, lead-lag, signature kernels
@@ -194,13 +204,13 @@ axiom/
   games/         Nash solvers, replicator, Kyle, Glosten-Milgrom, auctions, ABM, quantum games
   gauge/         FX triangle holonomy, perturbative anharmonic expansion
   paper/         number-bound LaTeX/Markdown/HTML paper builder and linter
-  app/           FastAPI dashboard server, uploads, 57 analyses, 21 simulators, dependency-free JS frontend
+  app/           FastAPI dashboard server, uploads, 61 analyses, 21 simulators, dependency-free JS frontend
   viz/           figures generated strictly from recorded JSON
 engine/          Rust price-time-priority LOB matching engine, lock-free queues, AVX2 SIMD, loom/proptest/fuzz
 benchmarks/      run_all.py, phase2_*.py through phase7_*.py, and recorded results (JSON)
 data/            MANIFEST.json (139 hash-pinned public datasets; raw files gitignored)
 papers/          templates, specs, and generated number-bound papers
-scripts/         build_report.py, build_papers.py, build_docs_site.py, and 29 report_*.py scripts
+scripts/         build_report.py, build_papers.py, build_docs_site.py, check_docs.py, and 29 report_*.py scripts
 tests/           pytest suite (unit, statistical, formal, policy, frontend, and E2E tests)
 docs/            OPERATIONS.md, METHODOLOGY.md, ARCHITECTURE.md, APP_API.md, APP_DATA_POLICY.md, PLAN.md, RESULTS.md, figures/
 third_party/     rhen git submodule (MIT, unmodified)

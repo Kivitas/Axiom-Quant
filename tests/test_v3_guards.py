@@ -97,7 +97,6 @@ def test_main_exit_status(tmp_path, capsys, monkeypatch):
     assert "README.md:1:" in capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=False, reason="docs updated in phase 4")
 def test_repository_docs_match_the_code():
     assert cd.check(ROOT) == []
 

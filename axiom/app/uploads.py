@@ -126,6 +126,7 @@ _COMMA_NUMBER = re.compile(r"[+-]?(?:[1-9]\d{0,2}(?:\.\d{3})+|\d+)(?:,\d+)?(?:[e
 # written like a number, but not one with a decimal comma: 1.5, 0.123, 1.23,4, 1,234.56, 1,234,567 (31.12.2024 is not meant)
 _NOT_COMMA_NUMBER = re.compile(r"[+-]?(?:\d+\.\d*|\.\d+|(?=[\d.,]*,)[.,]*\d[\d.,]*)(?:[eE][+-]?\d+)?")
 _POINT_GROUPS = re.compile(r"[+-]?[1-9]\d{0,2}(?:\.\d{3})+")
+_INFINITY = re.compile(r"[+-]?inf(?:inity)?", re.IGNORECASE)  # pandas reads these as numbers, whatever the decimal sign
 
 
 def _matches(values: pd.Series, pattern: re.Pattern[str]) -> pd.Series:
@@ -140,17 +141,45 @@ def _first_rows(content: bytes, sep: str) -> list[list[str]]:
         return []
 
 
-def _check_delimiter(content: bytes, delimiter: str | None, decimal: str | None, used: int) -> None:
-    """Refuse a file that splits into more columns with another delimiter than with the one in use (``used`` columns)."""
-    for name, ch in DELIMITERS.items():
+def _unquoted_head(content: bytes, sep: str) -> str:
+    """The text of the header and first row as split at ``sep``, without the fields that are in quotes."""
+    taken: list[str] = []
+    with io.TextIOWrapper(io.BytesIO(content), encoding="utf-8-sig", errors="replace", newline="") as tf:
+        def lines() -> Iterator[str]:
+            for line in tf:
+                taken.append(line)
+                yield line
+
+        try:
+            list(itertools.islice(csv.reader(lines(), delimiter=sep), 2))
+        except csv.Error:
+            return ""
+    return re.sub(rf'(?<![^{re.escape(sep)}\r\n])"[^"]*(?:""[^"]*)*"', "", "".join(taken))
+
+
+def _check_delimiter(content: bytes, delimiter: str | None, decimal: str | None) -> None:
+    """Refuse a file that another delimiter would split into columns: more of them than the one in use, or header and first
+    row into the same two or more while the one in use leaves that character, unquoted, inside its fields."""
+    current = delimiter or "comma"
+    mine = _first_rows(content, DELIMITERS[current])
+    used = len(mine[0]) if mine else 0
+    even = used >= 2 and len(mine) == 2 and len(mine[1]) == used
+    unquoted = _unquoted_head(content, DELIMITERS[current])
+    # the comma last: it is also a decimal sign and part of names, so another character that fits is the better advice
+    for name, ch in sorted(DELIMITERS.items(), key=lambda kv: kv[0] == "comma"):
         rows = _first_rows(content, ch)
-        if name == (delimiter or "comma") or not rows or len(rows[0]) <= max(used, 1):
+        if name == current or not rows or len(rows[0]) < 2:
             continue
         if name == "comma" and decimal == "comma":
             continue  # one column whose name and values contain commas
-        if (name == "semicolon" and delimiter is None) or (used == 1 and len(rows) == 2 and len(rows[0]) == len(rows[1])):
+        same = len(rows) == 2 and len(rows[0]) == len(rows[1])
+        wider = len(rows[0]) > max(used, 1) and ((name == "semicolon" and delimiter is None) or (used == 1 and same))
+        # a chosen delimiter other than ',' that splits evenly stands: what its commas mean is asked about with the numbers
+        split_at_it = same and ch in unquoted and not (name == "comma" and current != "comma" and even)
+        if wider or split_at_it:
             how = ", and decimal to 'comma' if its numbers look like 1.234,56" if decimal is None and name != "comma" else ""
-            raise UploadError(f"the file looks {name}-separated: upload it again with delimiter set to {name!r}{how}")
+            raise UploadError(f"the file looks {name}-separated: upload it again with delimiter set to {name!r}{how} (if that "
+                              "character is only part of a name or a text, put those fields in quotes)")
 
 
 def _check_quoted_commas(content: bytes) -> None:
@@ -178,7 +207,7 @@ def _read_decimal_commas(content: bytes, df: pd.DataFrame, sep: str, nrows: int,
     text = pd.read_csv(io.BytesIO(content), sep=sep, nrows=nrows, index_col=False, dtype=str, usecols=todo)
     for c in text.columns:
         present = text[c].dropna().str.strip()
-        good = _matches(present, _COMMA_NUMBER)
+        good = _matches(present, _COMMA_NUMBER) | _matches(present, _INFINITY)
         bad = ~good & _matches(present, _NOT_COMMA_NUMBER)
         if not len(present) or (good | bad).mean() < 0.5:
             continue
@@ -211,6 +240,7 @@ def _refuse_unclear_decimals(content: bytes, df: pd.DataFrame, sep: str, nrows: 
     text = pd.read_csv(io.BytesIO(content), sep=sep, nrows=nrows, index_col=False, dtype=str, usecols=todo)
     for c in text.columns:
         present = text[c].dropna().str.strip()
+        present = present[~_matches(present, _INFINITY)]
         if not len(present):
             continue
         comma = present.str.contains(",", regex=False)
@@ -231,7 +261,7 @@ def _read_csv(content: bytes, delimiter: str | None, decimal: str | None, steps:
     if dups:
         raise UploadError("file has duplicate column names: " + ", ".join(dups))
     _check_shape(0, len(header))
-    _check_delimiter(content, delimiter, decimal, len(header))
+    _check_delimiter(content, delimiter, decimal)
     comma_twice = sep == "," and decimal == "comma"
     if comma_twice:
         _check_quoted_commas(content)
@@ -325,6 +355,7 @@ _DMY = re.compile(r"^\s*(\d{1,2})([/.\-])(\d{1,2})\2(\d{4}|\d{2})((?:(?:, ?| - |
 _ANY_DMY = re.compile(r"(?<![\d/.\-])\d{1,2}\s*([/.\-])\s*\d{1,2}\s*\1\s*(\d{4}|\d{2})(?!\d)")
 _CLOCK = re.compile(r"^\s*\d{1,2}:\d{2}(:\d{2}(\.\d+)?)?\s*([AaPp][Mm])?\s*$")
 _THOUSANDS = re.compile(r"^\s*[+-]?\d{1,3}(,\d{3})+(\.\d+)?\s*$")
+_VALID_THOUSANDS = re.compile(r"\s*[+-]?[1-9]\d{0,2}(,\d{3})+(\.\d+)?\s*")
 
 
 def _parse_dates(s: pd.Series, column: str, date_order: str | None) -> tuple[pd.Series, str]:
@@ -413,9 +444,11 @@ def column_types(df: pd.DataFrame) -> dict[str, str]:
     return {str(c): _column_type(df[c]) for c in df.columns}
 
 
-def _check_text_columns(df: pd.DataFrame, steps: list[str], decimal_comma: bool = False) -> list[str]:
+def _check_text_columns(df: pd.DataFrame, steps: list[str], decimal: str | None = None) -> list[str]:
     """Convert unambiguous thousands-separated numbers (stated in ``steps``); return warnings about what stays unusable.
-    ``decimal_comma``: the numbers of this file were read already, and a comma never groups thousands."""
+    ``decimal`` as chosen by the user: with 'comma' the numbers were read already and a comma never groups thousands; with
+    'point' a comma can only group thousands, so correctly grouped numbers are unambiguous."""
+    decimal_comma = decimal == "comma"
     warnings: list[str] = []
     for c in df.columns:
         if _column_type(df[c]) != "text":
@@ -430,6 +463,9 @@ def _check_text_columns(df: pd.DataFrame, steps: list[str], decimal_comma: bool 
         if numeric.mean() < 0.5:
             continue
         sure = bool((grouped & (text.str.count(",").ge(2) | text.str.contains(".", regex=False))).any())
+        if decimal == "point":
+            sure = bool(grouped.any())
+        sure = sure and bool(_matches(text[grouped], _VALID_THOUSANDS).all())  # 0,123 is no grouped number
         if numeric.all() and sure:
             values = pd.to_numeric(text.str.replace(",", "", regex=False))
             mask = df[c].notna().to_numpy()
@@ -439,7 +475,8 @@ def _check_text_columns(df: pd.DataFrame, steps: list[str], decimal_comma: bool 
                 df[c] = filled
             else:
                 df[c] = values.to_numpy()
-            steps.append(f"column {str(c)!r}: removed thousands separators (commas) and read it as numbers")
+            why = " (decimal is 'point')" if decimal == "point" else ""
+            steps.append(f"column {str(c)!r}: removed thousands separators (commas) and read it as numbers{why}")
         elif numeric.all():
             warnings.append(f"column {str(c)!r} was left as text: a comma as in {text[grouped].iloc[0]!r} could be a thousands "
                             "or a decimal separator")
@@ -617,7 +654,7 @@ def parse_upload(
         typed = [c for c in df.columns if pd.api.types.is_datetime64_any_dtype(df[c])]
         if typed:
             df = _order_by_date(df, "date" if "date" in typed else typed[0], steps)
-    warnings = dialect_warnings + _check_text_columns(df, steps, decimal == "comma")
+    warnings = dialect_warnings + _check_text_columns(df, steps, decimal)
     steps += [f"WARNING: {w}" for w in warnings]
     n_missing = int(df.isna().sum().sum())
     steps.append(f"missing cells left missing: {n_missing}")

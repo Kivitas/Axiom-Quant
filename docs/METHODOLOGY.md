@@ -24,7 +24,15 @@ another library. It does not mean a model fits any market.
 | VaR / ES and backtests (`risk/var_es.py`, `tail_and_backtests.py`) | historical, normal, GARCH, filtered historical; Kupiec (1995), Christoffersen, Acerbi & Szekely (2014) | `test_var_family.py`, `test_backtest_risk.py` | the Christoffersen test is over-sized in simulation; non-converged fits are reported |
 | EVT (`risk/evt.py`) | peaks over threshold (generalised Pareto), Hill (1975) | simulated tails | threshold choice drives results |
 | Mean-variance, min-variance, risk parity, CVaR, HRP, Black-Litterman (`portfolio/`) | returns stationary enough to estimate moments | `test_portfolio.py`, `test_app_portfolio.py` | expected-return error dominates; infeasible problems raise |
+| QIS shrinkage (`portfolio/shrinkage.py`), Ledoit & Wolf (2022) | independent rows, finite fourth moments | simulated truth | not compared with the authors' output; do not invert when assets are close to observations |
+| E-backtests of VaR / ES (`risk/ebacktest.py`), Wang, Wang & Ziegel | bets use only past losses; ES test presumes the VaR forecast | simulated size; closed forms | one-sided; a small e-value is not evidence for the model |
 | Covariance cleaning (`rmt/`) | Marchenko-Pastur, Ledoit-Wolf (2004, 2020), Tracy-Widom (Bornemann 2010) | `test_rmt.py`, scikit-learn cross-check | the LW (2020) case with more assets than observations is **not** verified against a reference |
+
+## Forecast bounds
+
+| Engine | Model and main assumptions | Checked by | Limits |
+|---|---|---|---|
+| Online conformal thresholds (`forecasting/online_conformal.py`), Angelopoulos et al. | any score sequence; no exchangeability | the papers' deterministic coverage bounds | long-run average coverage only |
 
 ## Econometrics
 
@@ -40,6 +48,12 @@ another library. It does not mean a model fits any market.
 
 * Signals use information up to bar `t` and trade at `t+1` (open, else close). Fees and slippage are parameters you set; market
   impact, borrow cost and financing are not modelled.
+* SPA (Hansen 2005), Reality Check (White 2000), StepM (Romano & Wolf 2005) and Holm / BH / BY (`backtest/multiple_testing.py`):
+  stationary bootstrap over the strategy columns you supply. Cross-checked with `arch`; size simulated. Conservative when
+  observations / mean block length is below about 20 (LIMITATIONS 54).
+* Sharpe ratio standard error, PSR, minimum track record and detectable Sharpe (`backtest/sharpe_inference.py`): first order,
+  skewness, kurtosis and AR(1). Checked by simulation and the reference values of the authors' code (the paper was not read).
+  Over-rejects in short, skewed samples (LIMITATIONS 55).
 * Purged and combinatorial cross-validation, Deflated Sharpe and PBO are in `backtest/validation.py`. They reduce, but do not
   remove, selection bias: report how many variants you tried.
 * Uploaded or provider data may already contain survivorship bias or restatements; AXIOM cannot detect that. No corporate-action

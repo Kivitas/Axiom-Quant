@@ -26,6 +26,9 @@ are under a non-commercial licence), `geometry`, `crosscheck`. For a CPU-only ma
 
 Open `http://127.0.0.1:8765`. The server binds to `127.0.0.1` only. `--log-level debug` shows more detail.
 
+Analyses, research bundles and simulations run in worker processes. One is kept warm; more start on demand, up to the three
+compute slots. On the development machine a worker took about 180-210 MB and 1-3 s to start.
+
 ## Configuration
 
 Settings are environment variables; `.env.example` lists them. AXIOM does not load `.env` files itself.
@@ -37,6 +40,7 @@ Settings are environment variables; `.env.example` lists them. AXIOM does not lo
 | `AXIOM_DATA_DIR` | pinned research datasets | `<checkout>/data`, else `$AXIOM_HOME/data` |
 | `AXIOM_MODEL_CACHE` | downloaded model weights | `~/.cache/axiom_models` |
 | `AXIOM_MAX_DATASETS`, `AXIOM_MAX_DATASET_MB` | datasets held in memory | 100, 1024 |
+| `AXIOM_COMPUTE_TIMEOUT_S` | seconds one computation may take in a worker (waiting not counted) | 120 |
 | `AXIOM_ALLOWED_HOSTS` / `--allowed-host` | extra `Host` names with full access | loopback only |
 | `AXIOM_WEBHOOK_HOSTS` / `--webhook-host` | tunnel names that may only post TradingView alerts | none |
 | `AXIOM_ALLOW_FORWARDED=1` | accept proxy-forwarded requests on a loopback `Host` | off |
@@ -44,17 +48,24 @@ Settings are environment variables; `.env.example` lists them. AXIOM does not lo
 ## Data handling
 
 * Uploaded datasets and provider fetches live **in memory** and are lost on restart. Saves and reports are files under
-  `AXIOM_HOME`; they do not contain raw provider rows, so re-running one means loading the data again.
+  `AXIOM_HOME`; they do not contain raw provider rows. "Run again" on a saved result needs the data loaded again; it compares the
+  new result with the saved one and says when the dataset or the code differs.
 * Upload dates: ISO (`YYYY-MM-DD`) is safest. Day/month order is never guessed: if a file can be read both ways the app asks.
-  A newest-first file is sorted and the sort is listed among the transformations; a shuffled file is not reordered.
+  A newest-first file is sorted and the sort is listed among the transformations; a shuffled file is reordered only if you tick
+  "Sort rows by date".
+* CSV dialects: choose the column separator (comma, semicolon, tab, pipe) and the decimal mark (point or comma). Nothing is
+  guessed: a file that needs another setting is refused with a message naming it (details in [APP_API.md](APP_API.md)).
 * Limits: files up to 50 MiB, 2 000 000 rows, 1 000 columns, 10 000 000 cells. Analyses accept at most 100 000 rows, and the
   slower ones less (`axiom/app/limits.py`). Inputs over a limit are refused, never truncated. Three computations and two uploads
-  run at once; further requests wait up to 30 s and then get "busy". A running computation cannot be cancelled.
+  run at once; further requests wait up to 30 s and then get "busy".
+* Cancel stops a running computation by killing its worker; so does closing the connection. A run past
+  `AXIOM_COMPUTE_TIMEOUT_S` is stopped the same way. Uploads and chart requests are not covered.
 
 ## Test
 
 ```bash
 make lint
+make check-docs                                  # documented counts, routes and links
 make test-fast                                   # no network needed
 .venv/bin/python -m playwright install chromium  # once
 make test-browser
@@ -88,9 +99,12 @@ To build a wheel: `pip wheel . --no-deps -w dist`, then `pip install 'dist/<name
 | `Forwarded` (403) | a proxy or tunnel added forwarding headers; see Deploy |
 | Address already in use | pick another `--port` |
 | Upload says a date column is ambiguous | choose Day first or Month first and retry |
-| "dates are not in ascending order" | sort the file by date and upload it again |
-| Upload says the file looks semicolon-separated | export with commas and `.` decimals |
+| "dates are not in ascending order" | tick "Sort rows by date" (or sort the file) and upload it again |
+| Upload says the file looks semicolon-separated | set the column separator, and the decimal mark if numbers look like `1.234,56` |
 | `DataTooLarge` | resample to coarser bars or upload a shorter sample |
-| `Busy` (503) | wait for running computations; restart the server to stop them |
+| `Busy` (503) | wait for running computations, or cancel them |
+| `ComputeTimeout` (504) | use a shorter sample or smaller settings, or raise `AXIOM_COMPUTE_TIMEOUT_S` |
+| `WorkerCrashed` (500) | the computation's process died, often out of memory: use a smaller input |
+| `DatasetMissing` on "Run again" | load the same data the result was saved from |
 | `DataIntegrityError` | a pinned public dataset changed upstream; report it, do not edit the hash to get past it |
 | `tests/test_rhen_*` skip or fail to import | `git submodule update --init` and install the `decide` extra |
