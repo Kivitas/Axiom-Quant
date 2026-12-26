@@ -16,11 +16,20 @@ Execution model (no look-ahead):
   * equity at close t = cash + shares * close_t. The position held over bar t is the one set by the signal at t-1.
 Buy-and-hold uses the same entry bar, costs and position fraction: all rules and the benchmark start after the longest
 warm-up among them, and metrics use per-bar equity returns (rf = 0) over that common window.
+
+Session trial log: ``run`` describes every configuration it tried (``result["strategy"]["trial_records"]``: a hash and the
+per-period Sharpe moments). The app's PARENT process passes each simulation answer through ``add_session_trials``, which keeps
+them per table hash and replaces the records by a "Trials this session" table with a deflated Sharpe ratio. Worker processes
+have their own memory, so ``run`` itself keeps nothing.
 """
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
+import threading
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -399,6 +408,140 @@ def holm(pvals: list[float | None]) -> list[float | None]:
     return out
 
 
+# ------------------------------------------------------------------------------------------------ session trial log
+MAX_TRIAL_TABLES = 100
+MAX_TRIALS = 2000  # per table
+_TRIAL_PARAMS = {"sma_cross": ("sma_fast", "sma_slow"), "ema_cross": ("ema_fast", "ema_slow"),
+                 "macd_cross": ("macd_fast", "macd_slow", "macd_signal"),
+                 "rsi_reversion": ("rsi_period", "rsi_buy", "rsi_sell", "rsi_exit"), "bollinger_reversion": ("bb_period", "bb_k"),
+                 "donchian_breakout": ("donchian_entry", "donchian_exit"), "momentum": ("mom_lookback",),
+                 "vol_target": ("vol_target", "vol_window", "max_leverage", "rebalance_band", "periods_per_year"), "buy_hold": ()}
+
+
+def trial_key(rule: str, params: dict[str, Any], column: str) -> str:
+    """Hash of what determines a configuration's returns: price column, rule, that rule's parameters, costs, sizing, stops."""
+    names = ["fee_bps", "slippage_bps", "position_fraction", "stop_loss_pct", "take_profit_pct", *_TRIAL_PARAMS[rule]]
+    if rule not in ("buy_hold", "vol_target"):
+        names.append("allow_short")
+    spec = {"rule": rule, "column": column, **{n: params[n] for n in names}}
+    return hashlib.sha256(json.dumps(spec, sort_keys=True).encode()).hexdigest()
+
+
+def _sharpe_numbers(bt: Backtest, start: int) -> tuple[float, int, float, float] | None:
+    """(per-period Sharpe, observations, skewness, kurtosis) over the evaluation window; None if it has no Sharpe."""
+    from axiom.backtest.validation import sharpe_moments
+
+    lo = start + 1 if start > 0 else 0
+    eq = bt.equity[lo:]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        r = eq / np.concatenate([[bt.initial_cash], eq[:-1]]) - 1.0
+    if len(r) < 3 or not np.isfinite(r).all() or not np.std(r, ddof=1) > 0:
+        return None
+    m = sharpe_moments(r)
+    return (m["sr"], m["n"], m["skew"], m["kurt"]) if all(math.isfinite(v) for v in m.values()) else None
+
+
+class TrialStore:
+    """Configurations tried per table in this server session: only hashes and Sharpe numbers, bounded in both directions.
+
+    A full table takes no new entries and the least recently used table is dropped, and both make the count a lower bound.
+    """
+
+    def __init__(self, max_tables: int = MAX_TRIAL_TABLES, max_trials: int = MAX_TRIALS) -> None:
+        self.max_tables, self.max_trials = max_tables, max_trials
+        self._tables: OrderedDict[str, dict[str, Any]] = OrderedDict()
+        self._lock = threading.Lock()
+        self._evicted = False
+
+    def record(self, table: str, trials: dict[str, tuple | None]) -> tuple[dict[str, tuple | None], int, bool]:
+        """Add ``trials`` (key -> Sharpe numbers); returns (all trials of the table, how many were new, is a lower bound).
+        A known key keeps one entry, with the latest numbers."""
+        with self._lock:
+            entry = self._tables.pop(table, None) or {"trials": {}, "full": False}
+            self._tables[table] = entry
+            while len(self._tables) > self.max_tables:
+                self._tables.popitem(last=False)
+                self._evicted = True
+            new = 0
+            for key, numbers in trials.items():
+                if key not in entry["trials"]:
+                    if len(entry["trials"]) >= self.max_trials:
+                        entry["full"] = True
+                        continue
+                    new += 1
+                entry["trials"][key] = numbers
+            return dict(entry["trials"]), new, entry["full"] or self._evicted
+
+
+_STORE_LOCK = threading.Lock()
+
+
+def trial_store(state: Any) -> TrialStore:
+    """The session's store, kept on the app state (created on first use)."""
+    with _STORE_LOCK:
+        if getattr(state, "trials", None) is None:
+            state.trials = TrialStore()
+        return state.trials
+
+
+def session_table(trials: dict[str, tuple | None], lower_bound: bool, current: dict[str, str],
+                  periods_per_year: int) -> dict[str, Any]:
+    """The "Trials this session" table. ``current``: key -> rule name of the configurations of this run."""
+    from axiom.backtest.validation import deflated_sharpe
+
+    n = len(trials)
+    have = {k: v for k, v in trials.items() if v is not None}
+    rows: list[list[Any]] = [["distinct configurations tried on this table", f"at least {n}" if lower_bound else n],
+                             ["with a defined Sharpe ratio", len(have)]]
+    why = ""
+    if len(have) < 2:
+        why = ("fewer than 2 configurations with a defined Sharpe ratio, so the spread of Sharpe across trials cannot be "
+               "estimated")
+    else:
+        sharpes = np.array([v[0] for v in have.values()])
+        var = float(np.var(sharpes, ddof=1))
+        if np.ptp(sharpes) <= 1e-12 * max(1.0, float(np.abs(sharpes).max())):
+            why = "all trials have the same Sharpe ratio, so the spread across trials is zero and deflation would do nothing"
+    if not why:
+        key = max(have, key=lambda k: have[k][0])
+        sr, obs, skew, kurt = have[key]
+        d = deflated_sharpe(sr, obs, n, var, skew, kurt)
+        which = f"{current[key]} (in this run)" if key in current else f"one from an earlier run (configuration {key[:8]})"
+        rows += [["best configuration", which], ["its Sharpe ratio (ann.)", sr * math.sqrt(periods_per_year)],
+                 ["spread of Sharpe across trials (ann. s.d.)", math.sqrt(var * periods_per_year)],
+                 ["expected best Sharpe if all trials had none (ann.)", d["sr0"] * math.sqrt(periods_per_year)]]
+        if math.isfinite(d["dsr"]):
+            rows.append(["deflated Sharpe ratio of the best", d["dsr"]])
+        else:
+            why = "the skewness and kurtosis of the best configuration give no positive variance"
+    if why:
+        rows.append(["deflated Sharpe ratio of the best", f"not computed: {why}"])
+    note = ("Deflated Sharpe (Bailey and Lopez de Prado): confidence that the best Sharpe exceeds what the luckiest of this many "
+            "worthless trials would show; the variance across trials is that of the session's own trial Sharpes. Rough: the "
+            "trials are correlated (which makes the count too high and can make the spread too small), a few trials estimate "
+            "the spread badly, evaluation windows differ with warm-up, and anything tried outside this server session is not "
+            "counted. A re-run of the same configuration does not raise the count.")
+    return {**table_block("Trials this session", ["name", "value"], rows, note), "session": True}
+
+
+def add_session_trials(state: Any, raw: bytes) -> bytes:
+    """Record the trials of a simulation answer (JSON bytes) in ``state`` and add the table; other answers pass unchanged.
+    Call it in the process that owns ``state``."""
+    if b'"trial_records"' not in raw:
+        return raw
+    out = json.loads(raw)
+    result = out.get("result") or {}
+    records = (result.get("strategy") or {}).pop("trial_records", None)
+    table = next((p.get("table_sha256") for p in out.get("provenance", []) if p.get("table_sha256")), None)
+    if not records or not table:
+        return raw
+    trials = {t["key"]: None if t["sharpe"] is None else (t["sharpe"], t["n"], t["skew"], t["kurt"]) for t in records}
+    all_trials, _, lower = trial_store(state).record(table, trials)
+    result["tables"].append(session_table(all_trials, lower, {t["key"]: t["rule"] for t in records},
+                                          records[0]["periods_per_year"]))
+    return json.dumps(out, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
+
+
 # ------------------------------------------------------------------------------------------------ simulator entry point
 def _prepare(res: Resolved) -> tuple[Bars, pd.Index, list[str]]:
     f = res.frame
@@ -474,6 +617,12 @@ def run(res: Resolved, params: dict[str, Any]) -> dict[str, Any]:
     pvals = [_p_two_sided(per_rule[r][1]["mean_r"], per_rule[r][1]["sd_r"], per_rule[r][1]["n"]) for r in tried]
     adj = holm(pvals)
     k = len(tried)
+    records = []
+    for r in tried:
+        numbers = _sharpe_numbers(per_rule[r][0], start)
+        records.append({"key": trial_key(r, rule_params[r], res.names[0]), "rule": r,
+                        "periods_per_year": params["periods_per_year"],
+                        **dict(zip(("sharpe", "n", "skew", "kurt"), numbers or (None, None, None, None)))})
     for r, pv, ah in zip(tried, pvals, adj):
         mm = per_rule[r][1]
         rows.append([r + (" (selected)" if r == rule else ""), mm["total_return"], mm["cagr"], mm["sharpe"], mm["max_drawdown"],
@@ -531,11 +680,11 @@ def run(res: Resolved, params: dict[str, Any]) -> dict[str, Any]:
     if k > 1:
         text.append(f"{k} rules were tried here ({', '.join(tried)}); the best of {k} looks better than a single pre-specified rule "
                     f"by chance alone. Multiple-testing note: Bonferroni threshold = {ALPHA}/{k} = {ALPHA / k:.4g}; Holm and Bonferroni "
-                    "adjusted p-values are in the table. Rules and parameters you tried before this run are unknown to AXIOM and "
-                    "also inflate the selection bias.")
+                    "adjusted p-values are in the table. Rules and parameters you tried before this run are not in these p-values and "
+                    "also inflate the selection bias (see the trials of this session, if shown).")
     else:
-        text.append("1 rule tried here. Any rules or parameters you tried before this run are unknown to AXIOM and also count "
-                    "toward selection bias; use compare_rules to see the multiple-testing adjustment.")
+        text.append("1 rule tried here. Any rules or parameters you tried before this run also count toward selection bias (see the "
+                    "trials of this session, if shown); use compare_rules to see the multiple-testing adjustment.")
     if m["total_return"] <= bm["total_return"]:
         text.append("In this sample the strategy did not beat buy-and-hold on total return.")
     if m["sharpe"] is not None and bm["sharpe"] is not None and m["sharpe"] <= bm["sharpe"]:
@@ -548,7 +697,8 @@ def run(res: Resolved, params: dict[str, Any]) -> dict[str, Any]:
     return {"tables": tables, "series": series, "markers": markers, "text": text,
             "strategy": {"rule": rule, "rules_tried": tried, "n_rules_tried": k,
                          "multiple_testing": {"method": "Bonferroni / Holm on an approximate normal p-value", "alpha": ALPHA,
-                                              "bonferroni_threshold": ALPHA / k}}}
+                                              "bonferroni_threshold": ALPHA / k},
+                         "trial_records": records}}
 
 
 def resolve(state: Any, body: dict[str, Any]) -> Resolved:

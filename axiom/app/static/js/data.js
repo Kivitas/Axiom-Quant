@@ -31,6 +31,8 @@ function rangeButtons(startEl, endEl) {
     mk("1Y", 365), mk("3Y", 365 * 3), mk("5Y", 365 * 5), mk("Max", null));
 }
 
+const openCards = new Set(); // provider cards the person opened: kept open when the page is redrawn
+
 function providerCard(p, rerender) {
   const cap = caps && caps.providers && caps.providers[p.name];
   const meta = (caps && caps.meta && caps.meta[p.name]) || {};
@@ -98,16 +100,15 @@ function providerCard(p, rerender) {
   }, "Test key");
   const forget = el(
     "button",
-    { class: "btn small danger", type: "button", onclick: async () => {
-      clear(out);
-      try {
+    { class: "btn small danger", type: "button", "data-testid": "remove-key", onclick: () => confirmAction({
+      title: "Remove the " + p.name + " key?", confirmLabel: "Remove key",
+      message: "The key is held in memory only and cannot be shown or recovered here. You will have to paste it again to fetch from " + p.name + ".",
+      onConfirm: async () => {
         await api("/api/providers/" + encodeURIComponent(p.name) + "/key", { method: "DELETE" });
         await refresh();
         rerender();
-      } catch (err) {
-        out.append(errorBox(err));
-      }
-    } },
+      },
+    }) },
     "Remove key",
   );
   status.append(
@@ -246,10 +247,9 @@ function providerCard(p, rerender) {
       field("Symbol", sym, sym.id), field("Start", start, start.id), field("End", end, end.id), el("div", null, fetchBtn)),
     rangeButtons(start, end),
   );
-  return el(
-    "article",
-    { class: "card", "data-provider": p.name, "aria-label": p.name },
-    el("div", { class: "row", style: "justify-content:space-between" }, el("h2", null, p.name), status),
+  // A provider without a key starts collapsed: its name and state stay visible, the forms are one key press away.
+  const card = el("details", { class: "card provider", "data-provider": p.name, open: !!(p.key_present || fill || openCards.has(p.name)) },
+    el("summary", null, el("h2", null, p.name), status),
     p.env_var ? el("p", { class: "muted mono", style: "font-size:12px" }, "env: " + p.env_var + (meta.key_env_secondary ? " + " + meta.key_env_secondary : "") + " | memory only") : null,
     meta.notes ? el("p", { class: "muted", style: "font-size:12px" }, meta.notes + " ", (meta.docs_url && /^https:\/\//.test(meta.docs_url)) ? el("a", { href: meta.docs_url, target: "_blank", rel: "noopener noreferrer" }, "Docs") : null) : null,
     p.key_present ? el("div", { class: "row", style: "align-items:center" }, testBtn, forget, testOut) : el("div", null, (p.status && p.status !== "missing") ? el("p", { class: "muted", style: "font-size:12px;margin-bottom:4px" }, "Status: " + p.status) : null, keyForm),
@@ -261,6 +261,8 @@ function providerCard(p, rerender) {
     out,
     result,
   );
+  card.addEventListener("toggle", () => { if (card.open) openCards.add(p.name); else openCards.delete(p.name); });
+  return card;
 }
 
 let batchFlash = null;
@@ -405,6 +407,10 @@ function uploadCard(rerender) {
   const out = el("div", { "aria-live": "polite" });
   const order = el("select", { id: "date-order", "data-testid": "date-order" },
     [["", "Auto"], ["dmy", "Day first"], ["mdy", "Month first"]].map(([v, l]) => el("option", { value: v }, l)));
+  const pickOne = (id, choices) => el("select", { id, "data-testid": id }, choices.map(([v, l]) => el("option", { value: v }, l)));
+  const delimiter = pickOne("delimiter", [["", "Not set"], ["comma", "Comma ,"], ["semicolon", "Semicolon ;"], ["tab", "Tab"], ["pipe", "Pipe |"]]);
+  const decimal = pickOne("decimal", [["", "Not set"], ["point", "Point 1.5"], ["comma", "Comma 1,5"]]);
+  const sortRows = el("input", { type: "checkbox", id: "sort-by-date", "data-testid": "sort-by-date" });
   const zone = el(
     "div",
     { class: "dropzone", tabindex: 0, role: "button", "data-testid": "dropzone", "aria-label": "Upload a file: drop a CSV, Parquet or Excel file here, or press Enter to choose" },
@@ -417,6 +423,9 @@ function uploadCard(rerender) {
     fd.append("file", file);
     if (sheet.value.trim()) fd.append("sheet", sheet.value.trim());
     if (order.value) fd.append("date_order", order.value);
+    if (delimiter.value) fd.append("delimiter", delimiter.value);
+    if (decimal.value) fd.append("decimal", decimal.value);
+    if (sortRows.checked) fd.append("sort_by_date", "true");
     out.append(el("div", { class: "notice" }, "Uploading " + file.name + "..."));
     try {
       const r = await api("/api/uploads", { method: "POST", body: fd });
@@ -443,10 +452,16 @@ function uploadCard(rerender) {
     } catch (err) {
       clear(out);
       out.append(errorBox(err));
-      if (/date_order|date order/i.test(err.message)) {
-        out.append(el("div", { class: "hint", "data-testid": "date-order-hint" }, "Set \"Date order\" above to Day first or Month first, then retry. "),
+      // A refusal names the option that settles it: point at that control and offer the same file again.
+      const fixes = [
+        [/date[_ ]order/i, order, "date-order-hint", "Set \"Date order\" above to Day first or Month first, then retry. "],
+        [/delimiter/i, delimiter, "delimiter-hint", "Set \"Column separator\" above to the character between the columns, then retry. "],
+        [/decimal/i, decimal, "decimal-hint", "Set \"Decimal mark\" above to the way this file writes 1.5, then retry. "],
+      ].filter(([re]) => re.test(err.message));
+      if (fixes.length) {
+        out.append(...fixes.map(([, , id, text]) => el("div", { class: "hint", "data-testid": id }, text)),
           el("button", { class: "btn small", type: "button", "data-testid": "retry-upload", onclick: () => send(file) }, "Retry " + file.name));
-        order.focus();
+        fixes[0][1].focus();
       }
     }
   }
@@ -474,8 +489,10 @@ function uploadCard(rerender) {
   });
   return el("section", { class: "card", "aria-label": "Upload" },
     el("h2", null, "Upload a file"), el("div", { style: "height:10px" }), zone, input,
-    el("div", { style: "height:10px" }), el("div", { class: "row" }, field("Date order", order, "date-order"), field("Sheet (Excel only)", sheet, "sheet-input")),
-    el("p", { class: "muted hint" }, "Auto reads ISO and unambiguous dates. Set the order for dates like 03/04/2021."), out);
+    el("div", { style: "height:10px" }), el("div", { class: "row upload-options" }, field("Column separator (CSV)", delimiter, "delimiter"), field("Decimal mark (CSV)", decimal, "decimal"),
+      field("Date order", order, "date-order"), field("Sheet (Excel only)", sheet, "sheet-input"),
+      el("label", { class: "chk", for: "sort-by-date" }, sortRows, "Sort rows by date, oldest first")),
+    el("p", { class: "muted hint" }, "European CSV files often use ; between columns and 1.234,56 for numbers: set both. Date order Auto reads ISO and unambiguous dates; set it for dates like 03/04/2021."), out);
 }
 
 async function viewRaw(host, ds, offset = 0) {
@@ -580,6 +597,7 @@ export async function render(root) {
       uploadCard(paint),
       store.datasets.length ? "" : loaded,
       el("h3", { class: "section-head" }, "Providers (your own API keys)"),
+      el("p", { class: "muted", "data-testid": "providers-note" }, ordered.filter((p) => p.key_present).length + " of " + ordered.length + " have a key. Open a provider to add a key or fetch."),
       grid,
       batchFetchCard(paint),
       el("h3", { class: "section-head" }, "Watchlists and integrations"),

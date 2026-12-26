@@ -403,6 +403,9 @@ def test_api_listing_validation_and_determinism(api):
     assert post(c, did, "sma_cross", stop_loss_pct=100).status_code == 422
     assert post(c, did, "sma_cross", bogus=1).status_code == 422
     a, b = post(c, did, "rsi_reversion").json()["result"], post(c, did, "rsi_reversion").json()["result"]
+    for r in (a, b):  # the session's trial count is state of the server, not part of the computation
+        assert sum(bool(t.get("session")) for t in r["tables"]) == 1
+        r["tables"] = [t for t in r["tables"] if not t.get("session")]
     assert a == b
     nod = c.post("/api/simlab/run", json={"simulator": "strategy_tester"})
     assert nod.status_code == 422

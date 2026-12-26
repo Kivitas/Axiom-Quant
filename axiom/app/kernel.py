@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 
 import axiom
-from axiom.app import limits
+from axiom.app import catalog, limits
 from axiom.app.security import format_redacted
 from axiom.app.state import (
     AppState,
@@ -401,7 +401,9 @@ class Analysis:
         inp = {"name": "series" if self.kind == "series" else "panel", "kind": self.kind, "min_rows": self.min_rows}
         if self.kind == "panel":
             inp["min_columns"] = 2
-        return {"id": self.id, "title": self.title, "description": self.description, "inputs": [inp], "params": self.params}
+        category, shape = catalog.lookup(self.id, self.kind)
+        return {"id": self.id, "title": self.title, "description": self.description, "inputs": [inp],
+                "params": catalog.with_labels(self.params, self.id), "category": category, "shape": shape}
 
 
 @dataclass(frozen=True)
@@ -418,7 +420,7 @@ class Simulator:
 
     def meta(self) -> dict[str, Any]:
         lists = [{"name": k, "type": "list", "default": [], "choices": v} for k, v in (self.list_params or {}).items()]
-        return {"id": self.id, "title": self.title, "description": self.description, "params": self.params + lists,
+        return {"id": self.id, "title": self.title, "description": self.description, "params": catalog.with_labels(self.params + lists, self.id),
                 "needs_dataset": self.needs_dataset, "accepts_dataset": self.accepts_dataset or self.needs_dataset}
 
 

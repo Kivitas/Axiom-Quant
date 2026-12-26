@@ -11,7 +11,7 @@ export async function api(path, opts = {}) {
   try {
     res = await fetch(path, opts);
   } catch (e) {
-    if (e && e.name === "AbortError") throw new ApiError(0, "Cancelled", "stopped waiting for the result (the server may still finish computing it)");
+    if (e && e.name === "AbortError") throw new ApiError(0, "StoppedWaiting", "this page stopped waiting for the answer (the server may still finish computing it)");
     throw new ApiError(0, "NetworkError", String(e && e.message ? e.message : e));
   }
   let body = null;
@@ -32,5 +32,6 @@ export async function api(path, opts = {}) {
 }
 
 export const getJSON = (p) => api(p);
-export const sendJSON = (p, method, body, signal) =>
-  api(p, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
+// job: id under which the server can cancel this computation (DELETE /api/jobs/{id})
+export const sendJSON = (p, method, body, signal, job) =>
+  api(p, { method, headers: { "Content-Type": "application/json", ...(job ? { "X-Axiom-Job": job } : {}) }, body: JSON.stringify(body), signal });

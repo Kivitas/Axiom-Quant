@@ -1,10 +1,18 @@
 import { el, field, uid } from "./ui.js";
 import { datasetInfo, forgetDataset } from "./columns.js";
-import { labelFor, niceName, jsonExample, JSON_PARAMS } from "./meta.js";
+import { paramLabel, niceName, jsonExample, JSON_PARAMS } from "./meta.js";
 import { dsLabel } from "./ui.js";
 
 const isInt = (t) => t === "int" || t === "integer";
 const isNumType = (t) => isInt(t) || t === "float" || t === "number";
+
+// Help text under a field. The API's own parameter name stays available: as a tooltip, and to assistive technology.
+export function describeParam(node, input, p, range = "") {
+  node.title = p.name + (p.description || range ? ": " + [p.description, range].filter(Boolean).join(" ") : "");
+  const h = input.id + "-h";
+  node.append(el("div", { class: "help", id: h }, p.description || "", el("span", { class: "sr-only" }, " Parameter name: " + p.name + ".")));
+  input.setAttribute("aria-describedby", h);
+}
 
 // Builds inputs from API param specs [{name,type,default,min,max,description}]. Defaults come from the API, never from this file.
 export function paramFields(params, { cols = [] } = {}) {
@@ -39,15 +47,9 @@ export function paramFields(params, { cols = [] } = {}) {
     input.dataset.param = p.name;
     controls.push({ p, t, input });
     const range = isNumType(t) && (p.min !== null && p.min !== undefined) && (p.max !== null && p.max !== undefined) ? "Range " + p.min + " to " + p.max + ". " : "";
-    const help = [p.description || "", range].filter(Boolean).join(" ");
-    const node = field(labelFor(p.name, p.description), input, id);
+    const node = field(paramLabel(p), input, id);
     node.dataset.param = p.name;
-    node.title = p.name + (help ? ": " + help : "");
-    if (p.description) {
-      const d = el("div", { class: "help", id: id + "-h" }, p.description);
-      node.append(d);
-      input.setAttribute("aria-describedby", id + "-h");
-    }
+    describeParam(node, input, p, range);
     const bad = el("div", { class: "field-error", role: "alert" });
     node.append(bad);
     const check = () => {

@@ -31,16 +31,30 @@ export function niceTicks(lo, hi, want) {
   const out = [];
   const k0 = Math.round(t0 / step);
   const k1 = Math.round(t1 / step);
-  for (let k = k0; k <= k1; k++) out.push(Number((k * step).toPrecision(12)) + 0);
+  for (let k = k0; k <= k1; k++) out.push(Number((k * step).toPrecision(15)) + 0);
   return out;
 }
 
-export function fmtTick(v, step) {
-  const d = step >= 1 ? 0 : Math.min(8, Math.ceil(-Math.log10(step)));
-  const a = Math.abs(v);
-  if (a >= 1e6 || (a > 0 && a < 1e-4)) return v.toExponential(1);
-  return v.toFixed(d);
+// Labels for one axis. Neighbouring ticks always read differently: on a narrow range far from zero the labels get more digits, and
+// beyond MAX_CHARS they become offsets from `base` (which the caller must print). -> { labels, base: number | null, chars }
+const MAX_CHARS = 12;
+export function tickLabels(ticks) {
+  const step = ticks.length > 1 ? ticks[1] - ticks[0] : 1;
+  const max = Math.max(...ticks.map(Math.abs));
+  const sig = max > 0 ? Math.max(1, Math.ceil(Math.log10(max / step) - 1e-9)) : 1;
+  const fixed = (v) => v.toFixed(step >= 1 ? 0 : Math.min(20, Math.ceil(-Math.log10(step) - 1e-9)));
+  const width = (ls) => Math.max(0, ...ls.map((l) => l.length));
+  let base = null;
+  let labels = null;
+  if (max > 0 && (max >= 1e6 || max < 1e-4) && sig <= 3) labels = ticks.map((v) => (v === 0 ? "0" : v.toExponential(sig)));
+  else labels = ticks.map(fixed);
+  if (width(labels) > MAX_CHARS) {
+    base = ticks[0];
+    labels = tickLabels(ticks.map((v) => v - base)).labels.map((l) => "+" + l);
+  }
+  return { labels, base, chars: width(labels) };
 }
+export const TICK_PX = 6.7; // width of one 11px monospace character
 
 function xmlSafe(str) {
   return String(str);
@@ -83,6 +97,7 @@ export function drawLineChart(container, spec) {
 
   let svg = null;
   let cursor = -1;
+  let digits = 7;
 
   function build() {
     const colors = {
@@ -97,13 +112,25 @@ export function drawLineChart(container, spec) {
     const compact = W < 520;
     const H = compact ? 280 : 360;
     const m = { l: compact ? 44 : 58, r: 14, t: 24, b: 46 + 14 * wm.length };
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const nm of names)
+      for (const v of columns[nm]) if (v !== null && Number.isFinite(v)) {
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+      }
+    const hasData = n > 0 && Number.isFinite(lo);
+    if (bars && hasData) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+    const yt = hasData ? niceTicks(lo, hi, compact ? 4 : 6) : [0];
+    const yl = tickLabels(yt);
+    m.l = Math.max(m.l, Math.ceil(yl.chars * TICK_PX) + 12);
     // legend rows (inside the SVG so they export)
     const legendY0 = m.t;
     let lx = m.l;
     let ly = legendY0;
     const legend = [];
     (many ? [] : names).forEach((nm, i) => {
-      const w = nm.length * 7 + 28;
+      const w = nm.length * 8 + 32;
       if (lx + w > W - m.r && lx > m.l) {
         lx = m.l;
         ly += 18;
@@ -113,15 +140,6 @@ export function drawLineChart(container, spec) {
     });
     const top = legend.length ? ly + 14 + 10 : m.t + 12;
     const plot = { x0: m.l, x1: W - m.r, y0: top, y1: H - m.b };
-
-    let lo = Infinity;
-    let hi = -Infinity;
-    for (const nm of names)
-      for (const v of columns[nm]) if (v !== null && Number.isFinite(v)) {
-        if (v < lo) lo = v;
-        if (v > hi) hi = v;
-      }
-    const hasData = n > 0 && Number.isFinite(lo);
     const root = s("svg", {
       xmlns: NS,
       viewBox: `0 0 ${W} ${H}`,
@@ -138,11 +156,11 @@ export function drawLineChart(container, spec) {
       root.append(s("text", { x: W / 2, y: H / 2, "text-anchor": "middle", fill: colors.muted }, "no values in response"));
       return root;
     }
-    if (bars) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
-    const yt = niceTicks(lo, hi, compact ? 4 : 6);
     const y0v = yt[0];
     const y1v = yt[yt.length - 1];
-    const ystep = yt.length > 1 ? yt[1] - yt[0] : 1;
+    // tooltip digits: enough to tell apart values that the axis tells apart
+    const span = Math.max(Math.abs(y0v), Math.abs(y1v)) / (y1v - y0v || 1);
+    digits = Math.min(15, Math.max(7, Math.ceil(Math.log10(span)) + 4));
     let xmin = Infinity;
     let xmax = -Infinity;
     for (const v of xs) {
@@ -154,11 +172,12 @@ export function drawLineChart(container, spec) {
     const Y = (v) => plot.y1 - ((v - y0v) / (y1v - y0v || 1)) * (plot.y1 - plot.y0);
 
     const g = s("g", { "font-family": "ui-monospace, Menlo, Consolas, monospace", "font-size": 11 });
-    for (const t of yt) {
+    yt.forEach((t, i) => {
       g.append(s("line", { x1: plot.x0, x2: plot.x1, y1: Y(t), y2: Y(t), stroke: colors.grid, "stroke-width": 1 }));
-      g.append(s("text", { x: plot.x0 - 6, y: Y(t) + 4, "text-anchor": "end", fill: colors.muted }, fmtTick(t, ystep)));
-    }
+      g.append(s("text", { x: plot.x0 - 6, y: Y(t) + 4, "text-anchor": "end", fill: colors.muted, "data-ytick": "true" }, yl.labels[i]));
+    });
     // x ticks
+    let xBase = "";
     const xcount = compact ? 2 : 6;
     const tick = (px, label, anchor) => {
       g.append(s("line", { x1: px, x2: px, y1: plot.y1, y2: plot.y1 + 4, stroke: colors.muted }));
@@ -166,8 +185,9 @@ export function drawLineChart(container, spec) {
     };
     if (isNum && xmax > xmin) {
       const all = niceTicks(xmin, xmax, compact ? 3 : 6);
-      const step = all.length > 1 ? all[1] - all[0] : 1;
-      for (const t of all) if (t >= xmin && t <= xmax) tick(X(t), fmtTick(t, step), "middle");
+      const xl = tickLabels(all);
+      if (xl.base !== null) xBase = " (offset from " + xl.base + ")";
+      all.forEach((t, i) => { if (t >= xmin && t <= xmax) tick(X(t), xl.labels[i], "middle"); });
     } else {
       const used = new Set();
       for (let k = 0; k <= xcount; k++) {
@@ -178,8 +198,8 @@ export function drawLineChart(container, spec) {
         tick(X(xs[idx]), label, bars ? "middle" : k === 0 ? "start" : k === xcount ? "end" : "middle");
       }
     }
-    if (xTitle) g.append(s("text", { x: (plot.x0 + plot.x1) / 2, y: plot.y1 + 33, "text-anchor": "middle", fill: colors.text, "data-axis": "x" }, xTitle));
-    g.append(s("text", { x: 6, y: plot.y0 - 8, fill: colors.text, "data-axis": "y" }, yTitle + (many ? "  (" + names.length + " series)" : "")));
+    if (xTitle || xBase) g.append(s("text", { x: (plot.x0 + plot.x1) / 2, y: plot.y1 + 33, "text-anchor": "middle", fill: colors.text, "data-axis": "x" }, xTitle + xBase));
+    g.append(s("text", { x: 6, y: plot.y0 - 8, fill: colors.text, "data-axis": "y" }, yTitle + (yl.base !== null ? " (offset from " + yl.base + ")" : "") + (many ? "  (" + names.length + " series)" : "")));
     g.append(s("line", { x1: plot.x0, x2: plot.x1, y1: plot.y1, y2: plot.y1, stroke: colors.muted }));
     root.append(g);
 
@@ -260,7 +280,7 @@ export function drawLineChart(container, spec) {
       const row = document.createElement("div");
       const dot = document.createElement("i");
       dot.style.background = colors.series[ci % colors.series.length];
-      row.append(dot, nm + ": " + (v === null || v === undefined ? "missing" : String(Number(Number(v).toPrecision(7)))));
+      row.append(dot, nm + ": " + (v === null || v === undefined ? "missing" : String(Number(Number(v).toPrecision(digits)))));
       tip.append(row);
       if (v !== null && v !== undefined && Number.isFinite(v))
         cur.append(s("circle", { cx: x, cy: Y(v), r: 3.5, fill: colors.series[ci % colors.series.length], stroke: colors.bg }));

@@ -3,6 +3,7 @@ import { el, append, clear, errorBox, provenanceBlock, shortTime, sectionIndex }
 import { renderResult } from "./results.js";
 import { renderStrategy } from "./strategy.js";
 import { openDialog } from "./save.js";
+import { rerunSection } from "./rerun.js";
 import { buildBar, reportsList, openReport } from "./reports.js";
 
 export const SIM_MARK = "SIMULATION - not market data";
@@ -32,6 +33,26 @@ export function marksFor(save) {
   return marks;
 }
 
+// One saved or repeated response, drawn by kind. `save` needs kind and response (and any stored watermark / provenance).
+function renderSaved(body, save) {
+  const resp = save.response || {};
+  const sim = isSim(save.kind) || !!save.watermark;
+  if (save.kind === "strategy_test") renderStrategy(body, resp.result || {}, { watermark: marksFor(save) });
+  else if (save.kind === "research_bundle" && Array.isArray(resp.sections)) {
+    const jump = [];
+    for (const sec of resp.sections) {
+      const det = el("details", { class: "card section", open: sec.status === "ok" },
+        el("summary", null, (sec.title || sec.id || sec.analysis_id || "section") + " (" + (sec.status || "unknown") + ")"));
+      if (sec.status === "ok" && sec.result) renderResult(det, sec.result, { watermark: (sim || sec.watermark || sec.result.watermark) ? marksFor(save) : null });
+      else if (sec.reason) det.append(el("p", { class: "muted", style: "margin:6px 0" }, String(sec.reason)));
+      body.append(det);
+      jump.push([sec.title || sec.id || sec.analysis_id || "section", det]);
+    }
+    const nav = sectionIndex(jump);
+    if (nav) body.prepend(nav);
+  } else renderResult(body, resp.result || {}, { watermark: sim ? marksFor(save) : null });
+}
+
 async function openSave(root, id, ctx) {
   clear(root);
   root.append(el("div", { class: "page-head" }, el("div", null, el("h1", null, "Saved research"))));
@@ -59,23 +80,15 @@ async function openSave(root, id, ctx) {
   ]);
   const notices = Array.isArray(sv.notices) && sv.notices.length ? sv.notices : (sv.provider_notice || sv.notice ? [sv.provider_notice || sv.notice] : []);
   for (const n of notices) view.append(el("div", { class: "notice" }, n));
-  const body = el("div", { "data-testid": "saved-result", style: "margin-top:12px" });
+  view.append(rerunSection(sv, (host, response) => {
+    if (sim) host.append(el("div", { class: "sim-banner static" }, response.banner || (sv.kind === "strategy_test" ? REAL_MARK : SIM_MARK)));
+    renderSaved(host, { kind: sv.kind, watermark: response.watermark || sv.watermark, response });
+    host.append(provenanceBlock(response.provenance, { open: false }));
+  }));
+  const body = el("div", { "data-testid": "saved-result", style: "margin-top:12px" }, el("h3", null, "Saved result"));
   view.append(body);
   try {
-    if (sv.kind === "strategy_test") renderStrategy(body, resp.result || {}, { watermark: marksFor(sv) });
-    else if (sv.kind === "research_bundle" && Array.isArray(resp.sections)) {
-      const jump = [];
-      for (const sec of resp.sections) {
-        const det = el("details", { open: sec.status === "ok", style: "margin:8px 0;border:1px solid var(--line);border-radius:6px;padding:8px" },
-          el("summary", { style: "cursor:pointer;font-weight:600" }, (sec.title || sec.id || sec.analysis_id || "section") + " (" + (sec.status || "unknown") + ")"));
-        if (sec.status === "ok" && sec.result) renderResult(det, sec.result, { watermark: (sim || sec.watermark || sec.result.watermark) ? marksFor(sv) : null });
-        else if (sec.reason) det.append(el("p", { class: "muted", style: "margin:6px 0" }, String(sec.reason)));
-        body.append(det);
-        jump.push([sec.title || sec.id || sec.analysis_id || "section", det]);
-      }
-      const nav = sectionIndex(jump);
-      if (nav) body.prepend(nav);
-    } else renderResult(body, resp.result || {}, { watermark: sim ? marksFor(sv) : null });
+    renderSaved(body, sv);
   } catch (e) {
     body.append(errorBox(e));
   }

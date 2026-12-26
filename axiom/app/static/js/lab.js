@@ -245,7 +245,7 @@ async function renderLab(root) {
       const sim = list.find((x) => x.id === body.simulator);
       busy = true;
       try {
-        const r = await runWithProgress(out, runBtn, sim.title, SLOW[sim.id], (signal) => sendJSON("/api/simlab/run", "POST", body, signal));
+        const r = await runWithProgress(out, runBtn, sim.title, SLOW[sim.id], (signal, job) => sendJSON("/api/simlab/run", "POST", body, signal, job));
         clear(out);
         const marks = [r.watermark || SIM_MARK];
         if (real) marks.push(REAL_MARK);

@@ -4,14 +4,16 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
+from starlette.concurrency import run_in_threadpool
 
-from axiom.app import extras, limits, saves
-from axiom.app.routes.common import BODY, ApiError, download, json_reply
+from axiom.app import extras, limits, rerun, saves
+from axiom.app.jobs import JobRunner
+from axiom.app.routes.common import BODY, OPTIONAL_BODY, ApiError, download, json_reply
 from axiom.app.state import AppState
 
 
-def router(state: AppState) -> APIRouter:
+def router(state: AppState, runner: JobRunner) -> APIRouter:
     r = APIRouter()
 
     # ---- saved research (local files) ----
@@ -27,6 +29,12 @@ def router(state: AppState) -> APIRouter:
     def export_save(save_id: str, format: str = Query("json")):  # noqa: A002
         data, mime, fname = saves.export(save_id, format)
         return download(data, mime, fname)
+
+    @r.post("/api/saves/{save_id}/rerun")
+    async def rerun_save(save_id: str, request: Request, body: dict[str, Any] = OPTIONAL_BODY):
+        plan = await run_in_threadpool(rerun.plan, state, save_id, body)
+        raw = await runner.run(request, plan.task, f"rerun of {plan.task.what}")
+        return await run_in_threadpool(lambda: json_reply(200, rerun.finish(plan, raw)))
 
     @r.get("/api/saves/{save_id}")
     def get_save(save_id: str):

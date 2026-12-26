@@ -22,9 +22,10 @@ def main() -> None:
     logging.basicConfig(level=ns.log_level.upper(), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     if not (STATIC_DIR / "index.html").is_file():
         print(f"note: no front end at {STATIC_DIR}; only the JSON API is served")
-    app = create_app(allowed_hosts=ns.allowed_host, webhook_hosts=ns.webhook_host)
+    app = create_app(allowed_hosts=ns.allowed_host, webhook_hosts=ns.webhook_host, isolate=True)
     # proxy_headers off: X-Forwarded-* from a local client must not change what the request looks like
-    uvicorn.run(app, host="127.0.0.1", port=ns.port, log_level=ns.log_level, proxy_headers=False)
+    # a computation in progress must not hold up Ctrl+C for minutes: after 5 s it is cancelled
+    uvicorn.run(app, host="127.0.0.1", port=ns.port, log_level=ns.log_level, proxy_headers=False, timeout_graceful_shutdown=5)
 
 
 if __name__ == "__main__":

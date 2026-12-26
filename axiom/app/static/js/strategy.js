@@ -1,14 +1,15 @@
 // Strategy tester: rule picker + params + costs + stops, and the result view (price with buy/sell markers, equity vs buy-and-hold,
 // drawdown, metrics and trades). Everything shown comes from the /api/simlab/run response.
 import { sendJSON } from "./api.js";
-import { el, clear, errorBox, field, uid, provBadge, provenanceBlock, dsLabel, focusResult } from "./ui.js";
-import { renderTable, normSeries } from "./results.js";
+import { el, clear, errorBox, errorHint, field, uid, provBadge, provenanceBlock, dsLabel, focusResult } from "./ui.js";
+import { renderTable, normSeries, warningBox } from "./results.js";
 import { drawLineChart } from "./chart.js";
 import { createPriceChart } from "./pchart.js";
 import { saveControl } from "./save.js";
 import { store } from "./store.js";
 import { datasetInfo, pickPriceColumn, adjNote, low, NO_NUMERIC } from "./columns.js";
-import { labelFor, rulesFor, niceName } from "./meta.js";
+import { rulesFor, niceName, paramLabel } from "./meta.js";
+import { describeParam } from "./forms.js";
 import { runWithProgress } from "./run.js";
 
 const SIM_MARK = "SIMULATION - not market data";
@@ -33,7 +34,9 @@ export function renderStrategy(container, result, { watermark = null } = {}) {
   const r = result || {};
   const wrap = el("div", { class: "stack", "data-testid": "strategy-result" });
   container.append(wrap);
-  for (const t of r.text || []) wrap.append(el("p", null, typeof t === "string" ? t : JSON.stringify(t)));
+  const [warn, text] = warningBox(r);
+  if (warn) wrap.append(warn);
+  for (const t of text) wrap.append(el("p", null, typeof t === "string" ? t : JSON.stringify(t)));
   const series = (r.series || []).map((x) => ({ raw: x, ns: normSeries(x) }));
   let markers = r.markers || [];
   const isPrice = (x) => /price/i.test(x.ns.title) || /price/i.test(x.raw.panel || "");
@@ -124,9 +127,9 @@ export function strategyPanel(out, sim, datasets) {
       input = el("input", { id, type: "number", value: p.default ?? "", min: p.min, max: p.max, step: t.startsWith("int") ? "1" : "any", placeholder: p.default == null ? "off" : null });
     else input = el("input", { id, type: "text", value: p.default ?? "" });
     controls[p.name] = { p, t, input };
-    const node = field(labelFor(p.name), input, id);
+    const node = field(paramLabel(p), input, id);
     node.dataset.param = p.name;
-    if (p.description) node.append(el("div", { class: "help" }, p.description));
+    describeParam(node, input, p);
     return { node, p };
   }
   const costBox = el("div", { class: "row" });
@@ -185,7 +188,7 @@ export function strategyPanel(out, sim, datasets) {
       const body = { simulator: sim.id, params, seed: parseInt(seed.value, 10) || 0, dataset_id: dsSel.value, column: colSel.value };
       try {
         const r = await runWithProgress(out, runBtn, "strategy test", cmpToggle.checked ? "Comparing several rules takes longer." : "",
-          (signal) => sendJSON("/api/simlab/run", "POST", body, signal));
+          (signal, job) => sendJSON("/api/simlab/run", "POST", body, signal, job));
         clear(out);
         const marks = [r.watermark || SIM_MARK];
         if (!marks.includes(REAL_MARK)) marks.push(REAL_MARK);
@@ -197,7 +200,7 @@ export function strategyPanel(out, sim, datasets) {
         focusResult(out.querySelector("[data-testid=result-banner]"), runBtn);
       } catch (err) {
         clear(out);
-        out.append(errorBox(err));
+        out.append(errorBox(err), errorHint(err) || "");
       }
     },
   },

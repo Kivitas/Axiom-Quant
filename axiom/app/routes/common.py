@@ -61,4 +61,10 @@ def _checked_body(body: dict[str, Any] = Body(...)) -> dict[str, Any]:  # noqa: 
     return body
 
 
+def _checked_optional_body(body: dict[str, Any] | None = Body(None)) -> dict[str, Any]:  # noqa: B008
+    check_json(body)
+    return body or {}
+
+
 BODY = Depends(_checked_body)
+OPTIONAL_BODY = Depends(_checked_optional_body)

@@ -17,6 +17,8 @@ FILE = File(...)
 FORM_SHEET = Form(None)
 FORM_DATE_COLUMN = Form(None)  # one object per field: FastAPI stores the field name on it
 FORM_DATE_ORDER = Form(None)
+FORM_DELIMITER = Form(None)
+FORM_DECIMAL = Form(None)
 FORM_FALSE = Form(False)
 Q_LIMIT = Query(1000, ge=1, le=100000)
 Q_OFFSET = Query(0, ge=0)
@@ -62,10 +64,12 @@ def router(state: AppState) -> APIRouter:
     # ---- uploads / datasets ----
     @r.post("/api/uploads")
     async def upload(file: UploadFile = FILE, sheet: str | None = FORM_SHEET, date_column: str | None = FORM_DATE_COLUMN,
-                     sort_by_date: bool = FORM_FALSE, date_order: str | None = FORM_DATE_ORDER):
-        return await limits.run_bounded(_upload, file, sheet, date_column, sort_by_date, date_order, upload=True)
+                     sort_by_date: bool = FORM_FALSE, date_order: str | None = FORM_DATE_ORDER,
+                     delimiter: str | None = FORM_DELIMITER, decimal: str | None = FORM_DECIMAL):
+        return await limits.run_bounded(_upload, file, sheet, date_column, sort_by_date, date_order, delimiter, decimal, upload=True)
 
-    def _upload(file: UploadFile, sheet: str | None, date_column: str | None, sort_by_date: bool, date_order: str | None):
+    def _upload(file: UploadFile, sheet: str | None, date_column: str | None, sort_by_date: bool, date_order: str | None,
+                delimiter: str | None, decimal: str | None):
         content = file.file.read(MAX_BYTES + 1)
         name = file.filename or "upload"
         if saves.SAVE_MARKER.encode() in content:
@@ -75,7 +79,7 @@ def router(state: AppState) -> APIRouter:
             sh = int(sheet) if len(sheet) <= 4 and sheet.isascii() and sheet.isdigit() else sheet
         dc = date_column if date_column not in (None, "") else None
         up = parse_upload(name, content, date_column=dc, sheet=sh, sort_by_date=sort_by_date, date_order=date_order or None,
-                          auto_date=True)
+                          auto_date=True, delimiter=delimiter or None, decimal=decimal or None)
         ds = state.datasets.add_upload(up.provenance.filename, up.data, up.provenance)
         return json_reply(200, {"dataset_id": ds.id, "label": ds.label, "columns": [str(c) for c in ds.data.columns],
                            "rows": int(ds.data.shape[0]), "preview_rows": preview_rows(ds.data), "provenance": dataset_prov(ds),

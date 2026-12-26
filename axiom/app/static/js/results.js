@@ -66,11 +66,63 @@ export function normSeries(s) {
   return { title: s.title || "", dates: x, columns: s.values ? { [s.name || "value"]: s.values } : {}, xLabel: s.x_label, yLabel: s.y_label };
 }
 
+// ---- model warnings -------------------------------------------------------------------------------------------------
+// Problems that a result reports about itself: fits that did not converge or stopped at a bound, too few rows, and texts that the
+// server marks as warnings. Read from the response only; nothing is judged here.
+const WARN_TEXT = /^\s*warning\b|\btoo few\b|\bfewer than\b|\b(not|non-)\s?converged?\b/i;
+const no = (v) => v === false || /^(false|no)$/i.test(String(v));
+
+export function resultWarnings(result) {
+  const r = result || {};
+  const items = [];
+  for (const t of r.tables || []) {
+    const { title, columns, rows, note } = normTable(t);
+    const at = title ? title + ": " : "";
+    if (columns.length === 2) {
+      for (const [k, v] of rows) {
+        const name = String(k);
+        if (/\bnon-converged\b/i.test(name)) {
+          if (Number(v) > 0) items.push(at + v + " " + name + ". Values that rest on them are unreliable.");
+        } else if (/converged$/i.test(name) && no(v)) items.push(at + "the model fit did not converge. Treat its estimates and forecasts as unreliable.");
+        else if (/\bat (a )?bounds?$/i.test(name) && v && !/^none$/i.test(String(v)))
+          items.push(at + name + ": " + (Array.isArray(v) ? v.join(", ") : v) + ". The fit stopped at the edge of the allowed range, so standard errors and forecasts may be unreliable.");
+      }
+    } else {
+      columns.forEach((c, i) => {
+        if (!/(^|[\s_])converged$/i.test(String(c)) || /non-/i.test(String(c))) return;
+        const bad = rows.filter((row) => no(row[i]));
+        if (bad.length) items.push(at + bad.length + " of " + rows.length + " fits did not converge (" + bad.slice(0, 5).map((row) => row[0]).join(", ") + (bad.length > 5 ? ", ..." : "") + ").");
+      });
+    }
+    if (note && WARN_TEXT.test(note)) items.push(at + note);
+  }
+  const texts = (r.text || []).filter((t) => typeof t === "string" && WARN_TEXT.test(t));
+  return { items: [...items, ...texts.map((t) => t.replace(/^\s*warning:?\s*/i, ""))], texts };
+}
+
+// Number of warnings in a run response (a tearsheet: over all its sections).
+export function warningCount(resp) {
+  const parts = resp && Array.isArray(resp.sections) ? resp.sections.map((s) => s.result) : [resp && resp.result];
+  return parts.reduce((n, p) => n + resultWarnings(p).items.length, 0);
+}
+
+// -> [box or null, the result's texts that are not already in the box]
+export function warningBox(result) {
+  const { items, texts } = resultWarnings(result);
+  const rest = ((result || {}).text || []).filter((t) => !texts.includes(t));
+  if (!items.length) return [null, rest];
+  return [el("div", { class: "model-warnings", role: "note", "aria-label": "Warnings about this result", "data-testid": "model-warnings" },
+    el("strong", null, items.length === 1 ? "Warning: check before using this result" : items.length + " warnings: check before using this result"),
+    el("ul", null, items.map((t) => el("li", null, t)))), rest];
+}
+
 // result = {tables:[], series:[], text:[]}; everything drawn comes from the response.
 export function renderResult(container, result, { watermark = null } = {}) {
   const r = result || {};
   const wrap = el("div", { class: "stack", "data-testid": "result" });
-  for (const t of r.text || []) wrap.append(el("p", null, typeof t === "string" ? t : JSON.stringify(t)));
+  const [warn, text] = warningBox(r);
+  if (warn) wrap.append(warn);
+  for (const t of text) wrap.append(el("p", null, typeof t === "string" ? t : JSON.stringify(t)));
   for (const t of r.tables || []) wrap.append(renderTable(t));
   if (r.lattice) {
     const ln = renderLattice(r.lattice);

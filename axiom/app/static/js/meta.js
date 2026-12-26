@@ -1,15 +1,12 @@
-// Presentation metadata: names, families, labels, examples. No data and no defaults that stand in for data.
+// Presentation metadata: names, labels, examples. No data and no defaults that stand in for data.
 
-export const FAMILIES = [
-  ["Core", (id) => ["describe", "volatility", "regimes", "var_es", "evt", "forecast", "paper_backtest"].includes(id)],
-  ["Volatility and options", (id) => id.startsWith("rv_") || id.startsWith("chain_") || id === "har_rv" || id === "dcc_garch"],
-  ["Pairs and cointegration", (id) => ["rolling_beta", "cointegration", "johansen_vecm", "kalman_hedge", "ou_fit", "pairs_spread", "lead_lag", "granger"].includes(id)],
-  ["Econometrics and factors", (id) => ["factor_grs_fmb", "pf_factor", "iv_gmm_reg", "macro_recession_rules"].includes(id)],
-  ["Portfolio and risk", (id) => id.startsWith("pf_") || id.startsWith("st_") || id.startsWith("rb_") || ["coherent_risk_cdar", "cdar_portfolio", "rmt", "portfolio"].includes(id)],
-  ["Time-series structure", (id) => ["hurst", "variance_ratio", "change_points", "entropy", "tail_diagnostics", "seasonality", "drawdowns", "acf_arch", "corr_network", "microstructure"].includes(id)],
-  ["Other", () => true],
-];
-export const familyOf = (id) => FAMILIES.find(([, f]) => f(id))[0];
+// Analyses are grouped by the category the server sends, in the order it sends them.
+export const OTHER = "Other";
+export const categoryOf = (a) => (typeof a.category === "string" && a.category.trim()) || OTHER;
+export function categoriesOf(analyses) {
+  const all = [...new Set(analyses.map(categoryOf))];
+  return [...all.filter((c) => c !== OTHER), ...all.filter((c) => c === OTHER)];
+}
 
 const LABELS = {
   input_kind: "Column holds", periods_per_year: "Periods per year", acf_lags: "ACF lags", lam: "EWMA decay (lambda)", dist: "Innovation distribution",
@@ -41,6 +38,9 @@ export function labelFor(name, description = "") {
   const s = String(name).replace(/_/g, " ");
   return s.length <= 2 ? s : s.charAt(0).toUpperCase() + s.slice(1);
 }
+
+// The server's label when it sends one (simulators and older servers do not).
+export const paramLabel = (p) => (typeof p.label === "string" && p.label.trim()) || labelFor(p.name, p.description);
 
 export function jsonExample(name, cols) {
   const a = cols[0] || "A";

@@ -74,7 +74,7 @@ Reports: `POST /api/reports {title, notes?, save_ids:[1..30]}` -> `{report_id, c
   - `GET /api/webhooks/tradingview?limit=1..200` -> `{alerts, note}`; `DELETE` clears inbox.
 - `POST /api/research/bundle` body `{dataset_id, column?, preset?: "full_stock"|"quick"|"risk_focus", params?}` -> `{bundle_id, preset, dataset_id, label, column, sections: [{id, title, status: "ok"|"skipped"|"error", result?, provenance?, reason?}], summary: {ok, skipped, error}, provenance}`.
 - `POST /api/saves` adds `kind: "research_bundle"` (non-simulation; blocks simulation payloads/provenance/sections and walks `resp` for `dataset_id`s to prevent provider-data bypass); exported in JSON/MD/HTML with escaping and series summaries.
-- Analysis pack `quant_v2` (57 total analyses): `johansen_vecm`, `factor_grs_fmb`, `har_rv`, `dcc_garch`, `iv_gmm_reg`, `macro_recession_rules`, `coherent_risk_cdar`, `cdar_portfolio`.
+- Analysis pack `quant_v2`: `johansen_vecm`, `factor_grs_fmb`, `har_rv`, `dcc_garch`, `iv_gmm_reg`, `macro_recession_rules`, `coherent_risk_cdar`, `cdar_portfolio`.
 - Simulation Lab pack `quant_v2` (21 total simulators, pure `needs_dataset=False`): `american_exotics_pricer`, `rates_bond_lab`, `sabr_smile_lab`, `heston_qe_lab`.
 
 ## Addendum (2026-12-23): request security, limits and error contract
@@ -129,3 +129,48 @@ when `result.tables/series/text` are malformed.
   `var_es` with `garch_n` / `fhs` is limited in the number of GARCH refits (raise `step`).
 * 422 `InvalidInput`: at most 500 saved items, 200 reports and 50,000 numeric lists per save.
 * 403 `Forwarded`: proxy headers with a loopback `Host` (see SECURITY.md). 408 `RequestTimeout`: the body took over 60 s.
+
+## Addendum (2026-12-26): cancellable runs, re-running a save, CSV dialects, catalogue
+
+### Runs that can be cancelled
+* `POST /api/analyses/{id}/run`, `/api/research/bundle`, `/api/simlab/run` and `/api/saves/{id}/rerun` accept the header
+  `X-Axiom-Job: <id>`, 8 to 64 characters from `A-Z a-z 0-9 _ -` (else 422 `InvalidInput`). An id used by a run that has not
+  finished is refused with 409 `InvalidInput`. Without the header the run gets an id of its own.
+* `GET /api/jobs` -> `{"jobs": [{"job", "what", "elapsed_s", "status"}]}`; `status` is `queued` or `running`, `what` a short
+  description such as `analysis regimes`, `elapsed_s` counts from the request, waiting included.
+* `DELETE /api/jobs/{id}` -> `{"job": id, "cancelled": bool}`, with the same `Host` / `Origin` checks as every other write.
+  `true`: that run answers 409 `Cancelled`. `false`: no such run, it has already finished, or it cannot be stopped (below).
+* `python -m axiom.app` computes in separate worker processes. A run past the limit (`AXIOM_COMPUTE_TIMEOUT_S`, default 120
+  seconds of computing, waiting not included) answers 504 `ComputeTimeout`; a worker that dies, for example out of memory,
+  answers 500 `WorkerCrashed`. Closing the connection cancels the run. In each case the process is killed, its slot is freed and
+  the next run works. A bundle starts no new section after 75 % of the limit (at most 120 s).
+* `create_app()` as a library (`isolate=False`) computes in threads, which cannot be killed: a queued run can be cancelled, a
+  running one cannot (`"cancelled": false`), there is no time limit, and closing the connection does not stop a run.
+* A worker receives the request body and the datasets named in it. Provider keys and other secrets are not sent to it.
+
+### `POST /api/saves/{id}/rerun`
+Body `{"dataset_id"?: str}`, or none. Repeats the stored request of an analysis, comparison, simulation, strategy test or research
+bundle, in the same queue and with the same limits as any run, and answers
+`{"response": <the new answer>, "comparison": {"dataset_match", "code_match", "identical", "differences": [{"path", "saved", "now"}],
+"n_differences", "not_compared": [path], "n_not_compared", "notes": [str]}}`.
+* Datasets are found among the loaded ones by the SHA-256 of the table, else of the raw file or response. `dataset_match` is true
+  only if every table is the same. None found: 409 `DatasetMissing`.
+* `dataset_id` uses another loaded dataset instead (only for a save made from exactly one); with other data `dataset_match` is false.
+* `identical`: no difference among the compared values. It says nothing about the data: read it together with `dataset_match`.
+  Numbers are compared at relative tolerance 1e-9. Time stamps, ids and provenance are ignored. Raw price series, which saves
+  never keep, and counts of the session (table blocks with `"session": true`) are listed in `not_compared`. At most 50 differences are returned; `n_differences` is the full count. A key missing
+  on one side is shown as `"(absent)"`; long texts are cut and lists or objects are described.
+* Saves of chart drawings, or of an analysis this version does not have: 422 `InvalidInput`.
+
+### `POST /api/uploads`: `delimiter` and `decimal` (CSV only)
+* `delimiter`: `comma` | `semicolon` | `tab` | `pipe`; `decimal`: `point` | `comma`. Omitted (or empty): `,` and `.`. The choice is
+  recorded in `provenance.transformations`. With any other file type they are refused.
+* `decimal=comma` reads `1.234,56` as 1234.56 if the points group thousands correctly; `1.5`, `0.123`, `1.23,4` or `1,234.56` in such a
+  column refuse the file. A column with points and no comma (`1.234`) is read as 1234 with a warning.
+* `decimal=comma` in a comma-separated file needs the decimal commas inside quotes and the same number of fields in every row.
+* Refused, with a message that names the option to set: a file that splits into columns only with another delimiter; and, with
+  a `delimiter` other than `comma` but no `decimal`, numbers that can be read two ways (`1,5`, `1.234`).
+
+### `GET /api/analyses`, `GET /api/simlab/simulators`
+Each analysis has `category` (at most eight names) and `shape`: `series` (one numeric column), `panel` (two or more), `ohlc` (columns
+open, high, low, close) or `chain` (an option chain). Every parameter of analyses and simulators has a readable `label`.

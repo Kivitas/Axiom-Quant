@@ -263,7 +263,8 @@ def test_progress_and_cancel(page, ids):
     expect(page.locator("[data-testid=elapsed]")).to_be_visible()
     expect(page.locator("[data-testid=run]")).to_have_attribute("aria-busy", "true")
     page.click("[data-testid=cancel-run]")
-    expect(page.locator("[data-testid=analysis-output] [role=alert]")).to_contain_text("Cancelled")
+    # the request never reached the server, so it cannot confirm: the page must not claim that the run was cancelled
+    expect(page.locator("[data-testid=analysis-output] [role=alert]")).to_have_attribute("data-error-type", "NotCancelled")
     expect(page.locator("[data-testid=run]")).to_be_enabled()
 
 
@@ -297,7 +298,7 @@ def test_forms_are_labelled_and_filtered(page, ids):
     expect(form).to_contain_text("annualisation factor")
     lab(page, ids, "ohlcv", "strategy")
     f = page.locator("[data-testid=strategy-form]")
-    expect(f.get_by_label("SMA fast")).to_be_visible()
+    expect(f.get_by_label("Fast SMA (bars)")).to_be_visible()
     expect(f.get_by_label("RSI period")).to_be_hidden()
     expect(f.get_by_label("Max leverage")).to_be_hidden()
     lab(page, ids, "ohlcv", "pure")

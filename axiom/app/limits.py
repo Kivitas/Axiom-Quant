@@ -9,9 +9,12 @@ shuffles; it analyses at most the last 20 000).
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import math
+import os
 import threading
 import time
-from typing import Any, Callable
+from typing import Any, AsyncIterator, Callable
 
 from starlette.concurrency import run_in_threadpool
 
@@ -42,6 +45,7 @@ UPLOAD_SLOTS = threading.BoundedSemaphore(2)  # parsing one file can take severa
 SLOT_WAIT_S = 30.0
 MAX_WAITING = 16  # requests queued for a slot beyond this are refused at once
 _waiting = 0
+COMPUTE_TIMEOUT_S = 120.0  # one computation in a worker process (axiom/app/jobs.py); see compute_timeout_s
 
 
 class TooLargeError(InvalidInputError):
@@ -85,9 +89,10 @@ def check_indicator_cells(cells: int) -> None:
                             "truncated: ask for fewer indicators at once, or resample to coarser bars.")
 
 
-async def run_bounded(fn: Callable, *args: Any, upload: bool = False) -> Any:
-    """Run ``fn`` in a worker thread once a compute slot is free. The wait happens on the event loop, so queued requests hold
-    no thread and cheap requests stay responsive; the queue itself is bounded."""
+@contextlib.asynccontextmanager
+async def slot(upload: bool = False, check: Callable[[], None] | None = None) -> AsyncIterator[None]:
+    """Hold a compute (or upload) slot. The wait happens on the event loop, so queued requests hold no thread and cheap
+    requests stay responsive; the queue itself is bounded. ``check`` runs while waiting and may raise to give the place up."""
     global _waiting
     sem = UPLOAD_SLOTS if upload else SLOTS
     busy = BusyError("other computations are still running; try again in a moment")
@@ -98,12 +103,34 @@ async def run_bounded(fn: Callable, *args: Any, upload: bool = False) -> Any:
         try:
             deadline = time.monotonic() + SLOT_WAIT_S
             while not sem.acquire(blocking=False):
+                if check is not None:
+                    check()
                 if time.monotonic() >= deadline:
                     raise busy
                 await asyncio.sleep(0.05)
         finally:
             _waiting -= 1
     try:
-        return await run_in_threadpool(fn, *args)
+        yield
     finally:
         sem.release()
+
+
+async def run_bounded(fn: Callable, *args: Any, upload: bool = False) -> Any:
+    """Run ``fn`` in a worker thread once a slot is free."""
+    async with slot(upload):
+        return await run_in_threadpool(fn, *args)
+
+
+def compute_timeout_s() -> float:
+    """Seconds one isolated computation may take (``AXIOM_COMPUTE_TIMEOUT_S``)."""
+    raw = os.environ.get("AXIOM_COMPUTE_TIMEOUT_S", "").strip()
+    if not raw:
+        return COMPUTE_TIMEOUT_S
+    try:
+        value = float(raw)
+    except ValueError:
+        value = math.nan
+    if not (math.isfinite(value) and value > 0):
+        raise ValueError(f"AXIOM_COMPUTE_TIMEOUT_S must be a positive number of seconds, not {raw!r}")
+    return value

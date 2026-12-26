@@ -1,12 +1,12 @@
 // Workstation price chart: candlestick / OHLC / line / area with volume, indicator overlays and panes, pan/zoom, crosshair.
 // Hand-written SVG. It draws ONLY the arrays it is handed (from API responses). Nothing is drawn when there are no bars.
-import { s, cssVar, niceTicks, fmtTick, watermarkGroup, BRAND } from "./chart.js";
+import { s, cssVar, niceTicks, tickLabels, TICK_PX, watermarkGroup, BRAND } from "./chart.js";
 
 const NS = "http://www.w3.org/2000/svg";
 let CID = 0;
 const OVERLAY_VARS = ["--c2", "--c4", "--c1", "--c6", "--c5", "--c3"];
 const num = (v) => v !== null && v !== undefined && Number.isFinite(v);
-const fmtV = (v) => (num(v) ? String(Number(Number(v).toPrecision(7))) : "NA");
+const fmtV = (v) => (num(v) ? String(Math.abs(v) >= 1e5 ? Number(v.toFixed(2)) : Number(v.toPrecision(7))) : "NA");
 
 function fmtVol(v) {
   if (!num(v)) return "NA";
@@ -105,12 +105,14 @@ export function createPriceChart(container, spec) {
     };
   }
 
-  function build() {
+  // rightMin: set on the second pass when the price labels need more room than the default margin
+  function build(rightMin = 0) {
     const C = colors();
     const n = n0();
     const W = Math.max(holder.clientWidth || 320, 260);
     const compact = W < 520;
-    const m = { l: 8, r: compact ? 54 : 66 };
+    const m = { l: 8, r: Math.max(compact ? 54 : 66, rightMin) };
+    let labelChars = 0;
     const topH = 24;
     const priceH = compact ? 250 : 340;
     const paneH = compact ? 90 : 110;
@@ -175,11 +177,13 @@ export function createPriceChart(container, spec) {
       Y = sc.f;
       invY = sc.inv;
       const ticks = niceTicks(ylo, yhi, compact ? 4 : 6).filter((t) => t >= ylo && t <= yhi && (!log || t > 0));
-      const step = ticks.length > 1 ? ticks[1] - ticks[0] : 1;
-      for (const t of ticks) {
+      const tl = tickLabels(ticks);
+      labelChars = Math.max(tl.chars, fmtV(yhi).length);
+      ticks.forEach((t, i) => {
         g.append(s("line", { x1: plot.x0, x2: plot.x1, y1: Y(t), y2: Y(t), stroke: C.grid }));
-        g.append(s("text", { x: plot.x1 + 6, y: Y(t) + 4, fill: C.muted }, fmtTick(t, step)));
-      }
+        g.append(s("text", { x: plot.x1 + 6, y: Y(t) + 4, fill: C.muted, "data-ytick": "true" }, tl.labels[i]));
+      });
+      if (tl.base !== null) g.append(s("text", { x: plot.x0 + 6, y: plot.y0 + 13, fill: C.muted, "data-axis": "y-base" }, "axis: offset from " + tl.base));
     }
     g.append(s("rect", { x: plot.x0, y: plot.y0, width: pw, height: priceH, fill: "none", stroke: C.grid }));
 
@@ -329,12 +333,14 @@ export function createPriceChart(container, spec) {
         const sc = mkScale(plo - pad, phi + pad, y0 + 4, y1 - 4, false);
         PY = sc.f;
         const ts = niceTicks(plo, phi, 3).filter((t) => t >= plo - pad && t <= phi + pad);
-        const step = ts.length > 1 ? ts[1] - ts[0] : 1;
+        const tl = tickLabels(ts);
+        labelChars = Math.max(labelChars, tl.chars);
         const pg = s("g", gfont);
-        for (const t of ts) {
+        ts.forEach((t, i) => {
           pg.append(s("line", { x1: plot.x0, x2: plot.x1, y1: PY(t), y2: PY(t), stroke: C.grid }));
-          pg.append(s("text", { x: plot.x1 + 6, y: PY(t) + 4, fill: C.muted }, fmtTick(t, step)));
-        }
+          pg.append(s("text", { x: plot.x1 + 6, y: PY(t) + 4, fill: C.muted }, tl.labels[i]));
+        });
+        if (tl.base !== null) pg.append(s("text", { x: plot.x1 - 6, y: y0 + 13, "text-anchor": "end", fill: C.muted }, "axis: offset from " + tl.base));
         root.append(pg);
       }
       const pclip = s("clipPath", { id: cid + "-" + paneGeoms.length });
@@ -370,6 +376,9 @@ export function createPriceChart(container, spec) {
       root.append(pgm);
       paneGeoms.push({ y0, y1, inv: null });
     });
+
+    const need = Math.ceil(labelChars * TICK_PX) + 10;
+    if (need > m.r && !rightMin) return build(need);
 
     // x axis
     const axY = py - gap + 2 + 0;

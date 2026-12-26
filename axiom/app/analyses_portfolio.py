@@ -53,13 +53,15 @@ from axiom.core.stats import wilson
 from axiom.portfolio import hrp as hrp_mod
 from axiom.portfolio import optimizers as opt
 from axiom.portfolio import views as views_mod
+from axiom.portfolio.shrinkage import qis
 from axiom.risk import copulas as cop
 
 PANEL_KIND = P("input_kind", "str", "price", choices=["price", "return"],
                description="price: simple returns are computed per column; return: columns already hold simple returns")
-COV_METHODS = ["sample", "lw_identity", "lw_constant_corr", "oas"]
+COV_METHODS = ["sample", "lw_identity", "lw_constant_corr", "oas", "qis"]
 COV_PARAM = P("cov_method", "str", "lw_constant_corr", choices=COV_METHODS,
-              description="covariance estimator: sample, Ledoit-Wolf (identity or constant-correlation target), OAS")
+              description="covariance estimator: sample, Ledoit-Wolf (identity or constant-correlation target), OAS, or "
+                          "quadratic-inverse shrinkage (qis)")
 WEIGHTS_PARAM = P("weights", "str", "", description='JSON {"column": weight, ...}; empty = equal weights 1/N (a stand-in, not your holdings)')
 WEIGHTS_NOTE = "No weights typed: equal weights 1/N were used (a stand-in, not your actual holdings)."
 
@@ -180,7 +182,8 @@ def lw_constant_corr(X: np.ndarray) -> tuple[np.ndarray, float]:
 
 
 def estimate_cov(X: np.ndarray, method: str) -> tuple[np.ndarray, float | None]:
-    """Per-period covariance and the shrinkage intensity (None for the plain sample covariance, ddof=1)."""
+    """Per-period covariance and the shrinkage intensity (None for the plain sample covariance, ddof=1, and for QIS,
+    which shrinks each eigenvalue by its own amount)."""
     if method == "sample":
         return np.cov(X, rowvar=False).reshape(X.shape[1], X.shape[1]), None
     if method == "lw_identity":
@@ -189,13 +192,37 @@ def estimate_cov(X: np.ndarray, method: str) -> tuple[np.ndarray, float | None]:
         return oas(X)
     if method == "lw_constant_corr":
         return lw_constant_corr(X)
+    if method == "qis":
+        try:
+            return qis(X), None
+        except ValueError as exc:
+            raise InvalidInputError(f"cov_method 'qis' cannot be used on these columns: {exc}. Drop constant or collinear columns, "
+                                    "bring the columns to comparable units, or choose another cov_method.") from None
     raise InvalidInputError(f"unknown cov_method {method!r}")
 
 
-def _checked_cov(X: np.ndarray, method: str, notes: list[str]) -> np.ndarray:
+# p / n band in which the smallest QIS eigenvalues are shrunk far too little (n = observations - 1); see axiom.portfolio.shrinkage
+QIS_UNSAFE = (0.8, 1.25)
+
+
+def _checked_cov(X: np.ndarray, method: str, notes: list[str], inverted: bool = False) -> np.ndarray:
+    """``inverted``: the caller solves against the whole matrix (minimum-variance / mean-variance weights)."""
+    ratio = X.shape[1] / max(len(X) - 1, 1)
+    unsafe = method == "qis" and QIS_UNSAFE[0] <= ratio <= QIS_UNSAFE[1]
+    why = (f"qis with assets / observations = {ratio:.2f}, inside {QIS_UNSAFE[0]}-{QIS_UNSAFE[1]}: the smallest eigenvalues are "
+           "shrunk far too little there (measured: the minimum-variance portfolio of 100 independent assets had a median 17 "
+           "times the optimal variance at 100 observations)")
+    if unsafe and inverted:
+        raise InvalidInputError(f"refused: {why}. These weights invert the covariance matrix: choose another cov_method, or use "
+                                "clearly more (or clearly fewer) observations than assets.")
     S, delta = estimate_cov(X, method)
     S = (S + S.T) / 2.0
-    if delta is not None:
+    if method == "qis":
+        notes.append("covariance: quadratic-inverse shrinkage (Ledoit-Wolf 2022): sample eigenvectors, shrunk eigenvalues; "
+                     "assumes independent observations with finite fourth moments")
+        if unsafe:
+            notes.insert(0, f"WARNING: {why}. Do not build optimised weights from this matrix.")
+    elif delta is not None:
         notes.append(f"covariance: {method}, shrinkage intensity {delta:.4f}")
     else:
         notes.append("covariance: plain sample covariance (ddof=1)")
@@ -271,7 +298,7 @@ def a_frontier(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     X, names, ppy, rf = pr.values, pr.names, p["periods_per_year"], p["rf"]
     T, n = X.shape
     notes = list(pr.notes)
-    S = _checked_cov(X, p["cov_method"], notes) * ppy
+    S = _checked_cov(X, p["cov_method"], notes, inverted=True) * ppy
     mu = X.mean(0) * ppy
     sig = np.sqrt(np.diag(S))
     ex = mu - rf
@@ -410,7 +437,7 @@ def a_black_litterman(res: Resolved, p: dict[str, Any]) -> dict[str, Any]:
     pr = panel_returns(res, p, 60, "Black-Litterman")
     X, names, ppy = pr.values, pr.names, p["periods_per_year"]
     notes = list(pr.notes)
-    S = _checked_cov(X, p["cov_method"], notes) * ppy
+    S = _checked_cov(X, p["cov_method"], notes, inverted=True) * ppy
     n = len(names)
     wm = parse_weights(names, p["market_weights"], notes) if p["market_weights"].strip() else np.full(n, 1.0 / n)
     if not p["market_weights"].strip():

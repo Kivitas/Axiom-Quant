@@ -51,10 +51,14 @@ const ROLES = {
 };
 const MICRO = ["price", "volume", "side", "signed_volume", "bid", "ask", "high", "low"];
 
+// What data an analysis reads: series | panel | ohlc | chain. Servers without `shape` give the input kind only.
+export const shapeOf = (a) => a.shape || ((a.inputs || [])[0] || {}).kind || "series";
+
+// Which columns to tick at first. The shape comes from the server; the sets above only refine the starting choice and the hint.
 // -> { selected: [..], hint: string, blocked: string }
-export function panelDefault(analysisId, numeric) {
+export function panelDefault(analysisId, numeric, shape) {
   const out = { selected: [], hint: "", blocked: "" };
-  if (analysisId.startsWith("rv_")) {
+  if (shape === "ohlc" && analysisId !== "microstructure") {
     const ohlc = ["open", "high", "low", "close"].map((n) => findCol(numeric, n));
     if (ohlc.some((c) => !c)) out.blocked = "Needs open, high, low and close columns; this dataset does not have all four.";
     else out.selected = ohlc;
@@ -106,6 +110,24 @@ export function chainMapping(all) {
     blocked = "Not an option chain: needs strike, type (call/put) and expiry, tau or dte columns.";
   else if (!(map.last || (map.bid && map.ask))) blocked = "Not an option chain: needs bid and ask, or last.";
   return { map, blocked };
+}
+
+// Why this dataset cannot be used for an analysis: null when it can, else { short (catalogue mark), text (full reason) }.
+export function whyNot(a, info, rows) {
+  const shape = shapeOf(a);
+  const inp = (a.inputs || [])[0] || {};
+  if (!info.numeric.length) return { short: "needs numbers", text: NO_NUMERIC };
+  if (shape === "chain") {
+    const { blocked } = chainMapping(info.all);
+    if (blocked) return { short: "needs an option chain", text: blocked };
+  } else if (inp.kind === "panel") {
+    const { blocked } = panelDefault(a.id, info.numeric, shape);
+    if (blocked) return { short: a.id === "microstructure" ? "needs trade prices" : "needs OHLC bars", text: blocked };
+    if (info.numeric.length < 2) return { short: "needs 2+ columns", text: "This dataset has one numeric column; the analysis needs at least two." };
+  }
+  if (inp.min_rows && rows < inp.min_rows)
+    return { short: "needs " + inp.min_rows + " rows", text: "This dataset has " + rows + " rows; the analysis needs " + inp.min_rows + "." };
+  return null;
 }
 
 export const NO_NUMERIC = "This dataset has no numeric column, so there is nothing to compute or plot. A column counts as numeric only if every filled cell is a plain number (no thousands separators or text).";

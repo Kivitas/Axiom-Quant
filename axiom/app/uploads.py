@@ -11,10 +11,12 @@ import csv
 import datetime as dt
 import hashlib
 import io
+import itertools
 import os
 import re
 import zipfile
 from dataclasses import dataclass, field
+from typing import Iterator
 
 import numpy as np
 import pandas as pd
@@ -27,6 +29,8 @@ MAX_CELLS = 10_000_000
 MAX_EXPANDED_BYTES = 500 * 1024 * 1024  # decompressed size of a Parquet table or an Excel archive
 MAX_TEXT_BYTES = 50 * 1024 * 1024  # text after every shared / dictionary-encoded string is expanded into its cell
 DATE_ORDERS = ("dmy", "mdy")
+DELIMITERS = {"comma": ",", "semicolon": ";", "tab": "\t", "pipe": "|"}
+DECIMALS = ("point", "comma")
 
 
 class UploadError(ValueError):
@@ -105,12 +109,147 @@ def _check_parquet_schema(pf, md) -> None:
                                   "bounded in advance; re-save the file with plain or dictionary encoding")
 
 
-def _check_surplus_fields(content: bytes, width: int) -> None:
-    """Only empty fields may follow the last named column; anything else would shift values between columns."""
+def _csv_rows(content: bytes, sep: str) -> Iterator[list[str]]:
     with io.TextIOWrapper(io.BytesIO(content), encoding="utf-8-sig", errors="replace", newline="") as tf:
-        for n, row in enumerate(csv.reader(tf)):
-            if any(v.strip() for v in row[width:]):
-                raise UploadError(f"row {n} has more fields than the header; nothing was loaded")
+        yield from csv.reader(tf, delimiter=sep)
+
+
+def _check_surplus_fields(content: bytes, width: int, sep: str = ",") -> None:
+    """Only empty fields may follow the last named column; anything else would shift values between columns."""
+    for n, row in enumerate(_csv_rows(content, sep)):
+        if any(v.strip() for v in row[width:]):
+            raise UploadError(f"row {n} has more fields than the header; nothing was loaded")
+
+
+# ---- CSV dialect: which character separates columns, and how numbers are written ----
+_COMMA_NUMBER = re.compile(r"[+-]?(?:[1-9]\d{0,2}(?:\.\d{3})+|\d+)(?:,\d+)?(?:[eE][+-]?\d+)?|[+-]?,\d+(?:[eE][+-]?\d+)?")
+# written like a number, but not one with a decimal comma: 1.5, 0.123, 1.23,4, 1,234.56, 1,234,567 (31.12.2024 is not meant)
+_NOT_COMMA_NUMBER = re.compile(r"[+-]?(?:\d+\.\d*|\.\d+|(?=[\d.,]*,)[.,]*\d[\d.,]*)(?:[eE][+-]?\d+)?")
+_POINT_GROUPS = re.compile(r"[+-]?[1-9]\d{0,2}(?:\.\d{3})+")
+
+
+def _matches(values: pd.Series, pattern: re.Pattern[str]) -> pd.Series:
+    """Whole-value matches with Python's ``re`` (string dtypes differ in the patterns they accept)."""
+    return pd.Series([pattern.fullmatch(v) is not None for v in values], index=values.index, dtype=bool)
+
+
+def _first_rows(content: bytes, sep: str) -> list[list[str]]:
+    try:
+        return list(itertools.islice(_csv_rows(content, sep), 2))
+    except csv.Error:  # an unbalanced quote or a very long field under this reading
+        return []
+
+
+def _check_delimiter(content: bytes, delimiter: str | None, decimal: str | None, used: int) -> None:
+    """Refuse a file that splits into more columns with another delimiter than with the one in use (``used`` columns)."""
+    for name, ch in DELIMITERS.items():
+        rows = _first_rows(content, ch)
+        if name == (delimiter or "comma") or not rows or len(rows[0]) <= max(used, 1):
+            continue
+        if name == "comma" and decimal == "comma":
+            continue  # one column whose name and values contain commas
+        if (name == "semicolon" and delimiter is None) or (used == 1 and len(rows) == 2 and len(rows[0]) == len(rows[1])):
+            how = ", and decimal to 'comma' if its numbers look like 1.234,56" if decimal is None and name != "comma" else ""
+            raise UploadError(f"the file looks {name}-separated: upload it again with delimiter set to {name!r}{how}")
+
+
+def _check_quoted_commas(content: bytes) -> None:
+    """decimal=comma in a comma-separated file: every decimal comma must be inside quotes, and at least one must be there."""
+    rows = _csv_rows(content, ",")
+    width, found = len(next(rows, [])), False
+    for n, row in enumerate(rows, start=1):
+        if row and len(row) != width:
+            raise UploadError(f"row {n} has {len(row)} fields but the header has {width}: a decimal comma cannot be told from a column "
+                              "separator here. Put such numbers in quotes, or save the file with ';' between columns and set "
+                              "delimiter to 'semicolon'")
+        found = found or any("," in v and _COMMA_NUMBER.fullmatch(v.strip()) for v in row)
+    if not found:
+        raise UploadError("decimal is set to 'comma' but no quoted number with a decimal comma was found in this comma-separated "
+                          "file; set delimiter to 'semicolon' if columns are separated by ';', or decimal to 'point'")
+
+
+def _read_decimal_commas(content: bytes, df: pd.DataFrame, sep: str, nrows: int, steps: list[str]) -> list[str]:
+    """Replace, in ``df``, the columns written with decimal commas. ``df`` holds pandas' reading with decimal points, which is
+    right for whole numbers, true/false and text. A column that mixes in another notation is refused, never guessed."""
+    warnings: list[str] = []
+    todo = [i for i, c in enumerate(df.columns) if not (pd.api.types.is_integer_dtype(df[c]) or pd.api.types.is_bool_dtype(df[c]))]
+    if not todo:
+        return warnings
+    text = pd.read_csv(io.BytesIO(content), sep=sep, nrows=nrows, index_col=False, dtype=str, usecols=todo)
+    for c in text.columns:
+        present = text[c].dropna().str.strip()
+        good = _matches(present, _COMMA_NUMBER)
+        bad = ~good & _matches(present, _NOT_COMMA_NUMBER)
+        if not len(present) or (good | bad).mean() < 0.5:
+            continue
+        if bad.any():
+            row = int(bad.to_numpy().argmax())
+            raise UploadError(f"column {str(c)!r}: {present.iloc[row][:40]!r} (row {present.index[row] + 1}) is not a number written with a "
+                              "decimal comma and valid thousands points (1.234,56). Set decimal to 'point', or use one notation "
+                              "in the file")
+        if not good.all():
+            continue  # text among the numbers: stays text, with the usual warning
+        points = present.str.contains(".", regex=False)
+        commas = present.str.contains(",", regex=False)
+        plain = present.str.replace(".", "", regex=False).str.replace(",", ".", regex=False)
+        df[c] = pd.Series([float(v) for v in plain], index=plain.index, dtype=float).reindex(df.index)
+        if points.any():
+            steps.append(f"column {str(c)!r}: removed thousands points and read it as numbers")
+            if not commas.any():
+                v = present[points].iloc[0]
+                warnings.append(f"column {str(c)!r}: {v!r} was read as {v.replace('.', '')} because decimal is 'comma'; if the point is "
+                                "a decimal point, upload again with decimal set to 'point'")
+    return warnings
+
+
+def _refuse_unclear_decimals(content: bytes, df: pd.DataFrame, sep: str, nrows: int) -> None:
+    """A delimiter other than ',' was chosen but no decimal sign: such files often write 1.234,56. If a column has numbers with
+    commas, or only points that could group thousands (1.234), ask instead of reading it 1000 times too small."""
+    todo = [i for i, c in enumerate(df.columns) if _column_type(df[c]) == "text" or pd.api.types.is_float_dtype(df[c])]
+    if not todo:
+        return
+    text = pd.read_csv(io.BytesIO(content), sep=sep, nrows=nrows, index_col=False, dtype=str, usecols=todo)
+    for c in text.columns:
+        present = text[c].dropna().str.strip()
+        if not len(present):
+            continue
+        comma = present.str.contains(",", regex=False)
+        written = _matches(present, _COMMA_NUMBER) | _matches(present, _NOT_COMMA_NUMBER)
+        points = present[present.str.contains(".", regex=False) & written]
+        unclear = present[comma & written]
+        if not len(unclear) and len(points) and _matches(points, _POINT_GROUPS).all():
+            unclear = points
+        if written.mean() >= 0.5 and len(unclear):
+            raise UploadError(f"column {str(c)!r} has numbers such as {unclear.iloc[0][:40]!r}, which can be read in two ways: upload "
+                              "again with decimal set to 'comma' (1.234,56) or 'point' (1,234.56)")
+
+
+def _read_csv(content: bytes, delimiter: str | None, decimal: str | None, steps: list[str]) -> tuple[pd.DataFrame, list[str]]:
+    sep = DELIMITERS[delimiter or "comma"]
+    header = next(_csv_rows(content, sep), [])
+    dups = sorted({h for h in header if header.count(h) > 1})
+    if dups:
+        raise UploadError("file has duplicate column names: " + ", ".join(dups))
+    _check_shape(0, len(header))
+    _check_delimiter(content, delimiter, decimal, len(header))
+    comma_twice = sep == "," and decimal == "comma"
+    if comma_twice:
+        _check_quoted_commas(content)
+    nrows = min(MAX_ROWS, MAX_CELLS // max(len(header), 1)) + 1  # read one extra row to detect excess
+    df = pd.read_csv(io.BytesIO(content), sep=sep, nrows=nrows)  # default NA tokens only; nothing is filled
+    if not isinstance(df.index, pd.RangeIndex):  # pandas took surplus leading fields as row labels
+        _check_surplus_fields(content, len(header), sep)
+        df = pd.read_csv(io.BytesIO(content), sep=sep, nrows=nrows, index_col=False)
+        steps.append("ignored empty trailing fields after the last column")
+    steps.append("parsed CSV with pandas defaults (empty / 'NA' / 'NaN' / 'null' cells become missing)")
+    if delimiter or decimal:
+        steps.append(f"CSV options chosen by the user: delimiter={delimiter or 'comma (default)'}, decimal={decimal or 'point (default)'}")
+    if decimal == "comma":
+        _check_shape(*df.shape)
+        return df, _read_decimal_commas(content, df, sep, nrows, steps)
+    if delimiter not in (None, "comma") and decimal is None:
+        _refuse_unclear_decimals(content, df, sep, nrows)
+    return df, []
 
 
 def _read_parquet(content: bytes) -> pd.DataFrame:
@@ -274,16 +413,20 @@ def column_types(df: pd.DataFrame) -> dict[str, str]:
     return {str(c): _column_type(df[c]) for c in df.columns}
 
 
-def _check_text_columns(df: pd.DataFrame, steps: list[str]) -> list[str]:
-    """Convert unambiguous thousands-separated numbers (stated in ``steps``); return warnings about what stays unusable."""
+def _check_text_columns(df: pd.DataFrame, steps: list[str], decimal_comma: bool = False) -> list[str]:
+    """Convert unambiguous thousands-separated numbers (stated in ``steps``); return warnings about what stays unusable.
+    ``decimal_comma``: the numbers of this file were read already, and a comma never groups thousands."""
     warnings: list[str] = []
     for c in df.columns:
         if _column_type(df[c]) != "text":
             continue
         present = df[c].dropna()
         text = present.astype(str)
-        grouped = text.str.match(_THOUSANDS)
-        numeric = pd.to_numeric(text.where(~grouped, text.str.replace(",", "", regex=False)), errors="coerce").notna()
+        grouped = text.str.match(_THOUSANDS) & (not decimal_comma)
+        if decimal_comma:
+            numeric = _matches(text.str.strip(), _COMMA_NUMBER)
+        else:
+            numeric = pd.to_numeric(text.where(~grouped, text.str.replace(",", "", regex=False)), errors="coerce").notna()
         if numeric.mean() < 0.5:
             continue
         sure = bool((grouped & (text.str.count(",").ge(2) | text.str.contains(".", regex=False))).any())
@@ -360,13 +503,21 @@ def parse_upload(
     detect_tradingview: bool = True,
     date_order: str | None = None,
     auto_date: bool = False,
+    delimiter: str | None = None,
+    decimal: str | None = None,
 ) -> UploadedDataset:
     """Parse ``content`` (the uploaded bytes) named ``filename``.
 
     ``date_column`` (optional): parsed with ``pd.to_datetime`` strictly (unparseable -> UploadError, NaT stays NaT); if
     ``sort_by_date`` the rows are sorted ascending by it. Automatically detects TradingView CSV exports (``time`` +
     ``open,high,low,close``) when ``date_column`` is omitted. Every step is reported in ``transformations``.
+    ``delimiter`` (``DELIMITERS``) and ``decimal`` (``DECIMALS``) describe a CSV file; omitted means ``,`` and ``.``. Numbers
+    written another way are refused with a message that names the option, never read as something else.
     """
+    if delimiter is not None and delimiter not in DELIMITERS:
+        raise UploadError(f"delimiter must be one of {', '.join(DELIMITERS)}")
+    if decimal is not None and decimal not in DECIMALS:
+        raise UploadError(f"decimal must be one of {', '.join(DECIMALS)}")
     if date_order is not None and date_order not in DATE_ORDERS:
         raise UploadError("date_order must be 'dmy' or 'mdy'")
     if len(content) > max_bytes:
@@ -376,25 +527,14 @@ def parse_upload(
     ext = os.path.splitext(filename)[1].lower()
     if ext not in SUPPORTED:
         raise UploadError(f"unsupported file type {ext!r}; supported: {', '.join(SUPPORTED)}")
+    if ext != ".csv" and (delimiter or decimal):
+        raise UploadError("delimiter and decimal apply to CSV files only; leave them unset for this file")
     sha = hashlib.sha256(content).hexdigest()
     steps: list[str] = []
+    dialect_warnings: list[str] = []
     try:
         if ext == ".csv":
-            with io.TextIOWrapper(io.BytesIO(content), encoding="utf-8-sig", errors="replace", newline="") as tf:
-                header = next(csv.reader(tf), [])
-            dups = sorted({h for h in header if header.count(h) > 1})
-            if dups:
-                raise UploadError("file has duplicate column names: " + ", ".join(dups))
-            _check_shape(0, len(header))
-            if len(header) == 1 and ";" in header[0]:
-                raise UploadError("the file looks semicolon-separated; save it with ',' between columns and '.' for decimals")
-            nrows = min(MAX_ROWS, MAX_CELLS // max(len(header), 1)) + 1  # read one extra row to detect excess
-            df = pd.read_csv(io.BytesIO(content), nrows=nrows)  # default NA tokens only; nothing is filled
-            if not isinstance(df.index, pd.RangeIndex):  # pandas took surplus leading fields as row labels
-                _check_surplus_fields(content, len(header))
-                df = pd.read_csv(io.BytesIO(content), nrows=nrows, index_col=False)
-                steps.append("ignored empty trailing fields after the last column")
-            steps.append("parsed CSV with pandas defaults (empty / 'NA' / 'NaN' / 'null' cells become missing)")
+            df, dialect_warnings = _read_csv(content, delimiter, decimal, steps)
         elif ext == ".parquet":
             df = _read_parquet(content)
             steps.append("parsed Parquet")
@@ -477,7 +617,7 @@ def parse_upload(
         typed = [c for c in df.columns if pd.api.types.is_datetime64_any_dtype(df[c])]
         if typed:
             df = _order_by_date(df, "date" if "date" in typed else typed[0], steps)
-    warnings = _check_text_columns(df, steps)
+    warnings = dialect_warnings + _check_text_columns(df, steps, decimal == "comma")
     steps += [f"WARNING: {w}" for w in warnings]
     n_missing = int(df.isna().sum().sum())
     steps.append(f"missing cells left missing: {n_missing}")

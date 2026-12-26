@@ -7,7 +7,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from axiom.app import extras, limits, saves
+from axiom.app import extras, jobs, limits, rerun, saves
 from axiom.app.routes.common import ApiError, json_reply
 from axiom.app.state import (
     AppState,
@@ -91,6 +91,22 @@ def register_error_handlers(app: FastAPI, state: AppState) -> None:
     @app.exception_handler(limits.BusyError)
     async def _busy(request: Request, exc: limits.BusyError):
         return err(503, "Busy", str(exc))
+
+    @app.exception_handler(jobs.CancelledJobError)
+    async def _cancelled(request: Request, exc: jobs.CancelledJobError):
+        return err(409, "Cancelled", str(exc))
+
+    @app.exception_handler(jobs.ComputeTimeoutError)
+    async def _timeout(request: Request, exc: jobs.ComputeTimeoutError):
+        return err(504, "ComputeTimeout", str(exc))
+
+    @app.exception_handler(jobs.WorkerCrashedError)
+    async def _crashed(request: Request, exc: jobs.WorkerCrashedError):
+        return err(500, "WorkerCrashed", str(exc))
+
+    @app.exception_handler(rerun.DatasetMissingError)
+    async def _dsmissing(request: Request, exc: rerun.DatasetMissingError):
+        return err(409, "DatasetMissing", str(exc))
 
     @app.exception_handler(DatasetLimitError)
     async def _dslimit(request: Request, exc: DatasetLimitError):

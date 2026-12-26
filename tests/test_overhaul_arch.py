@@ -34,6 +34,8 @@ ROUTES = """
 /api/health GET
 /api/indicators POST
 /api/integrations/tradingview GET
+/api/jobs GET
+/api/jobs/{job_id} DELETE
 /api/providers/batch-fetch POST
 /api/providers/capabilities GET
 /api/providers/{name}/fetch POST
@@ -52,6 +54,7 @@ ROUTES = """
 /api/saves GET POST
 /api/saves/{save_id} DELETE GET
 /api/saves/{save_id}/export GET
+/api/saves/{save_id}/rerun POST
 /api/simlab/run POST
 /api/simlab/simulators GET
 /api/state GET
@@ -66,7 +69,8 @@ ANALYSIS_IDS = """describe volatility regimes var_es evt forecast portfolio rmt 
 cointegration kalman_hedge ou_fit pairs_spread pf_frontier pf_risk pf_hrp pf_black_litterman pf_factor st_historical
 st_scenario st_reverse st_tail_dependence st_es_contribution rb_bootstrap rb_walkforward rb_trade_mc rb_kelly johansen_vecm
 factor_grs_fmb har_rv dcc_garch iv_gmm_reg macro_recession_rules coherent_risk_cdar cdar_portfolio hurst variance_ratio
-change_points entropy tail_diagnostics seasonality drawdowns acf_arch corr_network microstructure rv_estimators rv_cone
+change_points entropy tail_diagnostics seasonality drawdowns acf_arch corr_network microstructure strategy_spa
+sharpe_inference var_es_ebacktest conformal_volatility rv_estimators rv_cone
 rv_volofvol rv_regimes chain_iv chain_parity chain_greeks chain_svi chain_localvol""".split()
 
 SIMULATOR_IDS = """gbm heston rough_bergomi ising hawkes almgren_chriss order_book kyle glosten_milgrom amplitude_estimation

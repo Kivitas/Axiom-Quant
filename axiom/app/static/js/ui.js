@@ -55,6 +55,10 @@ export function shortHash(h) {
   return typeof h === "string" ? h.slice(0, 12) : "";
 }
 
+const TYPE_HINTS = {
+  ComputeTimeout: "The run was stopped at the server's time limit. Use fewer rows, fewer draws or a coarser setting and run it again.",
+  Busy: "Other runs are still using the server. Wait for one to finish or cancel it, then try again.",
+};
 const HINTS = [
   [/column .* is not numeric/i, "Pick a numeric column."],
   [/numeric columns: \[\]/i, "This dataset has no numeric column. Remove thousands separators or text from the price cells and load it again."],
@@ -65,7 +69,8 @@ const HINTS = [
 export function errorHint(err) {
   const msg = (err && err.message) || "";
   const hit = HINTS.find(([re]) => re.test(msg));
-  return hit ? el("div", { class: "hint muted", "data-testid": "error-hint" }, hit[1]) : null;
+  const text = (err && TYPE_HINTS[err.type]) || (hit && hit[1]);
+  return text ? el("div", { class: "hint muted", "data-testid": "error-hint" }, text) : null;
 }
 
 export function errorBox(err) {
@@ -80,6 +85,8 @@ export function focusData(target) {
   const sel = target === "upload" ? '[data-testid="dropzone"]' : '[data-testid="providers"] input';
   const n = document.querySelector(sel);
   if (!n) return false;
+  const card = n.closest("details");
+  if (card) card.open = true;
   n.scrollIntoView({ block: "center" });
   n.focus();
   return true;

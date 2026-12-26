@@ -2,9 +2,9 @@ import { getJSON, sendJSON } from "./api.js";
 import { store, setActiveDataset } from "./store.js";
 import { el, clear, errorBox, errorHint, emptyState, field, uid, provenanceBlock, focusResult, sectionIndex } from "./ui.js";
 import { paramFields, datasetSelect } from "./forms.js";
-import { datasetInfo, pickPriceColumn, panelDefault, chainMapping, adjNote, NO_NUMERIC } from "./columns.js";
-import { FAMILIES, familyOf, niceName, SLOW, labelFor } from "./meta.js";
-import { renderResult } from "./results.js";
+import { datasetInfo, pickPriceColumn, panelDefault, chainMapping, adjNote, whyNot, shapeOf } from "./columns.js";
+import { categoriesOf, categoryOf, niceName, SLOW, paramLabel } from "./meta.js";
+import { renderResult, resultWarnings } from "./results.js";
 import { saveControl } from "./save.js";
 import { runWithProgress } from "./run.js";
 
@@ -55,19 +55,29 @@ export async function render(root) {
   const searchIn = el("input", { id: "analysis-search", type: "search", placeholder: "Filter " + analyses.length + " analyses", "data-testid": "analysis-search", autocomplete: "off", "aria-label": "Filter analyses" });
   const narrow = matchMedia("(max-width: 860px)").matches;
   const anSel = el("select", { id: "analysis-select", class: "catalogue-list", "data-testid": "catalogue", size: narrow ? null : "30", "aria-label": "Analysis" });
-  const found = el("p", { class: "hint muted", role: "status" });
+  const found = el("p", { class: "hint muted", role: "status", "data-testid": "catalogue-status" });
+  const onlyFit = el("input", { type: "checkbox", id: "only-fit", "data-testid": "only-runnable" });
+  const categories = categoriesOf(analyses);
+  let unfit = new Map(); // analysis id -> why the chosen dataset cannot be used for it; empty until its columns are known
+  let unfitFor = null;
   function paintCatalogue() {
     const q = searchIn.value.trim().toLowerCase();
-    const hits = analyses.filter((a) => !q || (a.title + " " + a.id + " " + (a.description || "")).toLowerCase().includes(q));
+    const hits = analyses.filter((a) => (!q || (a.title + " " + a.id + " " + (a.description || "")).toLowerCase().includes(q)) && !(onlyFit.checked && unfit.has(a.id)));
     anSel.replaceChildren();
-    for (const [fam] of FAMILIES) {
-      const rows = hits.filter((a) => familyOf(a.id) === fam);
+    for (const cat of categories) {
+      const rows = hits.filter((a) => categoryOf(a) === cat);
       if (!rows.length) continue;
-      anSel.append(el("optgroup", { label: fam + " (" + rows.length + ")" }, rows.map((a) => el("option", { value: a.id, title: a.description || a.title }, a.title))));
+      anSel.append(el("optgroup", { label: cat + " (" + rows.length + ")" }, rows.map((a) => {
+        const no = unfit.get(a.id);
+        return el("option", { value: a.id, class: no ? "unfit" : null, title: (no ? "Cannot run on this dataset: " + no.text + " " : "") + (a.description || a.title) },
+          (no ? "\u2715 " : "") + a.title + (no ? " (" + no.short + ")" : ""));
+      })));
     }
     anSel.value = hits.includes(current) ? current.id : "";
-    found.textContent = hits.length ? (q ? hits.length + " match(es)" : "") : "No matching analyses.";
-    if (q && hits.length && !hits.includes(current)) pick(hits[0].id);
+    const blocked = hits.filter((a) => unfit.has(a.id)).length;
+    found.textContent = !hits.length ? "No matching analyses." : [q ? hits.length + " match(es)." : "",
+      blocked ? blocked + " of " + hits.length + " cannot run on this dataset (marked \u2715)." : ""].filter(Boolean).join(" ");
+    if ((q || onlyFit.checked) && hits.length && !hits.includes(current)) pick(hits[0].id);
   }
   function pick(id) {
     current = analyses.find((a) => a.id === id) || current;
@@ -76,10 +86,12 @@ export async function render(root) {
   }
   anSel.addEventListener("change", () => pick(anSel.value));
   searchIn.addEventListener("input", paintCatalogue);
+  onlyFit.addEventListener("change", paintCatalogue);
   paintCatalogue();
 
   root.append(context, el("div", { class: "split" },
-    el("aside", { class: "card catalogue", "aria-label": "Analysis catalogue" }, searchIn, anSel, found),
+    el("aside", { class: "card catalogue", "aria-label": "Analysis catalogue" }, searchIn,
+      el("label", { class: "chk", for: "only-fit" }, onlyFit, "Only what this dataset can run"), found, anSel),
     el("div", { class: "workspace" }, el("section", { class: "card", "aria-label": "Run an analysis" }, formHost), out)));
 
   async function runBundle() {
@@ -87,7 +99,7 @@ export async function render(root) {
     setActiveDataset(dsVal);
     try {
       const r = await runWithProgress(out, bundleBtn, "tearsheet (" + niceName(bundlePreset.value) + ")", "Runs several analyses in sequence.",
-        (signal) => sendJSON("/api/research/bundle", "POST", { dataset_id: dsVal, preset: bundlePreset.value }, signal));
+        (signal, job) => sendJSON("/api/research/bundle", "POST", { dataset_id: dsVal, preset: bundlePreset.value }, signal, job));
       clear(out);
       const sum = r.summary || {};
       out.append(
@@ -102,7 +114,8 @@ export async function render(root) {
         if (s.status === "ok") renderResult(det, s.result);
         else det.append(el("p", { class: "muted" }, s.reason || s.status));
         out.append(det);
-        jump.push([s.title, det]);
+        const n = s.status === "ok" ? resultWarnings(s.result).items.length : 0;
+        jump.push([s.title + (n ? " (" + n + (n === 1 ? " warning)" : " warnings)") : ""), det]);
       }
       const nav = sectionIndex(jump);
       if (nav && jump.length) jump[0][1].before(nav);
@@ -131,25 +144,30 @@ export async function render(root) {
       return;
     }
     if (mine !== buildSeq) return;
-    const chain = a.id.startsWith("chain_");
+    if (unfitFor !== ds.id) { // redrawn only for another dataset: redrawing on every choice would scroll the list under the cursor
+      unfitFor = ds.id;
+      unfit = new Map(analyses.map((x) => [x.id, whyNot(x, info, ds.rows)]).filter(([, v]) => v));
+      paintCatalogue();
+      if (mine !== buildSeq) return; // the filter moved on to another analysis
+    }
+    const shape = shapeOf(a);
+    const chain = shape === "chain";
     const inp = (a.inputs || [])[0] || { kind: "series" };
     const panel = inp.kind === "panel";
 
     // ---- column inputs
     const inputs = el("div", { class: "inputs" });
     let selectedCols = () => [];
-    let fixedBlock = "";
+    const fixedBlock = unfit.has(a.id) ? unfit.get(a.id).text : "";
     let colSel = null;
     let mapping = null;
     if (chain) {
       const c = chainMapping(info.all);
       mapping = c.map;
-      fixedBlock = c.blocked;
       inputs.append(el("div", { class: "notice", "data-testid": "chain-mapping" }, el("strong", null, "Columns read from the file (by name): "),
         Object.entries(mapping).filter(([, v]) => v).map(([k, v]) => k + " = " + v).join(", ") || "none recognised"));
     } else if (panel) {
-      const def = panelDefault(a.id, info.numeric);
-      fixedBlock = def.blocked;
+      const def = panelDefault(a.id, info.numeric, shape);
       const boxes = info.numeric.map((c) => el("input", { type: "checkbox", value: c, checked: def.selected.includes(c) }));
       const count = el("span", { class: "muted mono", "data-testid": "col-count" });
       const set = (on) => { boxes.forEach((b) => { b.checked = on; }); boxes[0]?.dispatchEvent(new Event("change", { bubbles: true })); };
@@ -175,7 +193,6 @@ export async function render(root) {
       colSel.addEventListener("change", () => { adj.textContent = adjNote(info.numeric, colSel.value); });
       inputs.append(adj);
     }
-    if (inp.min_rows && ds.rows < inp.min_rows) fixedBlock = "This dataset has " + ds.rows + " rows; the analysis needs " + inp.min_rows + ".";
 
     // ---- parameters
     const specs = (a.params || []).map((p) => {
@@ -229,13 +246,12 @@ export async function render(root) {
     const why = el("p", { class: "why", id: uid("why"), "data-testid": "run-why" });
     const runBtn = el("button", { class: "btn primary", type: "submit", "data-testid": "run", "aria-describedby": why.id }, "Run");
     function blocker() {
-      if (!info.numeric.length) return NO_NUMERIC;
       if (fixedBlock) return fixedBlock;
       const cols = selectedCols();
       if (!chain && !panel && !cols.length) return "Choose a column.";
       if (!chain && panel && cols.length < 2) return "Select at least two columns.";
       const v = values();
-      for (const { p } of colParams) if (needsChoice(a.id, p.name, cols.length) && !v[p.name]) return "Choose: " + labelFor(p.name) + ".";
+      for (const { p } of colParams) if (needsChoice(a.id, p.name, cols.length) && !v[p.name]) return "Choose: " + paramLabel(p) + ".";
       if (a.id === "pf_factor" && !v.factor_columns) return "Tick the factor columns.";
       if (a.id === "st_scenario" && !String(v.shocks || "").trim()) return "Type at least one shock.";
       if (chain) {
@@ -261,7 +277,7 @@ export async function render(root) {
       busy = true;
       try {
         const r = await runWithProgress(out, runBtn, a.title, SLOW[a.id],
-          (signal) => sendJSON("/api/analyses/" + encodeURIComponent(a.id) + "/run", "POST", body, signal));
+          (signal, job) => sendJSON("/api/analyses/" + encodeURIComponent(a.id) + "/run", "POST", body, signal, job));
         if (mine !== buildSeq) return;
         clear(out);
         const used = chain ? Object.values(mapping).filter(Boolean).join(", ") : [].concat(body.columns || body.column).join(", ");

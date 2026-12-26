@@ -91,6 +91,8 @@ def page(browser, server):
 def go(pg, route):
     pg.goto(f"{pg.base}/#/{route}")
     pg.wait_for_function("document.getElementById('main').dataset.page || document.querySelector('.modal')")
+    # providers without a key start collapsed
+    pg.evaluate("document.querySelectorAll('details[data-provider]').forEach((d) => { d.open = true; })")
 
 
 def upload_csv(pg, tmp_path, name="series.csv"):
@@ -248,6 +250,7 @@ def test_key_cleared_and_never_stored(page, server):
     assert page.evaluate("Object.keys(localStorage).join(',')") == ""
     # the server is told once; removing works
     card.get_by_text("Remove key").click()
+    page.click("[data-testid=confirm-yes]")
     page.wait_for_selector("[data-provider=fred] input[type=password]")
 
 
